@@ -6,6 +6,10 @@ account_id = "3b763a9562e08954d25868564c456778"
 
 [assets]
 directory = "./public"
+binding = "ASSETS"
 
 [vars]
 PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
+[[kv_namespaces]]
+binding = "TXGUARD_KV"
+id = "e4d8c9b72a68489b8597943e92ba7be1"

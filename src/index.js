@@ -1,16 +1,17 @@
+import { privateKeyToAccount } from "viem/accounts";
 // TxGuard: pre-sign transaction firewall for AI agents.
 // Simulates the EXACT unsigned tx an agent is about to sign (eth_simulateV1 on the live chain state), extracts real asset
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const CHAINS = {
-  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org"], weth: "0x4200000000000000000000000000000000000006" },
-  ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2" },
-  arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1" },
-  optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com"], weth: "0x4200000000000000000000000000000000000006" },
-  polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270" },
-  bsc: { id: 56, rpc: ["https://bsc-rpc.publicnode.com"], weth: "0xbb4CdB9CBd36B01bD8cBaEBF2De08d9173bc095c" },
+  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24" },
+  ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D" },
+  arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1" },
+  optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006" },
+  polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270" },
+  bsc: { id: 56, rpc: ["https://bsc-rpc.publicnode.com", "https://bsc-dataseed.bnbchain.org", "https://bsc.drpc.org", "https://1rpc.io/bnb"], weth: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", v2: "0x10ED43C718714eb63d5aA57B78B54704E256024E" },
 };
 const BYID = Object.fromEntries(Object.entries(CHAINS).map(([k, v]) => [String(v.id), k]));
 const NATIVE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
@@ -57,10 +58,11 @@ function norm(p) {
 }
 const call = (t) => ({ from: t.from, to: t.to, data: t.data, value: "0x" + BigInt(t.value || 0).toString(16) });
 
-async function simulate(chain, calls) {
+async function simulate(chain, calls, overrides) {
   for (let i = 0; i < 3; i++) {
-    const r = await rpc(chain, "eth_simulateV1", [{ blockStateCalls: [{ calls }], traceTransfers: true, validation: false }, "latest"]);
-    if (Array.isArray(r) && r[0] && Array.isArray(r[0].calls) && r[0].calls.length === calls.length) return r[0].calls;
+    const bsc = { calls }; if (overrides) bsc.stateOverrides = overrides;
+    const r = await rpc(chain, "eth_simulateV1", [{ blockStateCalls: [bsc], traceTransfers: true, validation: false }, "latest"]);
+    if (Array.isArray(r) && r[0] && Array.isArray(r[0].calls) && r[0].calls.length === calls.length) { r[0].calls.blockNumber = parseInt(r[0].number, 16); return r[0].calls; }
     await new Promise((ok) => setTimeout(ok, 400 * (i + 1)));
   }
   throw new Error("simulation unavailable, try again");
@@ -111,7 +113,7 @@ function analyzeLogs(logs, wallet) {
 async function sellTest(chain, tx, token, amount) {
   // Route the received amount back to the wrapped native token and simulate tx + approve + sell in one block.
   const cfg = CHAINS[chain]; const id = { "user-agent": "txguard/0.1", "x-client-id": "txguard", accept: "application/json" };
-  const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: token, tokenOut: cfg.weth, amountIn: amount.toString() }).toString();
+  const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: token, tokenOut: NATIVE, amountIn: amount.toString() }).toString();
   const rj = await (await fetch(u, { headers: id })).json().catch(() => null);
   if (!rj || rj.code !== 0 || !rj.data) return { token, result: "no_sell_route", note: "No DEX liquidity found to sell this token back: you may be unable to exit." };
   const bj = await (await fetch(KS + "/" + chain + "/api/v1/route/build", { method: "POST", headers: { ...id, "content-type": "application/json" }, body: JSON.stringify({ routeSummary: rj.data.routeSummary, sender: tx.from, recipient: tx.from, slippageTolerance: 5000, source: "txguard", enableGasEstimation: false }) })).json().catch(() => null);
@@ -131,7 +133,7 @@ async function preflight(p, full) {
   const tx = norm(p); const chain = tx.chain;
   const [res, code] = await Promise.all([simulate(chain, [call(tx)]), rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null)]);
   const c = res[0]; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
-  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: "latest" };
+  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest" };
   if (c.status !== "0x1") {
     bump(2, "the transaction REVERTS on the current chain state" + (c.error && c.error.message ? " (" + c.error.message.slice(0, 160) + ")" : "") + "; signing it would only burn gas.");
     return finish(out, level, reasons, full, { reverted: true });
@@ -167,55 +169,281 @@ async function preflight(p, full) {
   if (tx.value > 0n && out.toIsContract === false && !outs.length) bump(0, "plain native transfer to a wallet");
   return finish(out, level, reasons, full, {});
 }
+// machine-readable reason codes (stable identifiers for agents)
+function codeOf(r) {
+  const t = r.toLowerCase();
+  if (t.includes("reverts on the current chain state")) return "TX_REVERTS";
+  if (t.includes("all nfts")) return t.includes("plain wallet") ? "NFT_APPROVAL_FOR_ALL_TO_EOA" : "NFT_APPROVAL_FOR_ALL";
+  if (t.includes("unlimited") && t.includes("approval")) return t.includes("plain wallet") ? "UNLIMITED_APPROVAL_TO_EOA" : "UNLIMITED_APPROVAL";
+  if (t.includes("spending to a plain wallet")) return "APPROVAL_TO_EOA";
+  if (t.includes("selling it back reverts")) return "HONEYPOT_SELL_REVERTS";
+  if (t.includes("no liquidity to sell")) return "NO_SELL_LIQUIDITY";
+  if (t.includes("heavy hidden tax")) return "HIDDEN_SELL_TAX_HIGH";
+  if (t.includes("hidden sell tax")) return "HIDDEN_SELL_TAX";
+  if (t.includes("nothing comes back")) return "OUTFLOW_ONLY";
+  if (t.includes("plain native transfer")) return "NATIVE_TRANSFER";
+  return "OTHER";
+}
 function finish(out, level, reasons, full, extra) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  if (!full) return { verdict, findings: reasons.length, note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
-  return { verdict, reasons, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
+  const codes = reasons.map(codeOf);
+  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
+  return { verdict, reasons, reasonCodes: codes, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
 }
+
+
+// ---------- token-only check: simulated buy + sell round trip from a fresh probe account (balance supplied by state override, nothing is broadcast) ----------
+const PROBE = "0x00000000000000000000000000000000deadbeef";
+const pad = (a) => lc(a).slice(2).padStart(64, "0");
+const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract to test" }, amountNative: { type: "string", description: "optional probe buy size in wei of the native coin (default 0.002)" } } };
+const TOKEN_EXAMPLE = { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" };
+function normToken(p) {
+  let chain = lc(p.chain || "base"); if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
+  const token = p.token || p.tokenAddress || p.address;
+  if (!isAddr(token)) throw new Bad("'token' must be a 0x token contract address");
+  let amt = 2000000000000000n; if (p.amountNative) { try { amt = BigInt(p.amountNative); } catch { throw new Bad("'amountNative' must be wei"); } }
+  if (amt < 10n ** 12n || amt > 10n ** 18n) throw new Bad("'amountNative' must be between 1e12 and 1e18 wei");
+  return { chain, token: lc(token), amt };
+}
+async function ksRoute(chain, tin, tout, amt, who) {
+  const id = { "user-agent": "txguard/0.2", "x-client-id": "txguard", accept: "application/json" };
+  for (let i = 0; i < 4; i++) {
+    const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: tin, tokenOut: tout, amountIn: amt.toString() }).toString();
+    const rr = await fetch(u, { headers: id }).catch(() => null); const rj = rr ? await rr.json().catch(() => null) : null;
+    if (rj && rj.code === 0 && rj.data) {
+      const bj = await (await fetch(KS + "/" + chain + "/api/v1/route/build", { method: "POST", headers: { ...id, "content-type": "application/json" }, body: JSON.stringify({ routeSummary: rj.data.routeSummary, sender: who, recipient: who, slippageTolerance: 5000, source: "txguard", enableGasEstimation: false }) })).json().catch(() => null);
+      if (bj && bj.code === 0 && bj.data) return { quoted: BigInt(rj.data.routeSummary.amountOut), router: bj.data.routerAddress, data: bj.data.data, value: bj.data.transactionValue };
+      continue;
+    }
+    if (rj && [4008, 4010, 4011].includes(rj.code)) return null; // route/token not found
+    await new Promise((ok) => setTimeout(ok, 700 * (i + 1) + Math.floor(Math.random() * 400))); // rate limit or transient error: retry
+  }
+  return undefined; // unknown (router unavailable)
+}
+const pct = (a, b) => (b > 0n ? Number((b - a) * 10000n / b) / 100 : null);
+
+// Direct Uniswap-V2-style fallback (independent of the aggregator route) used to confirm buy/sell reverts.
+const DL = "f".repeat(64);
+const v2BuyData = (weth, token) => "0xb6f9de95" + "0".repeat(64) + (128).toString(16).padStart(64, "0") + pad(PROBE) + DL + (2).toString(16).padStart(64, "0") + pad(weth) + pad(token);
+const v2SellData = (weth, token, amount) => "0x791ac947" + amount.toString(16).padStart(64, "0") + "0".repeat(64) + (160).toString(16).padStart(64, "0") + pad(PROBE) + DL + (2).toString(16).padStart(64, "0") + pad(token) + pad(weth);
+async function directRoundTrip(chain, token, amt, ov, prefixCalls) {
+  const cfg = CHAINS[chain]; if (!cfg.v2) return null;
+  const buyC = prefixCalls || [{ from: PROBE, to: cfg.v2, data: v2BuyData(cfg.weth, token), value: "0x" + amt.toString(16) }];
+  const rb = await simulate(chain, [...buyC, { from: PROBE, to: token, data: "0x70a08231" + pad(PROBE) }], ov);
+  const bi = buyC.length - 1;
+  if (rb[bi].status !== "0x1") return { buyOk: false, block: rb.blockNumber, err: rb[bi].error?.message || null };
+  let bal = 0n; try { bal = BigInt(rb[bi + 1].returnData || "0x0"); } catch {}
+  if (bal <= 0n) return { buyOk: true, got: "0", block: rb.blockNumber };
+  const rs = await simulate(chain, [...buyC, { from: PROBE, to: token, data: "0x095ea7b3" + pad(cfg.v2) + bal.toString(16).padStart(64, "0") }, { from: PROBE, to: cfg.v2, data: v2SellData(cfg.weth, token, bal) }], ov);
+  const s = rs[buyC.length + 1];
+  if (!s || s.status !== "0x1") return { buyOk: true, got: bal.toString(), sellOk: false, block: rs.blockNumber, err: s?.error?.message || null };
+  const d = analyzeLogs(s.logs, PROBE).deltas; const back = (d[NATIVE] || 0n) + (d[lc(cfg.weth)] || 0n);
+  return { buyOk: true, got: bal.toString(), sellOk: true, back, block: rs.blockNumber };
+}
+async function tokenCheck(p, full) {
+  const { chain, token, amt } = normToken(p); const cfg = CHAINS[chain];
+  const reasons = []; const codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+  const out = { chain, chainId: cfg.id, token, probeAmountNativeWei: amt.toString(), method: "eth_simulateV1 round trip: fresh probe account buys the token with native coin via a KyberSwap route, then approves and sells it back to the native coin in the same block. Nothing is broadcast." };
+  const code = await rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
+  if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
+  const meta = (await tokenMeta(chain, [token]))[token]; out.symbol = meta?.symbol; out.decimals = meta?.decimals;
+  const buy = await ksRoute(chain, NATIVE, token, amt, PROBE);
+  if (buy === undefined && cfg.v2) {
+    const dr = await directRoundTrip(chain, token, amt, ov, null);
+    if (dr && dr.buyOk && dr.got !== "0") {
+      out.fallback = "direct V2 router " + cfg.v2 + " (aggregator unavailable)"; out.simulatedAtBlock = dr.block;
+      out.buy = { receivedTokens: dr.got, note: "bought directly on the V2 pool" };
+      if (dr.sellOk) { const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString() }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+        if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+        else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+        if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      } else { out.sell = { result: "sell_reverts" }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"); }
+      return tokenFinish(out, level, reasons, codes, full);
+    }
+    if (dr && !dr.buyOk) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return tokenFinish(out, level, reasons, codes, full); }
+  }
+  if (buy === undefined) throw new Error("routing service unavailable, try again");
+  if (buy === null) { bump(1, "NO_BUY_ROUTE", "no DEX route found to buy this token with the native coin (no liquidity reachable by the router, or unsupported venue)"); return tokenFinish(out, level, reasons, codes, full); }
+  const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
+  const buyCall = { from: PROBE, to: buy.router, data: buy.data, value: "0x" + BigInt(buy.value || amt).toString(16) };
+  const rb = await simulate(chain, [buyCall, { from: PROBE, to: token, data: "0x70a08231" + pad(PROBE) }], ov);
+  out.simulatedAtBlock = rb.blockNumber;
+  let prefix = [buyCall];
+  if (rb[0].status !== "0x1" && cfg.v2) {
+    const dr = await directRoundTrip(chain, token, amt, ov, null);
+    out.aggregatorBuy = { reverted: true, error: rb[0].error?.message ? String(rb[0].error.message).slice(0, 120) : null };
+    if (dr && dr.buyOk && dr.got !== "0") {
+      out.fallback = "direct V2 router " + cfg.v2;
+      out.simulatedAtBlock = dr.block;
+      out.buy = { receivedTokens: dr.got, note: "aggregator route reverted; bought directly on the V2 pool" };
+      if (dr.sellOk) { const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString() }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+        if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+        else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+        if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      } else { out.sell = { result: "sell_reverts", error: dr.err }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"); }
+      return tokenFinish(out, level, reasons, codes, full);
+    }
+    bump(2, "BUY_REVERTS", "buying this token reverts in simulation, both via the aggregator route and directly on the V2 pool"); return tokenFinish(out, level, reasons, codes, full);
+  }
+  if (rb[0].status !== "0x1") { bump(2, "BUY_REVERTS", "buying this token reverts in simulation" + (rb[0].error?.message ? " (" + String(rb[0].error.message).slice(0, 120) + ")" : "")); return tokenFinish(out, level, reasons, codes, full); }
+  const got = analyzeLogs(rb[0].logs, PROBE).deltas[token] || 0n;
+  let bal = 0n; try { bal = BigInt(rb[1].returnData || "0x0"); } catch {}
+  out.buy = { quotedTokens: buy.quoted.toString(), receivedTokens: got.toString(), buyLossVsQuotePct: pct(got, buy.quoted) };
+  if (got <= 0n) { bump(2, "BUY_NO_TOKENS", "the buy succeeded but the probe received no tokens"); return tokenFinish(out, level, reasons, codes, full); }
+  if (out.buy.buyLossVsQuotePct != null && out.buy.buyLossVsQuotePct > 10) bump(out.buy.buyLossVsQuotePct > 30 ? 2 : 1, out.buy.buyLossVsQuotePct > 30 ? "HIDDEN_BUY_TAX_HIGH" : "HIDDEN_BUY_TAX", "buy received " + out.buy.buyLossVsQuotePct + "% fewer tokens than quoted (buy tax or fee on transfer)");
+  const sellAmt = bal > 0n && bal < got ? bal : got;
+  const sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE);
+  if (sell === undefined) throw new Error("routing service unavailable, try again");
+  if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return tokenFinish(out, level, reasons, codes, full); }
+  const approve = { from: PROBE, to: token, data: "0x095ea7b3" + pad(sell.router) + sellAmt.toString(16).padStart(64, "0") };
+  const rs = await simulate(chain, [buyCall, approve, { from: PROBE, to: sell.router, data: sell.data, value: "0x0" }], ov);
+  const s = rs[2];
+  if (rs[1].status !== "0x1") { bump(2, "APPROVE_REVERTS", "approving the router to sell this token reverts (transfer/approval restriction)"); return tokenFinish(out, level, reasons, codes, full); }
+  if ((!s || s.status !== "0x1") && cfg.v2) {
+    const dr = await directRoundTrip(chain, token, amt, ov, prefix);
+    if (dr && dr.sellOk) { const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "aggregator sell route reverted; sold directly on the V2 pool" }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return tokenFinish(out, level, reasons, codes, full); }
+    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation, via the aggregator route and directly on the V2 pool (honeypot or sell restriction)"); return tokenFinish(out, level, reasons, codes, full); }
+  }
+  if (!s || s.status !== "0x1") { out.sell = { result: "sell_reverts", error: s?.error?.message ? String(s.error.message).slice(0, 160) : null }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation (honeypot or sell restriction)" + (out.sell.error ? ": " + out.sell.error : "")); return tokenFinish(out, level, reasons, codes, full); }
+  const d = analyzeLogs(s.logs, PROBE).deltas; const back = (d[NATIVE] || 0n) + (d[lc(cfg.weth)] || 0n);
+  const sellLoss = pct(back, sell.quoted); const rt = pct(back, amt);
+  out.sell = { result: "sellable", quotedOutWei: sell.quoted.toString(), simulatedOutWei: back.toString(), sellLossVsQuotePct: sellLoss };
+  out.roundTrip = { spentWei: amt.toString(), receivedBackWei: back.toString(), roundTripLossPct: rt };
+  if (sellLoss != null && sellLoss > 3) bump(sellLoss > 30 ? 2 : 1, sellLoss > 30 ? "HIDDEN_SELL_TAX_HIGH" : "HIDDEN_SELL_TAX", "sell returned " + sellLoss + "% less than quoted (hidden sell tax)");
+  if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+  else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+  if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+  return tokenFinish(out, level, reasons, codes, full);
+}
+function tokenFinish(out, level, reasons, codes, full) {
+  const verdict = ["ALLOW", "WARN", "BLOCK"][level];
+  if (!full) return { verdict, findings: reasons.filter((r) => !r.startsWith("INFO")).length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock ?? null, note: "Free verdict only. The full signed token report costs 0.01 USDC on Base via x402 at POST /v1/token-verdict (same body).", service: "TxGuard " + VERSION };
+  return { verdict, reasons, reasonCodes: codes, ...out, limits: "Simulation of the current state from a fresh probe account; tokens that restrict specific addresses (blacklists) or change taxes over time can behave differently for your wallet. Tokens on venues the router does not index return NO_BUY_ROUTE. Not financial advice.", service: "TxGuard " + VERSION };
+}
+
+// ---------- signing (EIP-191 personal_sign by the dedicated TxGuard signer, NOT the payment wallet) ----------
+const SIGNER_ADDRESS = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
+function canon(v) { if (v === null || typeof v !== "object") return JSON.stringify(v); if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; }
+async function sha256hex(s) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return "0x" + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+async function signReport(env, origin, kind, input, report) {
+  if (!env.TXGUARD_SIGNER_KEY) return report;
+  try {
+    const acct = privateKeyToAccount(env.TXGUARD_SIGNER_KEY.trim());
+    const att = { issuer: "TxGuard " + VERSION, kind, chain: report.chain ?? null, chainId: report.chainId ?? null, blockNumber: report.simulatedAtBlock ?? null, verdict: report.verdict, reasonCodes: report.reasonCodes || [], inputHash: await sha256hex(canon(input)), reportHash: await sha256hex(canon(report)), issuedAt: new Date().toISOString() };
+    const message = "TxGuard attestation v1\n" + canon(att);
+    const signature = await acct.signMessage({ message });
+    report.attestation = { ...att, scheme: "EIP-191 personal_sign", message, signature, signer: acct.address, verify: origin + "/verify" };
+  } catch (e) { report.attestation = { error: "signing unavailable" }; }
+  return report;
+}
+const VERIFY_DOC = { scheme: "EIP-191 personal_sign", signer: SIGNER_ADDRESS, signerNote: "Dedicated TxGuard signing key. It is not the payment wallet and holds no funds.",
+  steps: ["Take attestation.message exactly as returned (it starts with 'TxGuard attestation v1\\n').", "Recover the signer: ethers.verifyMessage(attestation.message, attestation.signature) or viem recoverMessageAddress({ message, signature }).", "Check the recovered address equals " + SIGNER_ADDRESS + " and attestation.signer.", "Recompute reportHash = sha256 of the canonical JSON (keys sorted recursively, no whitespace) of the response WITHOUT the 'attestation' and 'billing' fields; it must equal attestation.reportHash.", "inputHash = sha256 of the canonical JSON of the request body you sent (for GET, the query parameters as an object)."],
+  messageFormat: "TxGuard attestation v1\\n + canonical JSON of {issuer,kind,chain,chainId,blockNumber,verdict,reasonCodes,inputHash,reportHash,issuedAt}", canonicalJson: "JSON with object keys sorted recursively, no whitespace, UTF-8" };
+
+// ---------- stats (real counters only; free endpoints from the same IP are counted at most once per minute) ----------
+async function bumpStat(env, key) { if (!env.TXGUARD_KV) return; try { const k = "c:" + key; const n = Number((await env.TXGUARD_KV.get(k)) || 0); await env.TXGUARD_KV.put(k, String(n + 1)); } catch {} }
+async function countCheck(env, req, kind, verdict, paid) {
+  try {
+    if (!paid) { const ip = req.headers.get("cf-connecting-ip") || "?"; const rl = "rl:" + (await sha256hex(ip)).slice(2, 18); if (env.TXGUARD_KV && (await env.TXGUARD_KV.get(rl))) return; if (env.TXGUARD_KV) await env.TXGUARD_KV.put(rl, "1", { expirationTtl: 60 }); }
+    await bumpStat(env, kind + ":" + verdict); await bumpStat(env, paid ? "paid_reports" : "free_checks");
+  } catch {}
+}
+async function readStats(env) {
+  const keys = []; for (const kind of ["tx", "token"]) for (const v of ["ALLOW", "WARN", "BLOCK"]) keys.push(kind + ":" + v);
+  keys.push("paid_reports", "free_checks");
+  const out = {}; for (const k of keys) out[k] = Number((env.TXGUARD_KV && (await env.TXGUARD_KV.get("c:" + k))) || 0);
+  return { since: "2026-12-16 (counters started with v0.2.0)", note: "Real counters only. Free checks are de-duplicated per IP per minute; paid reports count settled x402 payments, which include our own test payments. No traffic is generated artificially.",
+    txChecks: { ALLOW: out["tx:ALLOW"], WARN: out["tx:WARN"], BLOCK: out["tx:BLOCK"] }, tokenChecks: { ALLOW: out["token:ALLOW"], WARN: out["token:WARN"], BLOCK: out["token:BLOCK"] }, freeChecks: out.free_checks, paidReports: out.paid_reports };
+}
+async function statusPage(env, origin) {
+  const t0 = Date.now(); const chains = {};
+  await Promise.all(Object.keys(CHAINS).map(async (c) => { const s = Date.now(); try { const b = await rpc(c, "eth_blockNumber", []); chains[c] = { ok: true, block: parseInt(b, 16), latencyMs: Date.now() - s }; } catch (e) { chains[c] = { ok: false, latencyMs: Date.now() - s }; } }));
+  let last = null; try { last = env.TXGUARD_KV ? JSON.parse((await env.TXGUARD_KV.get("last_selfcheck")) || "null") : null; } catch {}
+  const body = { service: "TxGuard " + VERSION, time: new Date().toISOString(), chains, rpcCheckMs: Date.now() - t0, lastSelfCheck: last, signer: SIGNER_ADDRESS, payment: { protocol: "x402", network: "eip155:8453", price: "0.01 USDC", facilitator: FACILITATOR }, links: { stats: origin + "/stats", benchmark: origin + "/benchmark", verify: origin + "/verify", repo: "https://github.com/idioma/txguard" } };
+  if ((new URLSearchParams()).get("format") === "json") return body;
+  return body;
+}
+function html(title, inner) { return new Response("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>" + title + "</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#111}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px 7px;text-align:left;vertical-align:top}code,pre{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{padding:10px;overflow:auto}.ALLOW{color:#0a7d3b}.WARN{color:#a36b00}.BLOCK{color:#b00020}</style></head><body>" + inner + "<hr><p><a href='/'>TxGuard</a> · <a href='/status'>status</a> · <a href='/stats'>stats</a> · <a href='/benchmark'>benchmark</a> · <a href='/verify'>verify signatures</a> · <a href='https://github.com/idioma/txguard'>source (MIT)</a></p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
 const INPUT_SCHEMA = { type: "object", required: ["from", "to"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)", default: "base" }, from: { type: "string", description: "wallet that would sign" }, to: { type: "string" }, data: { type: "string", description: "0x calldata" }, value: { type: "string", description: "wei" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
-function reqs(env, origin, v) {
+const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
+const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
+const RES = {
+  preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"] },
+  token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: (b) => tokenCheck(b, true), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"] },
+};
+function reqs(env, origin, v, R = RES.preflight) {
   if (v === 2) return { scheme: "exact", network: "eip155:8453", amount: PRICE, asset: USDC_BASE, payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } };
-  return { scheme: "exact", network: "base", maxAmountRequired: PRICE, resource: origin + "/v1/preflight", description: DESCR, mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
-    outputSchema: { input: { type: "http", method: "POST", bodyType: "json", bodyFields: INPUT_SCHEMA.properties }, output: { verdict: "ALLOW|WARN|BLOCK", reasons: "string[]" } }, extra: { name: "USD Coin", version: "2" } };
+  return { scheme: "exact", network: "base", maxAmountRequired: PRICE, resource: origin + R.path, description: R.descr, mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
+    outputSchema: { input: { type: "http", method: "POST", bodyType: "json", bodyFields: R.schema.properties }, output: { verdict: "ALLOW|WARN|BLOCK", reasons: "string[]" } }, extra: { name: "USD Coin", version: "2" } };
 }
-function paymentRequired(env, origin, err) {
-  const pr2 = { x402Version: 2, error: err, resource: { url: origin + "/v1/preflight", description: DESCR, mimeType: "application/json" }, accepts: [reqs(env, origin, 2)],
-    extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: EXAMPLE }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: INPUT_SCHEMA } } };
-  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1)], price: "0.01 USDC on Base", free: "POST /v1/verdict (same body) returns the verdict only, free", example_body: EXAMPLE }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+function paymentRequired(env, origin, err, R = RES.preflight) {
+  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/favicon.ico" }, accepts: [reqs(env, origin, 2, R)],
+    extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: R.schema } } };
+  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: "0.01 USDC on Base", free: R.free, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
   try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
 }
-async function paid(env, origin, body, sig2, sig1) {
-  if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required");
+async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null) {
+  if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
   const v = sig2 ? 2 : 1; let payload; try { payload = unb64(sig2 || sig1); } catch { return J({ error: "malformed payment header" }, 400); }
-  norm(body); // validate input before charging
-  const rq = reqs(env, origin, v);
+  R.validate(body); // validate input before charging
+  const rq = reqs(env, origin, v, R);
   const ver = await fac("verify", v, payload, rq);
-  if (!ver.isValid) return paymentRequired(env, origin, "payment invalid: " + (ver.invalidReason || ver.error || JSON.stringify(ver).slice(0, 200)));
-  const rep = await preflight(body, true);
+  if (!ver.isValid) return paymentRequired(env, origin, "payment invalid: " + (ver.invalidReason || ver.error || JSON.stringify(ver).slice(0, 200)), R);
+  let rep;
+  try { rep = await R.run(body); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
+  await signReport(env, origin, R.kind, body, rep);
   const st = await fac("settle", v, payload, rq);
   const sresp = { success: !!st.success, transaction: st.transaction || "", network: st.network || rq.network, payer: st.payer || ver.payer };
-  if (!st.success) return paymentRequired(env, origin, "settlement failed: " + (st.errorReason || st.error || "unknown"));
+  if (!st.success) return paymentRequired(env, origin, "settlement failed: " + (st.errorReason || st.error || "unknown"), R);
   rep.billing = { paid: true, settlement: sresp };
+  await bumpStat(env, "paid_reports");
   return J(rep, 200, { "PAYMENT-RESPONSE": b64(sresp), "X-PAYMENT-RESPONSE": b64(sresp) });
+}
+
+function openapi(origin) {
+  const body = { required: true, content: { "application/json": { schema: INPUT_SCHEMA, example: EXAMPLE } } };
+  const tbody = { required: true, content: { "application/json": { schema: TOKEN_INPUT, example: TOKEN_EXAMPLE } } };
+  const pay = { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.01" }, network: "eip155:8453", asset: USDC_BASE };
+  return { openapi: "3.1.0", info: { title: "TxGuard", version: VERSION, contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
+      description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard" }, servers: [{ url: origin }],
+    components: { securitySchemes: { x402: { type: "apiKey", in: "header", name: "PAYMENT-SIGNATURE", description: "x402 v2 payment (or X-PAYMENT v1)" } } },
+    paths: {
+      "/v1/preflight": { post: { operationId: "txPreflight", summary: "Full signed pre-sign report (0.01 USDC, x402, charged only after the result)", security: [{ x402: [] }], requestBody: body,
+        "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
+      "/v1/verdict": { post: { operationId: "txVerdict", summary: "Free signed verdict only", requestBody: body, responses: { "200": { description: "verdict" } } } },
+      "/v1/token-verdict": { post: { operationId: "tokenVerdict", summary: "Full signed token report: simulated buy + sell round trip, honeypot and hidden taxes (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: tbody,
+        "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
+      "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
+      "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
 }
 
 // ---------- MCP ----------
 const TOOLS = [
   { name: "tx_verdict", description: "FREE. Before signing any EVM transaction, get ALLOW/WARN/BLOCK from a live simulation of that exact tx (reverts, drainer approvals, honeypot tokens). Verdict only.", inputSchema: INPUT_SCHEMA },
+  { name: "token_check", description: "FREE. Token-only verdict for an ERC-20: simulates a real buy and sell-back on live state and returns ALLOW/WARN/BLOCK (honeypot, sell restriction, hidden taxes, drained liquidity). Signed.", inputSchema: TOKEN_INPUT },
+  { name: "token_verdict", description: "0.01 USDC (x402, Base). Full signed token report: buy/sell simulation results, losses vs quote, round-trip loss, reasons. Charged only after the result is produced. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TOKEN_INPUT, properties: { ...TOKEN_INPUT.properties, x402_payment: { type: "string" } } } },
   { name: "tx_preflight", description: "0.01 USDC (x402, Base). Full pre-sign report: simulated asset changes, approvals granted (unlimited / to plain wallets), sell-back honeypot and hidden-tax test for every token received, reasons. Pass x402_payment (base64 PAYMENT-SIGNATURE) or send the header; without it, returns payment instructions.", inputSchema: { ...INPUT_SCHEMA, properties: { ...INPUT_SCHEMA.properties, x402_payment: { type: "string" } } } },
 ];
 async function mcp(env, req, origin) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
-  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "Call tx_verdict (free) before signing any transaction your agent did not construct itself; call tx_preflight (0.01 USDC) for the full report." });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "Call tx_verdict (free) before signing any transaction your agent did not construct itself; call tx_preflight (0.01 USDC) for the full report. For a token-only question use token_check (free) or token_verdict (0.01 USDC). All results are signed; verify at /verify." });
   if (m.method && m.method.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
@@ -223,7 +451,14 @@ async function mcp(env, req, origin) {
     const a = m.params?.arguments || {}; const name = m.params?.name;
     try {
       let out;
-      if (name === "tx_verdict") out = await preflight(a, false);
+      if (name === "tx_verdict") { out = await preflight(a, false); await signReport(env, origin, "tx-verdict", a, out); await countCheck(env, req, "tx", out.verdict, false); }
+      else if (name === "token_check") { out = await tokenCheck(a, false); await signReport(env, origin, "token-check", a, out); await countCheck(env, req, "token", out.verdict, false); }
+      else if (name === "token_verdict") {
+        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
+        const clean = (({ x402_payment, ...r }) => r)(a);
+        if (!s2 && !s1) { normToken(clean); out = { payment_required: true, url: origin + "/v1/token-verdict", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
+        else { const r = await paid(env, origin, clean, s2, s1, RES.token, req); out = await r.json(); }
+      }
       else if (name === "tx_preflight") {
         const sig2 = a.x402_payment || req.headers.get("payment-signature"), sig1 = req.headers.get("x-payment");
         if (!sig2 && !sig1) { norm(a); out = { payment_required: true, url: origin + "/v1/preflight", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: (({ x402_payment, ...r }) => r)(a), how: "POST body to url with any x402 client (x402-fetch, x402-axios, awal), or retry this tool with x402_payment set to the PAYMENT-SIGNATURE payload. Charged only after the report is produced." }; }
@@ -241,13 +476,30 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
-      if (p === "/v1/verdict") return J(await preflight(req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams), false));
+      if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); await countCheck(env, req, "tx", o.verdict, false); return J(o); }
+      if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); await countCheck(env, req, "token", o.verdict, false); return J(o); }
+      if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
+      if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
+      if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
+      if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }
+      if (p === "/status") { const st = await statusPage(env, origin); if (url.searchParams.get("format") !== "json" && (req.headers.get("accept") || "").includes("text/html")) return html("TxGuard status", "<h1>TxGuard status</h1><p>" + esc(st.time) + "</p><table><tr><th>chain</th><th>RPC</th><th>block</th><th>latency</th></tr>" + Object.entries(st.chains).map(([c, v]) => "<tr><td>" + c + "</td><td>" + (v.ok ? "ok" : "error") + "</td><td>" + (v.block ?? "") + "</td><td>" + v.latencyMs + " ms</td></tr>").join("") + "</table><p>Signer: <code>" + SIGNER_ADDRESS + "</code></p>"); return J(st); }
+      if (p === "/benchmark.json") { const r = await env.ASSETS.fetch(new Request(origin + "/benchmark.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", ...CORS } }); }
+      if (p === "/benchmark") {
+        const r = await env.ASSETS.fetch(new Request(origin + "/benchmark.json")); const b = await r.json();
+        const rows = b.cases.map((c) => "<tr><td>" + esc(c.id) + "</td><td>" + esc(c.category) + "</td><td><code>" + esc(c.input.token || c.input.to) + "</code> (" + esc(c.input.chain) + ")</td><td>" + esc(c.expected.join("/")) + "</td><td class='" + esc(c.txguard.verdict) + "'>" + esc(c.txguard.verdict) + "</td><td>" + esc((c.txguard.reasonCodes || []).join(", ")) + "</td><td>" + c.txguard.latencyMs + " ms</td><td>" + (c.pass ? "pass" : "FAIL") + "</td><td>" + esc(c.label_source) + "</td></tr>").join("");
+        const comp = b.competitor.measured.calls.map((c) => "<tr><td>" + esc(c.token) + "</td><td>" + esc(c.grade) + "</td><td>" + esc(c.one_liner) + "</td><td>" + c.latencyMs + " ms</td></tr>").join("");
+        const feat = b.featureComparison.map((f) => "<tr><td>" + esc(f.feature) + "</td><td>" + esc(f.txguard) + "</td><td>" + esc(f.token_verdict) + "</td></tr>").join("");
+        return html("TxGuard benchmark", "<h1>TxGuard benchmark</h1><p>" + esc(b.method) + "</p><p><b>Result: " + b.txguardSummary.passed + "/" + b.txguardSummary.cases + " cases as expected. Median latency " + b.txguardSummary.medianLatencyMs + " ms.</b> Generated " + esc(b.generatedAt) + ". JSON: <a href='/benchmark.json'>/benchmark.json</a></p><h2>TxGuard cases</h2><table><tr><th>ID</th><th>Category</th><th>Target</th><th>Expected</th><th>TxGuard</th><th>Reason codes</th><th>Latency</th><th>Pass</th><th>Label source</th></tr>" + rows + "</table><h2>Token Verdict (console.ax1.vc), real paid responses</h2><p>" + esc(b.competitor.documented.what_it_returns) + ". Stated purpose: " + esc(b.competitor.documented.stated_purpose) + " Price " + esc(b.competitor.price) + ".</p><table><tr><th>Token (Base)</th><th>Grade</th><th>One-liner</th><th>Latency</th></tr>" + comp + "</table><p>" + esc(b.competitor.measured.observed) + "</p><h2>Feature comparison</h2><table><tr><th>Feature</th><th>TxGuard</th><th>Token Verdict</th></tr>" + feat + "</table><h2>Limitations</h2><ul>" + b.limitations.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>");
+      }
+      if (p === "/favicon.ico") { const r = await env.ASSETS.fetch(new Request(origin + "/favicon.ico")); return new Response(r.body, { status: r.status, headers: { "content-type": "image/x-icon", "cache-control": "public, max-age=86400" } }); }
       if (p === "/v1/preflight") {
         const body = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams);
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
-      if (p === "/v1/info" || p === "/.well-known/x402") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
+      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
+      if (p === "/openapi.json") return J(openapi(origin));
+      if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
     return env.ASSETS.fetch(req);
   },

@@ -1,0 +1,29 @@
+{
+ "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+ "name": "TxGuard",
+ "description": "Pre-sign transaction firewall for AI agents: simulate the exact EVM tx before signing; ALLOW/WARN/BLOCK, asset changes, approvals, honeypot sell-back test; token-only buy+sell verdict. Free verdicts; full signed reports 0.01 USDC via x402, charged only after the result. Signed results verifiable at /verify. Benchmark: /benchmark. Source: https://github.com/idioma/txguard",
+ "image": "https://txguard.aiutino-sfida.workers.dev/favicon.ico",
+ "services": [
+  {
+   "name": "MCP",
+   "endpoint": "https://txguard.aiutino-sfida.workers.dev/mcp"
+  },
+  {
+   "name": "A2A",
+   "endpoint": "https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json"
+  },
+  {
+   "name": "web",
+   "endpoint": "https://txguard.aiutino-sfida.workers.dev/"
+  },
+  {
+   "name": "OpenAPI",
+   "endpoint": "https://txguard.aiutino-sfida.workers.dev/openapi.json"
+  }
+ ],
+ "x402Support": true,
+ "active": true,
+ "supportedTrust": [
+  "reputation"
+ ]
+}

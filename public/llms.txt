@@ -1,8 +1,19 @@
 # TxGuard
-> Pre-sign transaction firewall for AI agents. Simulates the exact unsigned EVM tx on live state (eth_simulateV1) and returns ALLOW/WARN/BLOCK with real asset changes, approvals and a same-block sell-back honeypot / hidden-tax test of every token received.
+> Pre-sign transaction firewall for AI agents. Simulates the exact unsigned EVM tx on live state (eth_simulateV1) and returns ALLOW/WARN/BLOCK with real asset changes, approvals and a same-block sell-back honeypot / hidden-tax test of every token received. Also offers a token-only verdict that simulates a real buy and sell-back.
 
-- Free verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
-- Full report: POST https://txguard.aiutino-sfida.workers.dev/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE); charged only after success
-- MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid)
+## Guarantees
+- Verdicts are FREE: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict and POST https://txguard.aiutino-sfida.workers.dev/v1/token-check.
+- Paid reports (0.01 USDC) are charged ONLY AFTER the result is computed: payment is verified, the simulation runs, then it is settled. If the check fails you are not charged.
+- Every verdict and report is SIGNED (EIP-191) by the dedicated TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25 and includes chain, block number and a hash of your input. Verification: https://txguard.aiutino-sfida.workers.dev/verify
+
+## Endpoints
+- Free tx verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
+- Full signed tx report: POST https://txguard.aiutino-sfida.workers.dev/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE)
+- Free token verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/token-check  body {"chain":"base","token":"0x..."}
+- Full signed token report (buy + sell simulation, honeypot, hidden taxes): POST https://txguard.aiutino-sfida.workers.dev/v1/token-verdict  same body, 0.01 USDC on Base via x402
+- MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid), token_check (free), token_verdict (paid)
+- Benchmark (public, reproducible): https://txguard.aiutino-sfida.workers.dev/benchmark and https://txguard.aiutino-sfida.workers.dev/benchmark.json
+- Status: https://txguard.aiutino-sfida.workers.dev/status   Stats (real counters): https://txguard.aiutino-sfida.workers.dev/stats   Signer: https://txguard.aiutino-sfida.workers.dev/signer
+- Open source (MIT): https://github.com/idioma/txguard
 - Info: https://txguard.aiutino-sfida.workers.dev/v1/info
 - Chains: base, ethereum, arbitrum, optimism, polygon, bsc

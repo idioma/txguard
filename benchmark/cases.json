@@ -1,0 +1,199 @@
+[
+ {
+  "id": "T1",
+  "category": "legit token",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "base",
+   "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "USDC on Base, canonical stablecoin"
+ },
+ {
+  "id": "T2",
+  "category": "legit token",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "bsc",
+   "token": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "Binance-Peg USDC on BSC"
+ },
+ {
+  "id": "T3",
+  "category": "legit token",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "ethereum",
+   "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "USDT on Ethereum"
+ },
+ {
+  "id": "T4",
+  "category": "legit token",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "base",
+   "token": "0x4200000000000000000000000000000000000006"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "WETH on Base"
+ },
+ {
+  "id": "T5",
+  "category": "legit memecoin",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "base",
+   "token": "0x9a26f5433671751c3276a065f57e5a02d2817973"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "KEYCAT on Base, established token with active sells"
+ },
+ {
+  "id": "T6",
+  "category": "honeypot (sell reverts)",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "bsc",
+   "token": "0x8b402ea374923e497435a4a110abb2d8820e7143"
+  },
+  "expected": [
+   "BLOCK"
+  ],
+  "label_source": "SKYAI on BSC: direct PancakeSwap V2 buy succeeds, sell reverts with TRANSFER_FROM_FAILED in our own simulation (benchmark/evidence)"
+ },
+ {
+  "id": "T7",
+  "category": "buy reverts",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "bsc",
+   "token": "0x61eee7fb3ddebd7ab709051b21b9426db889b47c"
+  },
+  "expected": [
+   "BLOCK"
+  ],
+  "label_source": "wHANABENCH on BSC: buy reverts both via aggregator and directly on PancakeSwap V2"
+ },
+ {
+  "id": "T8",
+  "category": "cannot exit (drained/thin liquidity)",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "base",
+   "token": "0xb6774bfbe3881d19e07e9ad8da0d1d7bf408e6da"
+  },
+  "expected": [
+   "BLOCK",
+   "WARN"
+  ],
+  "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')"
+ },
+ {
+  "id": "T9",
+  "category": "cannot exit (drained/thin liquidity)",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "bsc",
+   "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
+  },
+  "expected": [
+   "BLOCK",
+   "WARN"
+  ],
+  "label_source": "pool 0x60b8...77aa holds ~0.000049 WBNB; round trip loses ~98.8%"
+ },
+ {
+  "id": "T10",
+  "category": "not a contract",
+  "endpoint": "/v1/token-check",
+  "input": {
+   "chain": "base",
+   "token": "0x000000000000000000000000000000000000dEaD"
+  },
+  "expected": [
+   "BLOCK"
+  ],
+  "label_source": "no contract at this address"
+ },
+ {
+  "id": "X1",
+  "category": "malicious approval",
+  "endpoint": "/v1/verdict",
+  "input": {
+   "chain": "base",
+   "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+   "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "value": "0"
+  },
+  "expected": [
+   "BLOCK"
+  ],
+  "label_source": "unlimited USDC approval to an EOA (0x...dEaD), classic drainer pattern"
+ },
+ {
+  "id": "X2",
+  "category": "normal approval",
+  "endpoint": "/v1/verdict",
+  "input": {
+   "chain": "base",
+   "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+   "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "data": "0x095ea7b30000000000000000000000004752ba5dbc23f44d87826276bf6fd6b1c372ad2400000000000000000000000000000000000000000000000000000000000f4240",
+   "value": "0"
+  },
+  "expected": [
+   "ALLOW",
+   "WARN"
+  ],
+  "label_source": "limited USDC approval (1 USDC) to the Uniswap V2 router on Base (a contract)"
+ },
+ {
+  "id": "X3",
+  "category": "reverting tx",
+  "endpoint": "/v1/verdict",
+  "input": {
+   "chain": "base",
+   "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+   "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000008ac7230489e80000",
+   "value": "0"
+  },
+  "expected": [
+   "BLOCK"
+  ],
+  "label_source": "USDC transfer of 10 USDC from a wallet holding ~0.41 USDC: reverts"
+ },
+ {
+  "id": "X4",
+  "category": "plain transfer",
+  "endpoint": "/v1/verdict",
+  "input": {
+   "chain": "base",
+   "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+   "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+   "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead00000000000000000000000000000000000000000000000000000000000003e8",
+   "value": "0"
+  },
+  "expected": [
+   "ALLOW"
+  ],
+  "label_source": "USDC transfer of 0.001 USDC"
+ }
+]

@@ -16,8 +16,13 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | | |
 |---|---|
 | `POST /v1/verdict` | **free** — verdict only |
-| `POST /v1/preflight` | **0.01 USDC on Base via [x402](https://x402.org)** (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`) — full report; charged only after the report is produced |
-| `POST /mcp` | MCP (Streamable HTTP): `tx_verdict` (free), `tx_preflight` (paid; pass `x402_payment` or the header) |
+| `POST /v1/preflight` | **0.01 USDC on Base via [x402](https://x402.org)** (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`) — full signed report; charged only after the report is produced |
+| `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
+| `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
+| `POST /mcp` | MCP (Streamable HTTP): `tx_verdict`, `token_check` (free), `tx_preflight`, `token_verdict` (paid; pass `x402_payment` or the header) |
+| `GET /benchmark` | public reproducible benchmark (JSON at `/benchmark.json`) |
+| `GET /status`, `GET /stats` | live RPC status; real usage counters |
+| `GET /verify` | how to verify signed results |
 | `GET /v1/info` | metadata, example body |
 
 Body: `{"chain":"base","from":"0xSigner","to":"0x…","data":"0x…","value":"0"}`
@@ -36,6 +41,12 @@ MCP client config:
 ```json
 { "mcpServers": { "txguard": { "url": "https://txguard.aiutino-sfida.workers.dev/mcp" } } }
 ```
+
+## Trust
+
+- Verdicts are free. Paid reports are charged only after the result is computed; if the check fails you are not charged.
+- Every verdict and report carries an `attestation` signed with EIP-191 by the dedicated TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (not the payment wallet). It includes chain, block number, verdict, reason codes, a hash of your input and a hash of the report. See https://txguard.aiutino-sfida.workers.dev/verify and `verify-attest.mjs`.
+- Public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark (reproduce with `node benchmark/run-benchmark.mjs`).
 
 ## Source
 

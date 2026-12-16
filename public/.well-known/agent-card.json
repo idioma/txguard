@@ -1,8 +1,8 @@
 {
  "name": "TxGuard",
- "description": "Pre-sign transaction firewall for AI agents: simulate the exact EVM tx before signing; ALLOW/WARN/BLOCK, asset changes, approvals, honeypot sell-back test. Free verdict; full report 0.01 USDC via x402.",
+ "description": "Pre-sign transaction firewall for AI agents: simulate the exact EVM tx before signing; ALLOW/WARN/BLOCK, asset changes, approvals, honeypot sell-back test; token-only buy+sell verdict. Free verdicts; full signed reports 0.01 USDC via x402, charged only after the result. Signed results verifiable at /verify. Benchmark: /benchmark. Source: https://github.com/idioma/txguard",
  "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
- "version": "0.1.0",
+ "version": "0.2.0",
  "protocolVersion": "0.3.0",
  "preferredTransport": "JSONRPC",
  "capabilities": {
@@ -39,6 +39,27 @@
     "x402",
     "honeypot"
    ]
+  },
+  {
+   "id": "token_check",
+   "name": "Token verdict (free)",
+   "description": "ALLOW/WARN/BLOCK for an ERC-20 from a simulated buy and sell-back",
+   "tags": [
+    "security",
+    "token",
+    "honeypot"
+   ]
+  },
+  {
+   "id": "token_verdict",
+   "name": "Full token report (0.01 USDC x402)",
+   "description": "Signed buy/sell simulation report",
+   "tags": [
+    "security",
+    "x402",
+    "honeypot"
+   ]
   }
- ]
+ ],
+ "documentationUrl": "https://txguard.aiutino-sfida.workers.dev/llms.txt"
 }

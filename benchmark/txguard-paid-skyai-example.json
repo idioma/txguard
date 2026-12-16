@@ -1,0 +1,60 @@
+{
+ "verdict": "BLOCK",
+ "reasons": [
+  "BLOCK: the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"
+ ],
+ "reasonCodes": [
+  "HONEYPOT_SELL_REVERTS"
+ ],
+ "chain": "bsc",
+ "chainId": 56,
+ "token": "0x8b402ea374923e497435a4a110abb2d8820e7143",
+ "probeAmountNativeWei": "2000000000000000",
+ "method": "eth_simulateV1 round trip: fresh probe account buys the token with native coin via a KyberSwap route, then approves and sells it back to the native coin in the same block. Nothing is broadcast.",
+ "symbol": "SKYAI",
+ "decimals": 9,
+ "simulatedAtBlock": 139745024,
+ "aggregatorBuy": {
+  "reverted": true,
+  "error": "execution reverted: Call failed"
+ },
+ "fallback": "direct V2 router 0x10ED43C718714eb63d5aA57B78B54704E256024E",
+ "buy": {
+  "receivedTokens": "21142662386",
+  "note": "aggregator route reverted; bought directly on the V2 pool"
+ },
+ "sell": {
+  "result": "sell_reverts",
+  "error": "execution reverted: TransferHelper: TRANSFER_FROM_FAILED: 0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000245472616e7366657248656c7065723a205452414e534645525f46524f4d5f4641494c454400000000000000000000000000000000000000000000000000000000"
+ },
+ "limits": "Simulation of the current state from a fresh probe account; tokens that restrict specific addresses (blacklists) or change taxes over time can behave differently for your wallet. Tokens on venues the router does not index return NO_BUY_ROUTE. Not financial advice.",
+ "service": "TxGuard 0.2.0",
+ "attestation": {
+  "issuer": "TxGuard 0.2.0",
+  "kind": "token-verdict",
+  "chain": "bsc",
+  "chainId": 56,
+  "blockNumber": 139745024,
+  "verdict": "BLOCK",
+  "reasonCodes": [
+   "HONEYPOT_SELL_REVERTS"
+  ],
+  "inputHash": "0xb2ef07398ece54d36bb6a4f1b272353a1609781cf76d464aa21bb92272d2c1a0",
+  "reportHash": "0xe611dfcfcd88806834581e2fe3946251d3fb6cac9d84c60741da22dbe066f1c1",
+  "issuedAt": "2026-12-16T20:26:20.978Z",
+  "scheme": "EIP-191 personal_sign",
+  "message": "TxGuard attestation v1\n{\"blockNumber\":139745024,\"chain\":\"bsc\",\"chainId\":56,\"inputHash\":\"0xb2ef07398ece54d36bb6a4f1b272353a1609781cf76d464aa21bb92272d2c1a0\",\"issuedAt\":\"2026-12-16T20:26:20.978Z\",\"issuer\":\"TxGuard 0.2.0\",\"kind\":\"token-verdict\",\"reasonCodes\":[\"HONEYPOT_SELL_REVERTS\"],\"reportHash\":\"0xe611dfcfcd88806834581e2fe3946251d3fb6cac9d84c60741da22dbe066f1c1\",\"verdict\":\"BLOCK\"}",
+  "signature": "0xeb96521f241accba88eee804d0271eee8b215001eff2c8240c13666cd3bc2fb913315d880530a1e52739810b4bbb0ba8cf67e81b5f495ef8c77a5348bb3064a81c",
+  "signer": "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25",
+  "verify": "https://txguard.aiutino-sfida.workers.dev/verify"
+ },
+ "billing": {
+  "paid": true,
+  "settlement": {
+   "success": true,
+   "transaction": "0x71264c4b65dd25f407e1d6e440db5bed2f59d0d5cf1d3e60416b2917b4fee879",
+   "network": "base",
+   "payer": "0xf6c8eda067cad4784f1dfb0bf17498795d6c3d60"
+  }
+ }
+}
