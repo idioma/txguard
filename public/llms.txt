@@ -1,0 +1,8 @@
+# TxGuard
+> Pre-sign transaction firewall for AI agents. Simulates the exact unsigned EVM tx on live state (eth_simulateV1) and returns ALLOW/WARN/BLOCK with real asset changes, approvals and a same-block sell-back honeypot / hidden-tax test of every token received.
+
+- Free verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
+- Full report: POST https://txguard.aiutino-sfida.workers.dev/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE); charged only after success
+- MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid)
+- Info: https://txguard.aiutino-sfida.workers.dev/v1/info
+- Chains: base, ethereum, arbitrum, optimism, polygon, bsc

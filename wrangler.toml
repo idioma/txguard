@@ -1,0 +1,11 @@
+name = "txguard"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+account_id = "3b763a9562e08954d25868564c456778"
+
+[assets]
+directory = "./public"
+
+[vars]
+PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"

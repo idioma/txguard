@@ -1,0 +1,44 @@
+{
+ "name": "TxGuard",
+ "description": "Pre-sign transaction firewall for AI agents: simulate the exact EVM tx before signing; ALLOW/WARN/BLOCK, asset changes, approvals, honeypot sell-back test. Free verdict; full report 0.01 USDC via x402.",
+ "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
+ "version": "0.1.0",
+ "protocolVersion": "0.3.0",
+ "preferredTransport": "JSONRPC",
+ "capabilities": {
+  "streaming": false
+ },
+ "defaultInputModes": [
+  "application/json"
+ ],
+ "defaultOutputModes": [
+  "application/json"
+ ],
+ "provider": {
+  "organization": "TxGuard",
+  "url": "https://txguard.aiutino-sfida.workers.dev"
+ },
+ "skills": [
+  {
+   "id": "tx_verdict",
+   "name": "Transaction verdict (free)",
+   "description": "ALLOW/WARN/BLOCK for an unsigned EVM tx",
+   "tags": [
+    "security",
+    "evm",
+    "simulation",
+    "wallet"
+   ]
+  },
+  {
+   "id": "tx_preflight",
+   "name": "Full preflight report (0.01 USDC x402)",
+   "description": "Asset changes, approvals, honeypot sell-back test",
+   "tags": [
+    "security",
+    "x402",
+    "honeypot"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TxGuard – pre-sign transaction firewall for AI agents</title>
+<meta name="description" content="Before your agent signs an EVM transaction, TxGuard simulates that exact tx on live state and returns ALLOW/WARN/BLOCK: reverts, drainer approvals, honeypot tokens via real sell-back simulation. Free verdict, full report 0.01 USDC via x402.">
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111}code,pre{background:#f3f3f3;border-radius:4px;padding:2px 4px}pre{padding:12px;overflow:auto}h1{margin-bottom:0}</style></head><body>
+<h1>TxGuard</h1><p><b>Pre-sign transaction firewall for AI agents.</b> Agents now hold wallets and sign calldata they did not write (from dApps, other agents, aggregators, prompts). TxGuard simulates the <i>exact</i> unsigned transaction on the live chain state before it is signed, and answers <b>ALLOW / WARN / BLOCK</b>.</p>
+<ul><li>Real asset changes for the signing wallet (tokens, native, NFTs) from an <code>eth_simulateV1</code> trace, not from decoding guesses.</li>
+<li>Approvals granted: unlimited allowances, <code>setApprovalForAll</code>, approvals to plain wallets (drainer pattern).</li>
+<li><b>Sell-back test:</b> for every token the wallet would receive, TxGuard simulates selling it back <i>in the same block, after your tx</i>. Reverts = honeypot; loss vs quote = hidden sell tax. Measured, not inferred from a blacklist.</li>
+<li>Reverting transactions are blocked before they burn gas.</li></ul>
+<p>Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain. No account, no API key.</p>
+<h2>Use</h2>
+<p><b>Free verdict:</b> <code>POST https://txguard.aiutino-sfida.workers.dev/v1/verdict</code> with <code>{"chain":"base","from":"0x…","to":"0x…","data":"0x…","value":"0"}</code></p>
+<p><b>Full report (0.01 USDC on Base, x402 v1/v2):</b> <code>POST https://txguard.aiutino-sfida.workers.dev/v1/preflight</code> with the same body. Any x402 client (x402-fetch, x402-axios, awal) pays automatically. You are charged only after the report is produced.</p>
+<p><b>MCP (Streamable HTTP):</b> <code>https://txguard.aiutino-sfida.workers.dev/mcp</code> – tools <code>tx_verdict</code> (free) and <code>tx_preflight</code> (paid).</p>
+<pre>// x402-fetch example
+import { wrapFetchWithPayment } from "x402-fetch";
+const fetchPaid = wrapFetchWithPayment(fetch, walletClient);
+const r = await fetchPaid("https://txguard.aiutino-sfida.workers.dev/v1/preflight", { method: "POST", headers: {"content-type":"application/json"},
+  body: JSON.stringify({ chain: "base", from: me, to: tx.to, data: tx.data, value: String(tx.value) }) });
+const { verdict, reasons } = await r.json(); if (verdict === "BLOCK") throw new Error(reasons.join("; "));</pre>
+<p>Limits: simulates current state (state can change before inclusion); off-chain permit signatures are not covered. Not financial advice. Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a> (non-custodial swaps for agents).</p>
+</body></html>
