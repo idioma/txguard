@@ -17,3 +17,6 @@
 - Open source (MIT): https://github.com/idioma/txguard
 - Info: https://txguard.aiutino-sfida.workers.dev/v1/info
 - Chains: base, ethereum, arbitrum, optimism, polygon, bsc
+
+## MCP directory listing
+- Glama connector: https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard (browse the tools and test the server online with MCP Inspector)

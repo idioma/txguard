@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-12-16T20:23:52.065Z",
+ "generatedAt": "2026-12-16T20:51:31.585Z",
  "summary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 4067
+  "medianLatencyMs": 1169
  },
  "results": [
   {
@@ -23,8 +23,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71310891,
-    "latencyMs": 4412,
+    "block": 71319334,
+    "latencyMs": 4027,
     "attempts": 1,
     "signed": true
    },
@@ -47,8 +47,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 139744533,
-    "latencyMs": 4292,
+    "block": 139748274,
+    "latencyMs": 1109,
     "attempts": 1,
     "signed": true
    },
@@ -71,8 +71,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26645251,
-    "latencyMs": 2509,
+    "block": 26645390,
+    "latencyMs": 2093,
     "attempts": 1,
     "signed": true
    },
@@ -96,7 +96,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 59,
+    "latencyMs": 236,
     "attempts": 1,
     "signed": true
    },
@@ -119,8 +119,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71310977,
-    "latencyMs": 6355,
+    "block": 71319387,
+    "latencyMs": 1145,
     "attempts": 1,
     "signed": true
    },
@@ -143,8 +143,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 139744589,
-    "latencyMs": 9695,
+    "block": 139748298,
+    "latencyMs": 625,
     "attempts": 1,
     "signed": true
    },
@@ -167,8 +167,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 139744614,
-    "latencyMs": 9645,
+    "block": 139748302,
+    "latencyMs": 426,
     "attempts": 1,
     "signed": true
    },
@@ -192,8 +192,8 @@
     "reasonCodes": [
      "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 71311113,
-    "latencyMs": 3326,
+    "block": 71319425,
+    "latencyMs": 4356,
     "attempts": 1,
     "signed": true
    },
@@ -217,9 +217,9 @@
     "reasonCodes": [
      "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 139744649,
-    "latencyMs": 10116,
-    "attempts": 1,
+    "block": 139748340,
+    "latencyMs": 1169,
+    "attempts": 2,
     "signed": true
    },
    "pass": true
@@ -242,7 +242,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 55,
+    "latencyMs": 1922,
     "attempts": 1,
     "signed": true
    },
@@ -268,8 +268,8 @@
     "reasonCodes": [
      "UNLIMITED_APPROVAL_TO_EOA"
     ],
-    "block": 71311212,
-    "latencyMs": 4067,
+    "block": 71319522,
+    "latencyMs": 3743,
     "attempts": 1,
     "signed": true
    },
@@ -294,8 +294,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 71311245,
-    "latencyMs": 3131,
+    "block": 71319548,
+    "latencyMs": 231,
     "attempts": 1,
     "signed": true
    },
@@ -321,8 +321,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 71311253,
-    "latencyMs": 58,
+    "block": 71319556,
+    "latencyMs": 79,
     "attempts": 1,
     "signed": true
    },
@@ -348,8 +348,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 71311260,
-    "latencyMs": 3096,
+    "block": 71319564,
+    "latencyMs": 1897,
     "attempts": 1,
     "signed": true
    },

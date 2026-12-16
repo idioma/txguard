@@ -1,6 +1,6 @@
 {
  "title": "TxGuard benchmark",
- "generatedAt": "2026-12-16T20:23:52.065Z",
+ "generatedAt": "2026-12-16T20:51:31.585Z",
  "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
  "limitations": [
   "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -11,7 +11,7 @@
  "txguardSummary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 4067
+  "medianLatencyMs": 1169
  },
  "cases": [
   {
@@ -31,8 +31,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71310891,
-    "latencyMs": 4412,
+    "block": 71319334,
+    "latencyMs": 4027,
     "attempts": 1,
     "signed": true
    },
@@ -55,8 +55,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 139744533,
-    "latencyMs": 4292,
+    "block": 139748274,
+    "latencyMs": 1109,
     "attempts": 1,
     "signed": true
    },
@@ -79,8 +79,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26645251,
-    "latencyMs": 2509,
+    "block": 26645390,
+    "latencyMs": 2093,
     "attempts": 1,
     "signed": true
    },
@@ -104,7 +104,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 59,
+    "latencyMs": 236,
     "attempts": 1,
     "signed": true
    },
@@ -127,8 +127,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71310977,
-    "latencyMs": 6355,
+    "block": 71319387,
+    "latencyMs": 1145,
     "attempts": 1,
     "signed": true
    },
@@ -151,8 +151,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 139744589,
-    "latencyMs": 9695,
+    "block": 139748298,
+    "latencyMs": 625,
     "attempts": 1,
     "signed": true
    },
@@ -175,8 +175,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 139744614,
-    "latencyMs": 9645,
+    "block": 139748302,
+    "latencyMs": 426,
     "attempts": 1,
     "signed": true
    },
@@ -200,8 +200,8 @@
     "reasonCodes": [
      "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 71311113,
-    "latencyMs": 3326,
+    "block": 71319425,
+    "latencyMs": 4356,
     "attempts": 1,
     "signed": true
    },
@@ -225,9 +225,9 @@
     "reasonCodes": [
      "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 139744649,
-    "latencyMs": 10116,
-    "attempts": 1,
+    "block": 139748340,
+    "latencyMs": 1169,
+    "attempts": 2,
     "signed": true
    },
    "pass": true
@@ -250,7 +250,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 55,
+    "latencyMs": 1922,
     "attempts": 1,
     "signed": true
    },
@@ -276,8 +276,8 @@
     "reasonCodes": [
      "UNLIMITED_APPROVAL_TO_EOA"
     ],
-    "block": 71311212,
-    "latencyMs": 4067,
+    "block": 71319522,
+    "latencyMs": 3743,
     "attempts": 1,
     "signed": true
    },
@@ -302,8 +302,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 71311245,
-    "latencyMs": 3131,
+    "block": 71319548,
+    "latencyMs": 231,
     "attempts": 1,
     "signed": true
    },
@@ -329,8 +329,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 71311253,
-    "latencyMs": 58,
+    "block": 71319556,
+    "latencyMs": 79,
     "attempts": 1,
     "signed": true
    },
@@ -356,8 +356,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 71311260,
-    "latencyMs": 3096,
+    "block": 71319564,
+    "latencyMs": 1897,
     "attempts": 1,
     "signed": true
    },
@@ -519,5 +519,14 @@
    "txguard": "4067 ms",
    "token_verdict": "~5.3-5.8 s for the 3 paid calls"
   }
- ]
+ ],
+ "previousRun": {
+  "generatedAt": "2026-12-16T20:23:52.065Z",
+  "txguardSummary": {
+   "cases": 14,
+   "passed": 14,
+   "medianLatencyMs": 4067
+  }
+ },
+ "latencyChanges": "Run of 2026-12-16T20:51:31.585Z after latency work: RPC calls hedged across providers with 8 s timeouts, token metadata/code/buy-route lookups started in parallel, shorter aggregator retry backoff, stats writes moved off the response path. Median fell from 4067 ms to 1169 ms with 14/14 cases as expected. Also added a direct Uniswap/PancakeSwap V3 pool simulation for tokens the aggregator reports no buy route for (found when the aggregator stopped routing a V3-only token that reverts on buy)."
 }
