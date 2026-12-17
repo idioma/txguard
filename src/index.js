@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi } from "vi
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -207,10 +207,17 @@ function finish(out, level, reasons, full, extra) {
 // ---------- token-only check: simulated buy + sell round trip from a fresh probe account (balance supplied by state override, nothing is broadcast) ----------
 const PROBE = "0x00000000000000000000000000000000deadbeef";
 const pad = (a) => lc(a).slice(2).padStart(64, "0");
-const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract to test" }, amountNative: { type: "string", description: "optional probe buy size in wei of the native coin (default 0.002)" } } };
+const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract (EVM) or SPL / Token-2022 mint address (solana) to test" }, amountNative: { type: "string", description: "optional probe buy size in the native coin's smallest unit (default 0.002 ETH/BNB/POL in wei, or 0.05 SOL in lamports)" } } };
 const TOKEN_EXAMPLE = { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" };
 function normToken(p) {
-  let chain = lc(p.chain || "base"); if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  let chain = lc(p.chain || "base");
+  if (chain === "solana" || chain === "sol" || chain.startsWith("solana:")) {
+    const token = String(p.token || p.tokenAddress || p.address || p.mint || "").trim();
+    if (!isSolAddr(token)) throw new Bad("'token' must be a base58 Solana mint address");
+    let amt = 50000000n; if (p.amountNative) { try { amt = BigInt(p.amountNative); } catch { throw new Bad("'amountNative' must be lamports"); } }
+    if (amt < 1000000n || amt > 10000000000n) throw new Bad("'amountNative' on Solana must be between 1e6 and 1e10 lamports");
+    return { chain: "solana", token, amt };
+  } if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
   if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
   const token = p.token || p.tokenAddress || p.address;
   if (!isAddr(token)) throw new Bad("'token' must be a 0x token contract address");
@@ -333,8 +340,86 @@ async function v3RoundTrip(chain, token, amt, ov) {
   }
   return last;
 }
+
+// ---------- Solana token check (SPL Token / Token-2022): mint authorities, Token-2022 extensions, and a Jupiter buy+sell round-trip quote ----------
+const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+const WSOL = "So11111111111111111111111111111111111111112";
+const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
+const isSolAddr = (a) => typeof a === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
+async function solRpc(method, params) {
+  let last;
+  for (const u of SOL_RPC) {
+    try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(7000) }); const j = await r.json(); if (j.error) throw new Error(j.error.message || "rpc error"); return j.result; } catch (e) { last = e; }
+  }
+  throw last || new Error("solana rpc unavailable");
+}
+async function jupQuote(inputMint, outputMint, amount) {
+  for (let i = 0; i < 3; i++) {
+    const u = new URL("https://lite-api.jup.ag/swap/v1/quote"); u.search = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), slippageBps: "300" }).toString();
+    const r = await fetch(u, { headers: { accept: "application/json", "user-agent": "txguard/0.3" }, signal: AbortSignal.timeout(6000) }).catch(() => null);
+    const j = r ? await r.json().catch(() => null) : null;
+    if (j && j.outAmount) return { out: BigInt(j.outAmount), slot: j.contextSlot ?? null, impactPct: j.priceImpactPct != null ? Number(j.priceImpactPct) * 100 : null, hops: (j.routePlan || []).map((h) => h.swapInfo?.label).filter(Boolean) };
+    if (j && ["TOKEN_NOT_TRADABLE", "COULD_NOT_FIND_ANY_ROUTE", "NO_ROUTES_FOUND"].includes(j.errorCode)) return null;
+    await new Promise((ok) => setTimeout(ok, 300 * (i + 1)));
+  }
+  return undefined;
+}
+async function solTokenCheck(nt, full) {
+  const { token, amt } = nt;
+  const reasons = []; const codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+  const out = { _t0: Date.now(), chain: "solana", chainId: "solana:mainnet", token, probeAmountLamports: amt.toString(), method: "Reads the mint account (authorities, Token-2022 extensions) and quotes a buy (SOL -> token) and an immediate sell-back (token -> SOL) on Jupiter at the current slot. Nothing is signed or broadcast. On Solana the round trip is quote-based, not a transaction simulation." };
+  const known = SOL_KNOWN[token];
+  const accP = solRpc("getAccountInfo", [token, { encoding: "jsonParsed", commitment: "confirmed" }]);
+  const buyP = token === WSOL ? Promise.resolve(null) : jupQuote(WSOL, token, amt);
+  const acc = await accP;
+  out.simulatedAtBlock = acc?.context?.slot ?? null;
+  const v = acc?.value;
+  if (!v) { bump(2, "NOT_A_CONTRACT", "no account exists at this address on Solana"); return tokenFinish(out, level, reasons, codes, full); }
+  if (v.owner !== SPL_PROG && v.owner !== T22_PROG) { bump(2, "NOT_A_TOKEN_MINT", "this account is not an SPL Token or Token-2022 mint (owner program " + v.owner + ")"); return tokenFinish(out, level, reasons, codes, full); }
+  const info = v.data?.parsed?.info; if (!info || v.data?.parsed?.type !== "mint") { bump(2, "NOT_A_TOKEN_MINT", "this account is a token account, not a mint; pass the mint address"); return tokenFinish(out, level, reasons, codes, full); }
+  out.program = v.owner === T22_PROG ? "Token-2022" : "SPL Token"; out.decimals = info.decimals; out.supply = info.supply; if (known) out.knownIssuer = known;
+  out.mintAuthority = info.mintAuthority || null; out.freezeAuthority = info.freezeAuthority || null;
+  if (token === WSOL) { bump(0, "WRAPPED_NATIVE", "wrapped SOL: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
+  const lv = (risky) => (known ? 0 : risky);
+  if (info.freezeAuthority) bump(lv(1), "FREEZE_AUTHORITY", "the freeze authority " + info.freezeAuthority + " can freeze your token account so you cannot sell or move it" + (known ? " (normal for a regulated stablecoin issuer: " + known + ")" : ""));
+  if (info.mintAuthority) bump(lv(1), "MINT_AUTHORITY", "the mint authority " + info.mintAuthority + " can still mint unlimited new supply" + (known ? " (normal for " + known + ")" : ""));
+  const ext = {}; for (const e of info.extensions || []) ext[e.extension] = e.state || {};
+  if (Object.keys(ext).length) out.extensions = Object.keys(ext);
+  if (ext.permanentDelegate && ext.permanentDelegate.delegate) bump(lv(2), "PERMANENT_DELEGATE", "Token-2022 permanent delegate " + ext.permanentDelegate.delegate + " can transfer or burn tokens from ANY holder's account at any time" + (known ? " (issuer control on " + known + ")" : ""));
+  if (ext.nonTransferable) bump(2, "NON_TRANSFERABLE", "Token-2022 non-transferable token: it cannot be sold or moved");
+  if (ext.defaultAccountState && /frozen/i.test(String(ext.defaultAccountState.accountState))) bump(lv(2), "DEFAULT_FROZEN", "new token accounts start frozen: you may be unable to move or sell what you buy until the issuer thaws you");
+  if (ext.pausableConfig && ext.pausableConfig.paused) bump(2, "TRANSFERS_PAUSED", "transfers of this token are currently paused");
+  else if (ext.pausableConfig && ext.pausableConfig.authority) bump(lv(1), "PAUSABLE", "the pause authority can stop all transfers");
+  if (ext.transferHook && ext.transferHook.programId) bump(lv(1), "TRANSFER_HOOK", "Token-2022 transfer hook program " + ext.transferHook.programId + " runs on every transfer and can block or tax sells");
+  if (ext.transferFeeConfig) {
+    const tf = ext.transferFeeConfig; const nb = Number(tf.newerTransferFee?.transferFeeBasisPoints ?? 0), ob = Number(tf.olderTransferFee?.transferFeeBasisPoints ?? 0); const bps = Math.max(nb, ob);
+    out.transferFeeBps = bps; out.transferFeeAuthority = tf.transferFeeConfigAuthority || null;
+    if (bps >= 1000) bump(2, "TRANSFER_FEE_HIGH", "Token-2022 transfer fee of " + bps / 100 + "% on every transfer");
+    else if (bps >= 100) bump(1, "TRANSFER_FEE", "Token-2022 transfer fee of " + bps / 100 + "% on every transfer");
+    else if (bps > 0) bump(0, "TRANSFER_FEE_LOW", "Token-2022 transfer fee of " + bps / 100 + "%");
+    if (tf.transferFeeConfigAuthority && !known) bump(1, "TRANSFER_FEE_MUTABLE", "the fee authority " + tf.transferFeeConfigAuthority + " can raise the transfer fee later");
+  }
+  const buy = await buyP;
+  if (buy === undefined) throw new Error("routing service unavailable, try again");
+  if (buy === null) { bump(1, "NO_BUY_ROUTE", "Jupiter finds no route to buy this token with SOL (no liquidity reachable, or not tradable)"); return tokenFinish(out, level, reasons, codes, full); }
+  out.buy = { quotedTokens: buy.out.toString(), route: buy.hops, priceImpactPct: buy.impactPct };
+  if (buy.slot) out.simulatedAtBlock = buy.slot;
+  const sell = await jupQuote(token, WSOL, buy.out);
+  if (sell === undefined) throw new Error("routing service unavailable, try again");
+  if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "a buy is quoted but Jupiter finds no route to sell the tokens back to SOL: you may be unable to exit"); return tokenFinish(out, level, reasons, codes, full); }
+  const rt = pct(sell.out, amt);
+  out.sell = { result: "quoted", quotedOutLamports: sell.out.toString(), route: sell.hops };
+  out.roundTrip = { spentLamports: amt.toString(), receivedBackLamports: sell.out.toString(), roundTripLossPct: rt, note: "quote-based; excludes the Token-2022 transfer fee, which is reported separately" };
+  if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (liquidity too thin to exit)");
+  else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (fees or thin liquidity)");
+  if (!codes.some((c) => c.startsWith("ROUND_TRIP"))) bump(0, "ROUND_TRIP_OK", "buy and sell-back are both routable with normal costs (round trip loss " + rt + "%)");
+  return tokenFinish(out, level, reasons, codes, full);
+}
 async function tokenCheck(p, full) {
-  const { chain, token, amt } = normToken(p); const cfg = CHAINS[chain];
+  const nt = normToken(p); if (nt.chain === "solana") return solTokenCheck(nt, full);
+  const { chain, token, amt } = nt; const cfg = CHAINS[chain];
   const reasons = []; const codes = []; let level = 0;
   const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
   const out = { _t0: Date.now(), chain, chainId: cfg.id, token, probeAmountNativeWei: amt.toString(), method: "eth_simulateV1 round trip: fresh probe account buys the token with native coin via a KyberSwap route, then approves and sells it back to the native coin in the same block. Nothing is broadcast." };
@@ -490,7 +575,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<"
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
 const INPUT_SCHEMA = { type: "object", required: ["from", "to"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)", default: "base" }, from: { type: "string", description: "wallet that would sign" }, to: { type: "string" }, data: { type: "string", description: "0x calldata" }, value: { type: "string", description: "wei" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
-const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
+const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
 const RES = {
   preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"] },

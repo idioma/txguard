@@ -7,7 +7,9 @@ Agents now hold wallets and sign calldata they did not write: from dApps, aggreg
 - **Same-block sell-back test**: for every token the wallet would receive, TxGuard routes and simulates selling it back *right after your tx, in the same simulated block*. Revert = honeypot (BLOCK); loss vs quote = hidden sell tax (WARN/BLOCK). Measured, not looked up in a blacklist.
 - **Reverting transactions** are caught before they burn gas.
 
-Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain. No account, no API key.
+Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain (transaction + token checks) and Solana (token checks). No account, no API key.
+
+**Solana token check** (`{"chain":"solana","token":"<mint>"}` on /v1/token-check or /v1/token-verdict): mint and freeze authority, Token-2022 extensions (permanent delegate, transfer hook, transfer fee and its authority, non-transferable, default-frozen accounts, pausable), plus a Jupiter buy (SOL -> token) and sell-back quote to measure round-trip loss and exit liquidity. Quote-based on Solana; nothing is signed.
 
 ## Endpoints
 
