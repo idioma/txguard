@@ -348,11 +348,10 @@ const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "Toke
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
 const isSolAddr = (a) => typeof a === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 async function solRpc(method, params) {
-  let last;
-  for (const u of SOL_RPC) {
-    try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(7000) }); const j = await r.json(); if (j.error) throw new Error(j.error.message || "rpc error"); return j.result; } catch (e) { last = e; }
+  for (const u of [SOL_RPC[0], SOL_RPC[1], SOL_RPC[0], SOL_RPC[0]]) {
+    try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(6000) }); const j = await r.json(); if (j.error || !("result" in j)) throw new Error("rpc error"); return j.result; } catch (e) { await new Promise((ok) => setTimeout(ok, 250)); }
   }
-  throw last || new Error("solana rpc unavailable");
+  throw new Error("Solana RPC unavailable, try again");
 }
 async function jupQuote(inputMint, outputMint, amount) {
   for (let i = 0; i < 3; i++) {
