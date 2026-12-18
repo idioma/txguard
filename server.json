@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.workers.aiutino-sfida.txguard/txguard",
   "title": "TxGuard",
-  "description": "Pre-sign firewall for AI agents: simulates the exact EVM tx; ALLOW/WARN/BLOCK, honeypot test.",
-  "version": "0.1.0",
+  "description": "Pre-sign tx firewall & token honeypot check for AI agents (6 EVM + Solana); ALLOW/WARN/BLOCK, x402.",
+  "version": "0.3.0",
   "websiteUrl": "https://txguard.aiutino-sfida.workers.dev",
   "remotes": [
     {

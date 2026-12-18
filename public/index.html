@@ -1,21 +1,21 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TxGuard – pre-sign transaction firewall for AI agents</title>
-<meta name="description" content="Before your agent signs an EVM transaction, TxGuard simulates that exact tx on live state and returns ALLOW/WARN/BLOCK: reverts, drainer approvals, honeypot tokens via real sell-back simulation. Free verdict, full report 0.01 USDC via x402.">
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111}code,pre{background:#f3f3f3;border-radius:4px;padding:2px 4px}pre{padding:12px;overflow:auto}h1{margin-bottom:0}</style></head><body>
-<h1>TxGuard</h1><p><b>Pre-sign transaction firewall for AI agents.</b> Agents now hold wallets and sign calldata they did not write (from dApps, other agents, aggregators, prompts). TxGuard simulates the <i>exact</i> unsigned transaction on the live chain state before it is signed, and answers <b>ALLOW / WARN / BLOCK</b>.</p>
-<ul><li>Real asset changes for the signing wallet (tokens, native, NFTs) from an <code>eth_simulateV1</code> trace, not from decoding guesses.</li>
-<li>Approvals granted: unlimited allowances, <code>setApprovalForAll</code>, approvals to plain wallets (drainer pattern).</li>
-<li><b>Sell-back test:</b> for every token the wallet would receive, TxGuard simulates selling it back <i>in the same block, after your tx</i>. Reverts = honeypot; loss vs quote = hidden sell tax. Measured, not inferred from a blacklist.</li>
-<li>Reverting transactions are blocked before they burn gas.</li></ul>
-<p>Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain. No account, no API key.</p>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TxGuard – pre-sign transaction firewall &amp; token verdict for AI agents</title>
+<meta name="description" content="Pre-sign transaction firewall and token honeypot check for AI agents on 6 EVM chains + Solana. Simulates exact unsigned txs and buy/sell-back round trips on live state. Free verdicts, signed full reports 0.01 USDC via x402.">
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:780px;margin:40px auto;padding:0 16px;color:#111}code,pre{background:#f3f3f3;border-radius:4px;padding:2px 4px}pre{padding:12px;overflow:auto}h1{margin-bottom:0}</style></head><body>
+<h1>TxGuard</h1><p><b>Pre-sign transaction firewall &amp; token verdict for AI agents.</b> Agents hold wallets and sign calldata or buy tokens they did not audit. TxGuard simulates the <i>exact</i> unsigned transaction or token buy+sell round trip on live chain state and returns a signed <b>ALLOW / WARN / BLOCK</b> verdict with machine-readable reason codes.</p>
+<ul><li><b>Transaction preflight (6 EVM chains):</b> real asset changes for the signing wallet (tokens, native, NFTs) from an <code>eth_simulateV1</code> trace, drainer approvals (unlimited allowances, <code>setApprovalForAll</code>, approvals to plain wallets), revert blocking, and sell-back honeypot test on received tokens.</li>
+<li><b>Token honeypot &amp; tax check (6 EVM chains + Solana):</b> on EVM, simulates a live buy and immediate sell-back from a fresh probe account (reverts = honeypot; loss vs quote = hidden buy/sell tax). On Solana, inspects mint/freeze authority, Token-2022 extensions (permanent delegate, transfer hook, transfer fee, non-transferable, default-frozen, pausable), and a Jupiter buy+sell quote round trip.</li>
+<li><b>Verifiable &amp; pay-after-result:</b> every response carries an EIP-191 attestation signed by <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> (<a href="/verify">verify</a>). Paid reports are settled via x402 only <i>after</i> the result is computed.</li></ul>
+<p>Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Solana (token check). No account, no API key.</p>
 <h2>Use</h2>
-<p><b>Free verdict:</b> <code>POST https://txguard.aiutino-sfida.workers.dev/v1/verdict</code> with <code>{"chain":"base","from":"0x…","to":"0x…","data":"0x…","value":"0"}</code></p>
-<p><b>Full report (0.01 USDC on Base, x402 v1/v2):</b> <code>POST https://txguard.aiutino-sfida.workers.dev/v1/preflight</code> with the same body. Any x402 client (x402-fetch, x402-axios, awal) pays automatically. You are charged only after the report is produced.</p>
-<p><b>MCP (Streamable HTTP):</b> <code>https://txguard.aiutino-sfida.workers.dev/mcp</code> – tools <code>tx_verdict</code> (free) and <code>tx_preflight</code> (paid).</p>
+<p><b>Free verdicts:</b> <code>POST /v1/verdict</code> (tx preflight) or <code>POST /v1/token-check</code> (<code>{"chain":"base","token":"0x…"}</code> or <code>{"chain":"solana","token":"&lt;mint&gt;"}</code>).</p>
+<p><b>Full signed reports (0.01 USDC on Base, x402 v1/v2):</b> <code>POST /v1/preflight</code> or <code>POST /v1/token-verdict</code> with the same body. Any x402 client (x402-fetch, x402-axios, awal) pays automatically.</p>
+<p><b>MCP (Streamable HTTP):</b> <code>https://txguard.aiutino-sfida.workers.dev/mcp</code> – tools <code>tx_verdict</code> (free), <code>token_check</code> (free), <code>tx_preflight</code> (0.01 USDC), <code>token_verdict</code> (0.01 USDC).</p>
 <pre>// x402-fetch example
 import { wrapFetchWithPayment } from "x402-fetch";
 const fetchPaid = wrapFetchWithPayment(fetch, walletClient);
-const r = await fetchPaid("https://txguard.aiutino-sfida.workers.dev/v1/preflight", { method: "POST", headers: {"content-type":"application/json"},
-  body: JSON.stringify({ chain: "base", from: me, to: tx.to, data: tx.data, value: String(tx.value) }) });
-const { verdict, reasons } = await r.json(); if (verdict === "BLOCK") throw new Error(reasons.join("; "));</pre>
-<p>Limits: simulates current state (state can change before inclusion); off-chain permit signatures are not covered. Not financial advice. Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a> (non-custodial swaps for agents).</p>
+const r = await fetchPaid("https://txguard.aiutino-sfida.workers.dev/v1/token-verdict", { method: "POST", headers: {"content-type":"application/json"},
+  body: JSON.stringify({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }) });
+const { verdict, reasonCodes } = await r.json(); if (verdict === "BLOCK") throw new Error(reasonCodes.join(", "));</pre>
+<p><a href="/benchmark">Benchmark</a> · <a href="/status">Status</a> · <a href="/stats">Stats</a> · <a href="/verify">Verify signatures</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">OpenAPI</a> · <a href="https://github.com/idioma/txguard">GitHub (MIT)</a> · <a href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan</a> · <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP</a></p>
+<p><small>Limits: simulates current state (state can change before inclusion); off-chain permit signatures are not covered; Solana round-trip uses Jupiter quotes rather than on-chain simulation. Not financial advice. Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a>.</small></p>
 </body></html>
