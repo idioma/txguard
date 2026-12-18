@@ -1,11 +1,11 @@
 import { privateKeyToAccount } from "viem/accounts";
-import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi } from "viem";
+import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress } from "viem";
 // TxGuard: pre-sign transaction firewall for AI agents.
 // Simulates the EXACT unsigned tx an agent is about to sign (eth_simulateV1 on the live chain state), extracts real asset
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -524,6 +524,95 @@ function tokenFinish(out, level, reasons, codes, full) {
   return { verdict, reasons, reasonCodes: codes, ...out, limits: "Simulation of the current state from a fresh probe account; tokens that restrict specific addresses (blacklists) or change taxes over time can behave differently for your wallet. Tokens on venues the router does not index return NO_BUY_ROUTE. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
+
+// ---------- x402 payment authorization check (free): is the EIP-3009 authorization an agent is about to sign the payment the quote asked for? ----------
+const X402_TYPES_T = [{ name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" }, { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" }];
+const toBigI = (v, name) => { try { if (v === undefined || v === null || v === "") throw 0; return BigInt(v); } catch { throw new Bad("'" + name + "' must be an integer (decimal string or 0x hex)"); } };
+async function x402Check(b) {
+  let a = b.authorization, td = b.typed_data || b.typedData, primary = "TransferWithAuthorization", domain = null, sig = b.signature;
+  if (!a && td) {
+    if (typeof td === "string") { try { td = JSON.parse(td); } catch { throw new Bad("'typed_data' string must be JSON"); } }
+    primary = td.primaryType; domain = td.domain || null;
+    if (primary !== "TransferWithAuthorization" && primary !== "ReceiveWithAuthorization") throw new Bad("typed_data.primaryType must be TransferWithAuthorization or ReceiveWithAuthorization (got " + primary + ")");
+    a = td.message;
+  }
+  if (!a && typeof b.data === "string") {
+    const d = b.data.toLowerCase(), sel = d.slice(0, 10);
+    if (sel !== "0xe3ee160e" && sel !== "0xef55bec6") throw new Bad("'data' must be transferWithAuthorization (0xe3ee160e) or receiveWithAuthorization (0xef55bec6) calldata");
+    if (d.length < 10 + 64 * 6) throw new Bad("'data' is too short for an EIP-3009 authorization");
+    const w = (i) => d.slice(10 + 64 * i, 10 + 64 * (i + 1));
+    a = { from: "0x" + w(0).slice(24), to: "0x" + w(1).slice(24), value: "0x" + w(2), validAfter: "0x" + w(3), validBefore: "0x" + w(4), nonce: "0x" + w(5) };
+    primary = sel === "0xef55bec6" ? "ReceiveWithAuthorization" : "TransferWithAuthorization";
+    if (isAddr(b.to)) domain = { verifyingContract: b.to };
+  }
+  if (!a || typeof a !== "object") throw new Bad("send 'authorization' {from,to,value,validAfter,validBefore,nonce[,signature]}, or 'typed_data' (EIP-712), or 'to'+'data' with EIP-3009 calldata");
+  if (a.signature && !sig) sig = a.signature;
+  for (const k of ["from", "to"]) if (!isAddr(a[k])) throw new Bad("authorization." + k + " must be a 0x address");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(String(a.nonce || ""))) throw new Bad("authorization.nonce must be 32 bytes of 0x hex");
+  const value = toBigI(a.value, "authorization.value"), validAfter = toBigI(a.validAfter ?? 0, "authorization.validAfter"), validBefore = toBigI(a.validBefore, "authorization.validBefore");
+  const q = b.expected_quote || b.expectedQuote || null;
+  let chain = lc(b.chain || "");
+  const netOf = (n) => { n = lc(n); if (n.startsWith("eip155:")) n = n.slice(7); return BYID[n] || n; };
+  if (!chain && q && q.network) chain = netOf(q.network);
+  if (!chain && domain && domain.chainId != null) chain = netOf(domain.chainId);
+  if (!chain) chain = "base"; if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
+  const asset = b.asset || (domain && domain.verifyingContract) || (q && q.asset);
+  if (!isAddr(asset)) throw new Bad("'asset' (the token contract that verifies the authorization, e.g. USDC) is required, or give typed_data.domain.verifyingContract");
+  const reasons = [], codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+  const checks = {};
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  // quote comparison
+  if (q && typeof q === "object") {
+    if (q.payTo != null) { if (!isAddr(q.payTo)) throw new Bad("expected_quote.payTo must be a 0x address"); checks.recipient = lc(q.payTo) === lc(a.to) ? "match" : "mismatch"; if (checks.recipient === "mismatch") bump(2, "X402_RECIPIENT_MISMATCH", "the authorization pays " + a.to + " but the quote names " + q.payTo + ": signing it pays someone other than the party you are buying from"); }
+    if (q.amount != null || q.maxAmountRequired != null) { const qa = toBigI(q.amount ?? q.maxAmountRequired, "expected_quote.amount"); checks.amount = qa === value ? "match" : value > qa ? "higher" : "lower"; if (value > qa) bump(2, "X402_AMOUNT_ABOVE_QUOTE", "the authorization pays " + value + " base units but the quote asks " + qa); else if (value < qa) bump(1, "X402_AMOUNT_BELOW_QUOTE", "the authorization pays " + value + " base units, less than the quote asks (" + qa + "): the payment will likely be rejected"); }
+    if (q.asset != null) { if (!isAddr(q.asset)) throw new Bad("expected_quote.asset must be a 0x address"); checks.asset = lc(q.asset) === lc(asset) ? "match" : "mismatch"; if (checks.asset === "mismatch") bump(2, "X402_ASSET_MISMATCH", "the authorization is for token " + asset + " but the quote asks for " + q.asset); }
+    if (q.network != null) { checks.network = netOf(q.network) === chain ? "match" : "mismatch"; if (checks.network === "mismatch") bump(2, "X402_NETWORK_MISMATCH", "the authorization is on " + chain + " but the quote names network " + q.network); }
+    if (domain && domain.chainId != null && netOf(domain.chainId) !== chain) bump(2, "X402_DOMAIN_CHAIN_MISMATCH", "typed_data.domain.chainId " + domain.chainId + " is not " + chain);
+    if (q.scheme != null && lc(q.scheme) !== "exact") bump(1, "X402_SCHEME_NOT_EXACT", "quote scheme is " + q.scheme + "; this check covers the 'exact' scheme (EIP-3009)");
+    if (!Object.keys(checks).length) bump(1, "X402_NO_QUOTE", "expected_quote has none of payTo, amount, asset, network: nothing to compare against");
+  } else bump(1, "X402_NO_QUOTE", "no expected_quote given: recipient, amount, asset and network were not compared with what you intend to pay; pass the 402 quote's accepts[] entry");
+  // time window (EIP-3009: valid when validAfter < now < validBefore)
+  const secsLeft = validBefore - now;
+  checks.timeWindow = now <= validAfter ? "not_yet_valid" : now >= validBefore ? "expired" : "valid";
+  if (checks.timeWindow === "expired") bump(2, "X402_EXPIRED", "validBefore " + validBefore + " is in the past: the authorization can no longer be used");
+  if (checks.timeWindow === "not_yet_valid") bump(2, "X402_NOT_YET_VALID", "validAfter " + validAfter + " is in the future: the authorization is not valid yet");
+  if (checks.timeWindow === "valid" && secsLeft > 3600n) bump(1, "X402_LONG_VALIDITY", "the authorization stays valid for " + secsLeft + " s (over 1 hour): a long window leaves more time for it to be used unexpectedly");
+  if (q && q.maxTimeoutSeconds != null && checks.timeWindow === "valid") { const mt = toBigI(q.maxTimeoutSeconds, "expected_quote.maxTimeoutSeconds"); if (secsLeft > mt + 30n) bump(1, "X402_VALIDITY_EXCEEDS_QUOTE_TIMEOUT", "the authorization is valid for " + secsLeft + " s more, longer than the quote's maxTimeoutSeconds " + mt); }
+  // chain reads: nonce state, block, token metadata, domain name
+  const pad = (x) => lc(x).replace(/^0x/, "").padStart(64, "0");
+  const [st, blk, meta, nameHex, verHex] = await Promise.all([
+    rpc(chain, "eth_call", [{ to: asset, data: "0xe94a0102" + pad(a.from) + pad(a.nonce) }, "latest"]).catch((e) => ({ err: String(e.message || e).slice(0, 100) })),
+    rpc(chain, "eth_blockNumber", []).catch(() => null),
+    tokenMeta(chain, [asset]).catch(() => ({})),
+    sig && !(domain && domain.name) ? rpc(chain, "eth_call", [{ to: asset, data: "0x06fdde03" }, "latest"]).catch(() => null) : null,
+    sig && !(domain && domain.version) ? rpc(chain, "eth_call", [{ to: asset, data: "0x54fd4d50" }, "latest"]).catch(() => null) : null,
+  ]);
+  if (typeof st === "string" && /^0x[0-9a-fA-F]{64}$/.test(st)) { const used = BigInt(st) !== 0n; checks.nonce = used ? "already_used_or_canceled" : "unused"; if (used) bump(2, "X402_NONCE_ALREADY_USED", "this nonce was already used or canceled for " + a.from + " on " + asset + ": the payment would revert"); }
+  else { checks.nonce = "unknown"; bump(1, "X402_NONCE_STATE_UNKNOWN", "could not read authorizationState on " + asset + " (token may not support EIP-3009, or RPC unavailable): nonce replay not checked"); }
+  // signature
+  const decStr = (h) => { try { if (!h || h === "0x") return null; if (h.length === 66) { const s = h.slice(2).replace(/(00)+$/, ""); return new TextDecoder().decode(Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16))) || null; } const len = parseInt(h.slice(66, 130), 16); return new TextDecoder().decode(Uint8Array.from((h.slice(130, 130 + len * 2).match(/../g)) || [], (x) => parseInt(x, 16))) || null; } catch { return null; } };
+  if (sig) {
+    const name = (domain && domain.name) || (q && q.extra && q.extra.name) || decStr(nameHex);
+    const version = (domain && domain.version) || (q && q.extra && q.extra.version) || decStr(verHex);
+    if (!/^0x[0-9a-fA-F]{130}$/.test(String(sig))) { checks.signature = "malformed"; bump(2, "X402_SIGNATURE_INVALID", "signature must be 65 bytes of 0x hex"); }
+    else if (!name || !version) { checks.signature = "unknown"; bump(1, "X402_SIGNATURE_UNVERIFIED", "could not determine the token's EIP-712 domain name/version; pass typed_data.domain or expected_quote.extra.{name,version}"); }
+    else {
+      try {
+        const rec = await recoverTypedDataAddress({ domain: { name, version, chainId: CHAINS[chain].id, verifyingContract: asset }, types: { [primary]: X402_TYPES_T }, primaryType: primary, message: { from: a.from, to: a.to, value, validAfter, validBefore, nonce: a.nonce }, signature: sig });
+        checks.signature = lc(rec) === lc(a.from) ? "valid" : "invalid"; checks.recoveredSigner = rec;
+        if (checks.signature === "invalid") bump(2, "X402_SIGNATURE_INVALID", "signature recovers to " + rec + ", not authorization.from " + a.from);
+      } catch (e) { checks.signature = "invalid"; bump(2, "X402_SIGNATURE_INVALID", "signature could not be verified: " + String(e.message || e).slice(0, 100)); }
+    }
+  } else checks.signature = "not_provided";
+  const m = (meta && (meta[lc(asset)] || meta[asset])) || {};
+  const verdict = ["ALLOW", "WARN", "BLOCK"][level];
+  return { verdict, reasonCodes: codes, reasons, checks, authorization: { type: primary, asset, assetSymbol: m.symbol, from: a.from, to: a.to, value: value.toString(), amount: m.decimals != null ? fmt(value, m.decimals) : undefined, validAfter: validAfter.toString(), validBefore: validBefore.toString(), secondsUntilExpiry: Number(secsLeft), nonce: a.nonce },
+    expectedQuote: q || null, chain, chainId: CHAINS[chain].id, simulatedAtBlock: blk ? parseInt(blk, 16) : null,
+    limits: "Checks the authorization content, its time window, nonce state and (if given) its signature against the quote. It does not judge whether the service you pay is trustworthy. Not financial advice.", service: "TxGuard " + VERSION };
+}
+
 // ---------- signing (EIP-191 personal_sign by the dedicated TxGuard signer, NOT the payment wallet) ----------
 const SIGNER_ADDRESS = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
 function canon(v) { if (v === null || typeof v !== "object") return JSON.stringify(v); if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; }
@@ -567,7 +656,7 @@ async function statusPage(env, origin) {
   if ((new URLSearchParams()).get("format") === "json") return body;
   return body;
 }
-function html(title, inner) { return new Response("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>" + title + "</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#111}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ddd;padding:5px 7px;text-align:left;vertical-align:top}code,pre{background:#f4f4f4;padding:1px 4px;border-radius:3px}pre{padding:10px;overflow:auto}.ALLOW{color:#0a7d3b}.WARN{color:#a36b00}.BLOCK{color:#b00020}</style></head><body>" + inner + "<hr><p><a href='/'>TxGuard</a> · <a href='/status'>status</a> · <a href='/stats'>stats</a> · <a href='/benchmark'>benchmark</a> · <a href='/verify'>verify signatures</a> · <a href='https://github.com/idioma/txguard'>source (MIT)</a></p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
+function html(title, inner) { return new Response("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=theme-color content='#107850'><link rel=icon href=/favicon.svg type='image/svg+xml'><title>" + title + "</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto 32px;padding:0 16px;color:#14201b}header.tg{display:flex;align-items:center;gap:10px;border-bottom:3px solid #107850;background:#f6faf7;margin:0 -16px 18px;padding:12px 16px}header.tg a{font-weight:700;font-size:20px;color:#0b5438;text-decoration:none}h1,h2{color:#0b5438}a{color:#0b5438}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d9e3dd;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f6faf7}code,pre{background:#eef4f0;padding:1px 4px;border-radius:3px}pre{padding:10px;overflow:auto}.ALLOW{color:#0a7d3b}.WARN{color:#a36b00}.BLOCK{color:#b00020}</style></head><body><header class=tg><svg viewBox='0 0 32 32' width='30' height='30' aria-hidden='true'><path fill='#107850' d='M16 1.5 29 6.2v9.1c0 7.3-5.3 12.9-13 15.2C8.3 28.2 3 22.6 3 15.3V6.2z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='m9.6 16.3 4.4 4.4 8.6-9'/></svg><a href='/'>TxGuard</a></header>" + inner + "<hr><p><a href='/'>TxGuard</a> · <a href='/status'>status</a> · <a href='/stats'>stats</a> · <a href='/benchmark'>benchmark</a> · <a href='/verify'>verify signatures</a> · <a href='https://github.com/idioma/txguard'>source (MIT)</a></p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
 // ---------- x402 ----------
@@ -632,6 +721,7 @@ function openapi(origin) {
       "/v1/token-verdict": { post: { operationId: "tokenVerdict", summary: "Full signed token report: simulated buy + sell round trip, honeypot and hidden taxes (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: tbody,
         "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
+      "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
 }
 
@@ -682,6 +772,7 @@ export default {
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
+      if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
       if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
       if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }

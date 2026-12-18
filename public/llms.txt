@@ -9,6 +9,7 @@
 ## Endpoints
 - Free tx verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
 - Full signed tx report: POST https://txguard.aiutino-sfida.workers.dev/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE)
+- Free x402 payment authorization check: POST https://txguard.aiutino-sfida.workers.dev/v1/x402-check  body {"chain":"base","asset":"0x8335...USDC","authorization":{"from":"0x...","to":"0x...","value":"10000","validAfter":"0","validBefore":"...","nonce":"0x...","signature":"0x... (optional)"},"expected_quote":{...accepts[] entry of the 402 quote...}}. Also accepts typed_data (EIP-712) or to+data (EIP-3009 calldata). Compares recipient, amount, asset, network with the quote; checks validity window, nonce already used/canceled (authorizationState), and signature if given. Signed verdict.
 - Free token verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/token-check  body {"chain":"base","token":"0x..."}
 - Full signed token report (buy + sell simulation, honeypot, hidden taxes): POST https://txguard.aiutino-sfida.workers.dev/v1/token-verdict  same body, 0.01 USDC on Base via x402
 - MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid), token_check (free), token_verdict (paid)
@@ -20,3 +21,7 @@
 
 ## MCP directory listing
 - Glama connector: https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard (browse the tools and test the server online with MCP Inspector)
+
+## Identity
+- This TxGuard is served at https://txguard.aiutino-sfida.workers.dev (source https://github.com/idioma/txguard). Verdicts are signed by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25. A different, unrelated service also uses the name TxGuard at txguard.schemasure.com.
+- Feature comparison with documented alternatives: https://txguard.aiutino-sfida.workers.dev/#compare
