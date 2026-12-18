@@ -1,11 +1,11 @@
 import { privateKeyToAccount } from "viem/accounts";
-import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress } from "viem";
+import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress, decodeFunctionData, toFunctionSelector } from "viem";
 // TxGuard: pre-sign transaction firewall for AI agents.
 // Simulates the EXACT unsigned tx an agent is about to sign (eth_simulateV1 on the live chain state), extracts real asset
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -143,11 +143,14 @@ async function sellTest(chain, tx, token, amount) {
 
 async function preflight(p, full) {
   const tx = norm(p); const chain = tx.chain;
-  const [res, code] = await Promise.all([simulate(chain, [call(tx)]), rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null)]);
+  const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null);
+  const inspectP = codeP.then((cd) => inspectCall(chain, tx, !!cd && cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
+  const [res, code] = await Promise.all([simulate(chain, [call(tx)]), codeP]);
   const c = res[0]; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
   const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest" };
   if (c.status !== "0x1") {
     bump(2, "the transaction REVERTS on the current chain state" + (c.error && c.error.message ? " (" + c.error.message.slice(0, 160) + ")" : "") + "; signing it would only burn gas.");
+    Object.assign(out, await inspectP);
     return finish(out, level, reasons, full, { reverted: true });
   }
   out.gasUsed = Number(BigInt(c.gasUsed || 0));
@@ -179,6 +182,7 @@ async function preflight(p, full) {
     else if (s.result === "sellable" && s.hiddenSellLossPct != null && s.hiddenSellLossPct > 3) bump(1, sym + " loses " + s.hiddenSellLossPct + "% vs quote when sold (hidden sell tax)");
   }
   if (tx.value > 0n && out.toIsContract === false && !outs.length) bump(0, "plain native transfer to a wallet");
+  Object.assign(out, await inspectP);
   return finish(out, level, reasons, full, {});
 }
 // machine-readable reason codes (stable identifiers for agents)
@@ -199,7 +203,7 @@ function codeOf(r) {
 function finish(out, level, reasons, full, extra) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   const codes = reasons.map(codeOf);
-  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
+  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
   return { verdict, reasons, reasonCodes: codes, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
@@ -508,9 +512,23 @@ async function tokenCheck(p, full) {
   }
   if (!s || s.status !== "0x1") { out.sell = { result: "sell_reverts", error: s?.error?.message ? String(s.error.message).slice(0, 160) : null }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation (honeypot or sell restriction)" + (out.sell.error ? ": " + out.sell.error : "")); return tokenFinish(out, level, reasons, codes, full); }
   const d = analyzeLogs(s.logs, PROBE).deltas; const back = (d[NATIVE] || 0n) + (d[lc(cfg.weth)] || 0n);
-  const sellLoss = pct(back, sell.quoted); const rt = pct(back, amt);
+  let sellLoss = pct(back, sell.quoted); let rt = pct(back, amt);
   out.sell = { result: "sellable", quotedOutWei: sell.quoted.toString(), simulatedOutWei: back.toString(), sellLossVsQuotePct: sellLoss };
   out.roundTrip = { spentWei: amt.toString(), receivedBackWei: back.toString(), roundTripLossPct: rt };
+  // The aggregator route can skim part of the output (seen on BSC: ~99% of a small sell sent to a third-party fee receiver),
+  // which looks like a severe round-trip loss. Before flagging, re-measure with a direct V2 pool round trip.
+  if (rt != null && rt > 15 && cfg.v2) {
+    let dv = await directRoundTrip(chain, token, amt, ov, null).catch(() => null);
+    if (!dv || !dv.sellOk) dv = await directRoundTrip(chain, token, amt, ov, null).catch(() => dv);
+    if (dv && dv.buyOk && dv.sellOk && dv.got !== "0") {
+      const rtD = pct(dv.back, amt);
+      out.directV2Check = { roundTripLossPct: rtD, receivedBackWei: dv.back.toString() };
+      if (rtD != null && rtD <= 15 && rtD < rt - 10) {
+        out.roundTrip.aggregatorRouteLossPct = rt; out.roundTrip.roundTripLossPct = rtD; out.roundTrip.measuredBy = "direct V2 pool round trip (aggregator route kept " + rt + "% of the input value, direct pool round trip lost " + rtD + "%)";
+        rt = rtD; sellLoss = null;
+      }
+    }
+  }
   if (sellLoss != null && sellLoss > 3) bump(sellLoss > 30 ? 2 : 1, sellLoss > 30 ? "HIDDEN_SELL_TAX_HIGH" : "HIDDEN_SELL_TAX", "sell returned " + sellLoss + "% less than quoted (hidden sell tax)");
   if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
   else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
@@ -528,7 +546,79 @@ function tokenFinish(out, level, reasons, codes, full) {
 // ---------- x402 payment authorization check (free): is the EIP-3009 authorization an agent is about to sign the payment the quote asked for? ----------
 const X402_TYPES_T = [{ name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" }, { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" }];
 const toBigI = (v, name) => { try { if (v === undefined || v === null || v === "") throw 0; return BigInt(v); } catch { throw new Bad("'" + name + "' must be an integer (decimal string or 0x hex)"); } };
+
+// ---------- Permit2 SignatureTransfer payment authorization check ----------
+const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
+const P2_TYPES = { PermitTransferFrom: [{ name: "permitted", type: "TokenPermissions" }, { name: "spender", type: "address" }, { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" }], TokenPermissions: [{ name: "token", type: "address" }, { name: "amount", type: "uint256" }] };
+const P2_TYPES_W = { PermitWitnessTransferFrom: [{ name: "permitted", type: "TokenPermissions" }, { name: "spender", type: "address" }, { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" }, { name: "witness", type: "Witness" }], TokenPermissions: P2_TYPES.TokenPermissions, Witness: [{ name: "to", type: "address" }, { name: "validAfter", type: "uint256" }] };
+async function permit2Check(b, td) {
+  if (typeof td === "string") { try { td = JSON.parse(td); } catch { throw new Bad("'typed_data' string must be JSON"); } }
+  const primary = td.primaryType, msg = td.message || {}, dom = td.domain || {};
+  const witness = primary === "PermitWitnessTransferFrom";
+  if (witness && !(msg.witness && isAddr(msg.witness.to))) throw new Bad("PermitWitnessTransferFrom is supported only with the x402 witness {to, validAfter}");
+  const perm = msg.permitted || {};
+  if (!isAddr(perm.token)) throw new Bad("typed_data.message.permitted.token must be a 0x address");
+  if (!isAddr(msg.spender)) throw new Bad("typed_data.message.spender must be a 0x address");
+  const owner = msg.from || b.from || (msg.owner);
+  const amount = toBigI(perm.amount, "permitted.amount"), nonce = toBigI(msg.nonce, "nonce"), deadline = toBigI(msg.deadline, "deadline");
+  const validAfter = witness ? toBigI(msg.witness.validAfter ?? 0, "witness.validAfter") : 0n;
+  const q = b.expected_quote || b.expectedQuote || null;
+  const netOf = (n) => { n = lc(n); if (n.startsWith("eip155:")) n = n.slice(7); return BYID[n] || n; };
+  let chain = lc(b.chain || ""); if (!chain && dom.chainId != null) chain = netOf(dom.chainId); if (!chain && q && q.network) chain = netOf(q.network); if (!chain) chain = "base";
+  if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
+  const p2 = isAddr(dom.verifyingContract) ? dom.verifyingContract : PERMIT2;
+  const sig = b.signature || msg.signature;
+  const reasons = [], codes = []; let level = 0;
+  const bump = (lv, c, m) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + m); codes.push(c); level = Math.max(level, lv); };
+  const checks = { scheme: witness ? "permit2-witness" : "permit2" };
+  if (lc(p2) !== PERMIT2) bump(1, "PERMIT2_NONSTANDARD_CONTRACT", "typed_data.domain.verifyingContract " + p2 + " is not the canonical Permit2 " + PERMIT2);
+  if (dom.chainId != null && netOf(dom.chainId) !== chain) bump(2, "X402_DOMAIN_CHAIN_MISMATCH", "typed_data.domain.chainId " + dom.chainId + " is not " + chain);
+  const payTo = witness ? msg.witness.to : null;
+  if (q && typeof q === "object") {
+    if (q.payTo != null) { if (!isAddr(q.payTo)) throw new Bad("expected_quote.payTo must be a 0x address");
+      if (witness) { checks.recipient = lc(q.payTo) === lc(payTo) ? "match" : "mismatch"; if (checks.recipient === "mismatch") bump(2, "X402_RECIPIENT_MISMATCH", "the witness pays " + payTo + " but the quote names " + q.payTo); }
+      else { checks.recipient = "not_bound_by_signature"; bump(1, "PERMIT2_RECIPIENT_NOT_BOUND", "PermitTransferFrom does not sign the recipient: the spender " + msg.spender + " chooses where the tokens go when it settles"); } }
+    if (q.amount != null || q.maxAmountRequired != null) { const qa = toBigI(q.amount ?? q.maxAmountRequired, "expected_quote.amount"); checks.amount = qa === amount ? "match" : amount > qa ? "higher" : "lower"; if (amount > qa) bump(2, "X402_AMOUNT_ABOVE_QUOTE", "the permit allows up to " + amount + " base units but the quote asks " + qa); else if (amount < qa) bump(1, "X402_AMOUNT_BELOW_QUOTE", "the permit allows " + amount + " base units, less than the quote asks (" + qa + ")"); }
+    if (q.asset != null) { if (!isAddr(q.asset)) throw new Bad("expected_quote.asset must be a 0x address"); checks.asset = lc(q.asset) === lc(perm.token) ? "match" : "mismatch"; if (checks.asset === "mismatch") bump(2, "X402_ASSET_MISMATCH", "the permit is for token " + perm.token + " but the quote asks for " + q.asset); }
+    if (q.network != null) { checks.network = netOf(q.network) === chain ? "match" : "mismatch"; if (checks.network === "mismatch") bump(2, "X402_NETWORK_MISMATCH", "the permit is on " + chain + " but the quote names network " + q.network); }
+  } else bump(1, "X402_NO_QUOTE", "no expected_quote given: amount, asset and network were not compared with what you intend to pay");
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  checks.timeWindow = now >= deadline ? "expired" : now < validAfter ? "not_yet_valid" : "valid";
+  if (checks.timeWindow === "expired") bump(2, "X402_EXPIRED", "deadline " + deadline + " is in the past");
+  if (checks.timeWindow === "not_yet_valid") bump(2, "X402_NOT_YET_VALID", "witness.validAfter " + validAfter + " is in the future");
+  if (checks.timeWindow === "valid" && deadline - now > 86400n) bump(1, "PERMIT2_LONG_DEADLINE", "the permit stays valid for " + (deadline - now) + " s (over 1 day)");
+  const pad = (x) => BigInt(x).toString(16).padStart(64, "0");
+  let nonceP = Promise.resolve(null), allowP = Promise.resolve(null);
+  if (isAddr(owner)) {
+    nonceP = rpc(chain, "eth_call", [{ to: p2, data: "0x4fe02b44" + lc(owner).slice(2).padStart(64, "0") + pad(nonce >> 8n) }, "latest"]).catch(() => null);
+    allowP = rpc(chain, "eth_call", [{ to: perm.token, data: "0xdd62ed3e" + lc(owner).slice(2).padStart(64, "0") + PERMIT2.slice(2).padStart(64, "0") }, "latest"]).catch(() => null);
+  }
+  const [bm, al, blk, meta] = await Promise.all([nonceP, allowP, rpc(chain, "eth_blockNumber", []).catch(() => null), tokenMeta(chain, [perm.token]).catch(() => ({}))]);
+  if (!isAddr(owner)) { checks.nonce = "unknown"; bump(1, "PERMIT2_OWNER_MISSING", "pass 'from' (the token owner signing the permit) to check whether the nonce was already used and to verify the signature"); }
+  else if (typeof bm === "string" && /^0x[0-9a-fA-F]{64}$/.test(bm)) { const used = ((BigInt(bm) >> (nonce & 255n)) & 1n) === 1n; checks.nonce = used ? "already_used_or_canceled" : "unused"; if (used) bump(2, "X402_NONCE_ALREADY_USED", "this Permit2 nonce was already used or canceled"); }
+  else { checks.nonce = "unknown"; bump(1, "X402_NONCE_STATE_UNKNOWN", "could not read Permit2 nonceBitmap"); }
+  if (isAddr(owner)) { if (typeof al === "string" && /^0x[0-9a-fA-F]{64}$/.test(al)) { const ok = BigInt(al) >= amount; checks.permit2Allowance = ok ? "sufficient" : "insufficient"; if (!ok) bump(1, "PERMIT2_ALLOWANCE_MISSING", "the owner has not approved Permit2 to spend this token (allowance " + BigInt(al) + " < " + amount + "): settlement would fail"); } else checks.permit2Allowance = "unknown"; }
+  if (sig) {
+    if (!isAddr(owner)) checks.signature = "unverified_owner_missing";
+    else if (!/^0x[0-9a-fA-F]{130}$/.test(String(sig))) { checks.signature = "malformed"; bump(2, "X402_SIGNATURE_INVALID", "signature must be 65 bytes of 0x hex"); }
+    else {
+      try {
+        const message = witness ? { permitted: { token: perm.token, amount }, spender: msg.spender, nonce, deadline, witness: { to: payTo, validAfter } } : { permitted: { token: perm.token, amount }, spender: msg.spender, nonce, deadline };
+        const rec = await recoverTypedDataAddress({ domain: { name: "Permit2", chainId: CHAINS[chain].id, verifyingContract: p2 }, types: witness ? P2_TYPES_W : P2_TYPES, primaryType: primary, message, signature: sig });
+        checks.signature = lc(rec) === lc(owner) ? "valid" : "invalid"; checks.recoveredSigner = rec;
+        if (checks.signature === "invalid") bump(2, "X402_SIGNATURE_INVALID", "signature recovers to " + rec + ", not the owner " + owner);
+      } catch (e) { checks.signature = "invalid"; bump(2, "X402_SIGNATURE_INVALID", "signature could not be verified: " + String(e.message || e).slice(0, 100)); }
+    }
+  } else checks.signature = "not_provided";
+  const m = (meta && (meta[perm.token] || meta[lc(perm.token)])) || {};
+  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], reasonCodes: codes, reasons, checks, authorization: { type: primary, permit2: p2, token: perm.token, tokenSymbol: m.symbol, owner: owner || null, spender: msg.spender, permittedAmount: amount.toString(), amount: m.decimals != null ? fmt(amount, m.decimals) : undefined, nonce: nonce.toString(), deadline: deadline.toString(), ...(witness ? { witnessTo: payTo, validAfter: validAfter.toString() } : {}) },
+    expectedQuote: q || null, chain, chainId: CHAINS[chain].id, simulatedAtBlock: blk ? parseInt(blk, 16) : null,
+    limits: "Checks the Permit2 authorization content, deadline, nonce state, Permit2 allowance and (if given) signature against the quote. It does not judge whether the spender or the service you pay is trustworthy. Not financial advice.", service: "TxGuard " + VERSION };
+}
+
 async function x402Check(b) {
+  { const td0 = b.typed_data || b.typedData; let td = td0; if (typeof td === "string") { try { td = JSON.parse(td); } catch { td = null; } } if (td && (td.primaryType === "PermitTransferFrom" || td.primaryType === "PermitWitnessTransferFrom")) return await permit2Check(b, td); }
   let a = b.authorization, td = b.typed_data || b.typedData, primary = "TransferWithAuthorization", domain = null, sig = b.signature;
   if (!a && td) {
     if (typeof td === "string") { try { td = JSON.parse(td); } catch { throw new Bad("'typed_data' string must be JSON"); } }
@@ -611,6 +701,83 @@ async function x402Check(b) {
   return { verdict, reasonCodes: codes, reasons, checks, authorization: { type: primary, asset, assetSymbol: m.symbol, from: a.from, to: a.to, value: value.toString(), amount: m.decimals != null ? fmt(value, m.decimals) : undefined, validAfter: validAfter.toString(), validBefore: validBefore.toString(), secondsUntilExpiry: Number(secsLeft), nonce: a.nonce },
     expectedQuote: q || null, chain, chainId: CHAINS[chain].id, simulatedAtBlock: blk ? parseInt(blk, 16) : null,
     limits: "Checks the authorization content, its time window, nonce state and (if given) its signature against the quote. It does not judge whether the service you pay is trustworthy. Not financial advice.", service: "TxGuard " + VERSION };
+}
+
+
+// ---------- calldata decoding (informational, never changes the verdict) + proxy implementation lookup ----------
+const DEC_ABI = parseAbi([
+  "function transfer(address to, uint256 amount)", "function transferFrom(address from, address to, uint256 amount)", "function approve(address spender, uint256 amount)",
+  "function increaseAllowance(address spender, uint256 added)", "function decreaseAllowance(address spender, uint256 sub)", "function setApprovalForAll(address operator, bool approved)",
+  "function safeTransferFrom(address from, address to, uint256 tokenId)", "function safeTransferFrom(address from, address to, uint256 id, uint256 amount, bytes data)",
+  "function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)", "function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline)",
+  "function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)", "function swapTokensForExactTokens(uint256 amountOut, uint256 amountInMax, address[] path, address to, uint256 deadline)",
+  "function swapETHForExactTokens(uint256 amountOut, address[] path, address to, uint256 deadline)", "function swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)",
+  "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params)",
+  "function exactInput((bytes path, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum) params)",
+  "function multicall(bytes[] data)", "function multicall(uint256 deadline, bytes[] data)", "function multicall(bytes32 previousBlockhash, bytes[] data)",
+  "function aggregate((address target, bytes callData)[] calls)", "function tryAggregate(bool requireSuccess, (address target, bytes callData)[] calls)",
+  "function aggregate3((address target, bool allowFailure, bytes callData)[] calls)", "function aggregate3Value((address target, bool allowFailure, uint256 value, bytes callData)[] calls)",
+  "function execute(bytes commands, bytes[] inputs, uint256 deadline)", "function execute(bytes commands, bytes[] inputs)",
+  "function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s)", "function permit(address owner, address spender, uint256 value, uint256 deadline, bool approved, uint8 v, bytes32 r, bytes32 s)",
+  "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
+  "function deposit()", "function withdraw(uint256 wad)",
+]);
+const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
+// selectors shared by different functions: never guess
+const DEC_AMBIG = {};
+const MAXU = (1n << 256n) - 1n;
+const short = (v) => typeof v === "bigint" ? (v === MAXU ? "unlimited (2^256-1)" : v.toString()) : Array.isArray(v) ? v.map(short) : (v && typeof v === "object") ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, short(x)])) : v;
+function decodeOne(to, data, depth, budget) {
+  const d = lc(data || "0x"); const sel = d.slice(0, 10);
+  const node = { to, selector: d.length >= 10 ? sel : null };
+  if (d === "0x" || d === "") { node.kind = "plain_transfer"; node.summary = "no calldata: plain native transfer (or fallback)"; return node; }
+  if (d.length < 10) { node.kind = "unknown"; node.summary = "calldata shorter than a 4-byte selector"; return node; }
+  if (DEC_AMBIG[sel]) { node.kind = "unknown"; node.candidates = DEC_AMBIG[sel]; node.summary = "selector " + sel + " is ambiguous; not decoded"; return node; }
+  const cands = DEC_BY_SEL[sel];
+  if (!cands) { node.kind = "unknown"; node.summary = "selector " + sel + " is not in TxGuard's decode table; the simulation result still shows what it does"; return node; }
+  if (cands.length > 1) { node.kind = "unknown"; node.candidates = cands.map((f) => f.name); return node; }
+  let dec; try { dec = decodeFunctionData({ abi: [cands[0]], data: d }); } catch { node.kind = "unknown"; node.signature = fmtSig(cands[0]); node.summary = "selector matches " + fmtSig(cands[0]) + " but the arguments could not be decoded"; return node; }
+  const f = cands[0], a = dec.args || [];
+  node.kind = "decoded"; node.signature = fmtSig(f); node.function = f.name; node.args = short(a);
+  let inner = null, innerTargets = null;
+  if (f.name === "multicall") { inner = a[a.length - 1]; }
+  else if (f.name === "aggregate" || f.name === "tryAggregate") { const cs = f.name === "aggregate" ? a[0] : a[1]; inner = cs.map((c) => c.callData); innerTargets = cs.map((c) => c.target); }
+  else if (f.name === "aggregate3" || f.name === "aggregate3Value") { inner = a[0].map((c) => c.callData); innerTargets = cs3(a[0]); }
+  if (f.name === "execute") { node.note = "Universal Router command bytes are not unwrapped; see the simulation result for actual asset changes"; }
+  if (inner) {
+    node.kind = "multicall";
+    if (depth >= 3 || budget.n <= 0) { node.calls = []; node.note = "inner calls not unwrapped (depth/size limit)"; return node; }
+    node.calls = inner.slice(0, 20).map((c, i) => { budget.n--; return decodeOne(innerTargets ? innerTargets[i] : to, c, depth + 1, budget); });
+    if (inner.length > 20) node.note = (inner.length - 20) + " more inner calls not shown";
+  }
+  return node;
+}
+const cs3 = (arr) => arr.map((c) => c.target);
+const fmtSig = (f) => f.name + "(" + f.inputs.map((i) => i.type.startsWith("tuple") ? "(" + (i.components || []).map((c) => c.type).join(",") + ")" + i.type.slice(5) : i.type).join(",") + ")";
+const PROXY_SLOTS = {
+  eip1967Implementation: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
+  eip1967Beacon: "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50",
+  zeppelinOsImplementation: "0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3",
+  eip1822Proxiable: "0xc5f16f0fcc639fa48a6947836d9850f504798523bf8c9a3a87d5876cf622bcf7",
+};
+const slotAddr = (h) => { if (!h || h === "0x" || /^0x0*$/.test(h)) return null; const a = "0x" + h.slice(-40); return /^0x0{40}$/.test(a) ? null : a; };
+async function inspectCall(chain, tx, hasCode) {
+  const decoded = decodeOne(tx.to, tx.data, 0, { n: 40 });
+  const proxy = { isProxy: false };
+  if (hasCode) {
+    const names = Object.keys(PROXY_SLOTS);
+    const res = await Promise.all(names.map((n) => rpc(chain, "eth_getStorageAt", [tx.to, PROXY_SLOTS[n], "latest"]).catch(() => undefined)));
+    if (res.every((x) => x === undefined)) { proxy.isProxy = null; proxy.note = "proxy slots could not be read"; return { decodedCall: decoded, proxy }; }
+    if (res) {
+      names.forEach((n, i) => { const a = slotAddr(res[i]); if (a && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = a; proxy.detectedVia = n; } });
+      const beacon = slotAddr(res[names.indexOf("eip1967Beacon")]);
+      if (beacon && !proxy.implementation) {
+        const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
+        const a = slotAddr(impl); if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
+      }
+    } else proxy.note = "proxy slots could not be read";
+  }
+  return { decodedCall: decoded, proxy };
 }
 
 // ---------- signing (EIP-191 personal_sign by the dedicated TxGuard signer, NOT the payment wallet) ----------
@@ -727,6 +894,7 @@ function openapi(origin) {
 
 // ---------- MCP ----------
 const TOOLS = [
+  { name: "x402_check", description: "FREE, signed. Before signing an x402 'exact' payment, check the EIP-3009 authorization (transferWithAuthorization / receiveWithAuthorization) against the quote you meant to pay: recipient, amount, asset, network, validity window, nonce already used or canceled, and signature if provided. Input: {chain?, asset?, authorization? | typed_data? | to+data?, signature?, expected_quote?}.", inputSchema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token verifying the authorization, e.g. USDC on Base 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object" }, to: { type: "string" }, data: { type: "string" }, signature: { type: "string" }, expected_quote: { type: "object", description: "accepts[] entry of the 402 response: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } },
   { name: "tx_verdict", description: "FREE. Before signing any EVM transaction, get ALLOW/WARN/BLOCK from a live simulation of that exact tx (reverts, drainer approvals, honeypot tokens). Verdict only.", inputSchema: INPUT_SCHEMA },
   { name: "token_check", description: "FREE. Token-only verdict for an ERC-20: simulates a real buy and sell-back on live state and returns ALLOW/WARN/BLOCK (honeypot, sell restriction, hidden taxes, drained liquidity). Signed.", inputSchema: TOKEN_INPUT },
   { name: "token_verdict", description: "0.01 USDC (x402, Base). Full signed token report: buy/sell simulation results, losses vs quote, round-trip loss, reasons. Charged only after the result is produced. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TOKEN_INPUT, properties: { ...TOKEN_INPUT.properties, x402_payment: { type: "string" } } } },
@@ -756,7 +924,9 @@ async function mcp(env, req, origin, ctx) {
         const sig2 = a.x402_payment || req.headers.get("payment-signature"), sig1 = req.headers.get("x-payment");
         if (!sig2 && !sig1) { norm(a); out = { payment_required: true, url: origin + "/v1/preflight", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: (({ x402_payment, ...r }) => r)(a), how: "POST body to url with any x402 client (x402-fetch, x402-axios, awal), or retry this tool with x402_payment set to the PAYMENT-SIGNATURE payload. Charged only after the report is produced." }; }
         else { const r = await paid(env, origin, (({ x402_payment, ...r }) => r)(a), sig2, sig1); out = await r.json(); }
-      } else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
+      }
+      else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
+      else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
       return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
     } catch (e) { return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true }); }
   }

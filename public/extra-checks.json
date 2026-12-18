@@ -1,0 +1,777 @@
+{
+ "generatedAt": "2026-12-18T14:12:34.296Z",
+ "base": "https://txguard.aiutino-sfida.workers.dev",
+ "summary": {
+  "cases": 16,
+  "passed": 16,
+  "medianLatencyMs": 1883
+ },
+ "note": "Q/P inputs use a throwaway key that holds no funds; nothing is signed on-chain and nothing is paid. P3 expects WARN because the throwaway owner has not approved Permit2 (PERMIT2_ALLOWANCE_MISSING), which is correct.",
+ "cases": [
+  {
+   "id": "D1",
+   "what": "decode approve(unlimited) to USDC; USDC is a proxy",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "UNLIMITED_APPROVAL_TO_EOA"
+    ],
+    "decodedCall": {
+     "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "selector": "0x095ea7b3",
+     "kind": "decoded",
+     "signature": "approve(address,uint256)",
+     "function": "approve",
+     "args": [
+      "0x000000000000000000000000000000000000dEaD",
+      "unlimited (2^256-1)"
+     ]
+    },
+    "proxy": {
+     "isProxy": true,
+     "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779",
+     "detectedVia": "zeppelinOsImplementation"
+    },
+    "signed": true
+   },
+   "latencyMs": 3227,
+   "pass": true
+  },
+  {
+   "id": "D2",
+   "what": "decode transfer(address,uint256)",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "data": "0xa9059cbb00000000000000000000000042000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000002710",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "ALLOW",
+    "reasonCodes": [
+     "OUTFLOW_ONLY"
+    ],
+    "decodedCall": {
+     "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "selector": "0xa9059cbb",
+     "kind": "decoded",
+     "signature": "transfer(address,uint256)",
+     "function": "transfer",
+     "args": [
+      "0x4200000000000000000000000000000000000006",
+      "10000"
+     ]
+    },
+    "proxy": {
+     "isProxy": true,
+     "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779",
+     "detectedVia": "zeppelinOsImplementation"
+    },
+    "signed": true
+   },
+   "latencyMs": 1900,
+   "pass": true
+  },
+  {
+   "id": "D3",
+   "what": "unwrap multicall(bytes[]) into approve + transfer",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "data": "0xac9650d800000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000044095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb0000000000000000000000004200000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000271000000000000000000000000000000000000000000000000000000000",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TX_REVERTS"
+    ],
+    "decodedCall": {
+     "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "selector": "0xac9650d8",
+     "kind": "multicall",
+     "signature": "multicall(bytes[])",
+     "function": "multicall",
+     "args": [
+      [
+       "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+       "0xa9059cbb00000000000000000000000042000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000002710"
+      ]
+     ],
+     "calls": [
+      {
+       "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "selector": "0x095ea7b3",
+       "kind": "decoded",
+       "signature": "approve(address,uint256)",
+       "function": "approve",
+       "args": [
+        "0x000000000000000000000000000000000000dEaD",
+        "unlimited (2^256-1)"
+       ]
+      },
+      {
+       "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "selector": "0xa9059cbb",
+       "kind": "decoded",
+       "signature": "transfer(address,uint256)",
+       "function": "transfer",
+       "args": [
+        "0x4200000000000000000000000000000000000006",
+        "10000"
+       ]
+      }
+     ]
+    },
+    "proxy": {
+     "isProxy": true,
+     "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779",
+     "detectedVia": "zeppelinOsImplementation"
+    },
+    "signed": true
+   },
+   "latencyMs": 1885,
+   "pass": true
+  },
+  {
+   "id": "D4",
+   "what": "unwrap Multicall3 aggregate3 and decode inner approve",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
+    "data": "0x82ad56cb000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000000044095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "ALLOW",
+    "reasonCodes": [],
+    "decodedCall": {
+     "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
+     "selector": "0x82ad56cb",
+     "kind": "multicall",
+     "signature": "aggregate3((address,bool,bytes)[])",
+     "function": "aggregate3",
+     "args": [
+      [
+       {
+        "target": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "allowFailure": false,
+        "callData": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+       }
+      ]
+     ],
+     "calls": [
+      {
+       "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "selector": "0x095ea7b3",
+       "kind": "decoded",
+       "signature": "approve(address,uint256)",
+       "function": "approve",
+       "args": [
+        "0x000000000000000000000000000000000000dEaD",
+        "unlimited (2^256-1)"
+       ]
+      }
+     ]
+    },
+    "proxy": {
+     "isProxy": false
+    },
+    "signed": true
+   },
+   "latencyMs": 3689,
+   "pass": true
+  },
+  {
+   "id": "D5",
+   "what": "decode Uniswap V2 swapExactTokensForTokens",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
+    "data": "0x38ed173900000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000f6c8eda067cad4784f1dfb0bf17498795d6c3d6000000000000000000000000000000000000000000000000000000002540be3ff0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000004200000000000000000000000000000000000006",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TX_REVERTS"
+    ],
+    "decodedCall": {
+     "to": "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24",
+     "selector": "0x38ed1739",
+     "kind": "decoded",
+     "signature": "swapExactTokensForTokens(uint256,uint256,address[],address,uint256)",
+     "function": "swapExactTokensForTokens",
+     "args": [
+      "1000000",
+      "1",
+      [
+       "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "0x4200000000000000000000000000000000000006"
+      ],
+      "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "9999999999"
+     ]
+    },
+    "proxy": {
+     "isProxy": false
+    },
+    "signed": true
+   },
+   "latencyMs": 1902,
+   "pass": true
+  },
+  {
+   "id": "D6",
+   "what": "unknown selector reported as unknown, not guessed",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "data": "0xdeadbeef0000000000000000000000000000000000000000000000000000000000000001",
+    "value": "0"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TX_REVERTS"
+    ],
+    "decodedCall": {
+     "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "selector": "0xdeadbeef",
+     "kind": "unknown",
+     "summary": "selector 0xdeadbeef is not in TxGuard's decode table; the simulation result still shows what it does"
+    },
+    "proxy": {
+     "isProxy": true,
+     "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779",
+     "detectedVia": "zeppelinOsImplementation"
+    },
+    "signed": true
+   },
+   "latencyMs": 2777,
+   "pass": true
+  },
+  {
+   "id": "D7",
+   "what": "plain native transfer: WETH... no, EOA target not a proxy",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "data": "0x",
+    "value": "1"
+   },
+   "expected": "decoded output as described",
+   "result": {
+    "verdict": "ALLOW",
+    "reasonCodes": [
+     "NATIVE_TRANSFER"
+    ],
+    "decodedCall": {
+     "to": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+     "selector": null,
+     "kind": "plain_transfer",
+     "summary": "no calldata: plain native transfer (or fallback)"
+    },
+    "proxy": {
+     "isProxy": false
+    },
+    "signed": true
+   },
+   "latencyMs": 1879,
+   "pass": true
+  },
+  {
+   "id": "Q1",
+   "what": "EIP-3009 authorization matching the quote, valid signature",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "chain": "base",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "authorization": {
+     "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+     "to": "0x4200000000000000000000000000000000000006",
+     "value": "10000",
+     "validAfter": "0",
+     "validBefore": "1797603409",
+     "nonce": "0xabababababababababababababababababababababababababababababababab",
+     "signature": "0xaefd8718d6534015a30806384a4158392269eed1eb1f2ba92a3dc319dd396fa3642798293a09e392d82662c74c0b7c80311ed121a9ee25f0c48c65cf52707d8a1b"
+    },
+    "expected_quote": {
+     "scheme": "exact",
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006",
+     "maxTimeoutSeconds": 600,
+     "extra": {
+      "name": "USD Coin",
+      "version": "2"
+     }
+    }
+   },
+   "expected": [
+    "ALLOW"
+   ],
+   "result": {
+    "verdict": "ALLOW",
+    "reasonCodes": [],
+    "checks": {
+     "recipient": "match",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "signature": "valid",
+     "recoveredSigner": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A"
+    },
+    "signed": true
+   },
+   "latencyMs": 1889,
+   "pass": true
+  },
+  {
+   "id": "Q2",
+   "what": "EIP-3009 authorization paying a different recipient than the quote",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "chain": "base",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "authorization": {
+     "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+     "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
+     "value": "10000",
+     "validAfter": "0",
+     "validBefore": "1797603409",
+     "nonce": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "expected_quote": {
+     "scheme": "exact",
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006",
+     "maxTimeoutSeconds": 600,
+     "extra": {
+      "name": "USD Coin",
+      "version": "2"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "X402_RECIPIENT_MISMATCH"
+    ],
+    "checks": {
+     "recipient": "mismatch",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 954,
+   "pass": true
+  },
+  {
+   "id": "Q3",
+   "what": "EIP-3009 authorization paying 10x the quoted amount",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "chain": "base",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "authorization": {
+     "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+     "to": "0x4200000000000000000000000000000000000006",
+     "value": "100000",
+     "validAfter": "0",
+     "validBefore": "1797603409",
+     "nonce": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "expected_quote": {
+     "scheme": "exact",
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006",
+     "maxTimeoutSeconds": 600,
+     "extra": {
+      "name": "USD Coin",
+      "version": "2"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "X402_AMOUNT_ABOVE_QUOTE"
+    ],
+    "checks": {
+     "recipient": "match",
+     "amount": "higher",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 1853,
+   "pass": true
+  },
+  {
+   "id": "Q4",
+   "what": "expired EIP-3009 authorization",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "chain": "base",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "authorization": {
+     "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+     "to": "0x4200000000000000000000000000000000000006",
+     "value": "10000",
+     "validAfter": "0",
+     "validBefore": "1797603099",
+     "nonce": "0xabababababababababababababababababababababababababababababababab"
+    },
+    "expected_quote": {
+     "scheme": "exact",
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006",
+     "maxTimeoutSeconds": 600,
+     "extra": {
+      "name": "USD Coin",
+      "version": "2"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "X402_EXPIRED"
+    ],
+    "checks": {
+     "recipient": "match",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "expired",
+     "nonce": "unused",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 1863,
+   "pass": true
+  },
+  {
+   "id": "Q5",
+   "what": "no expected_quote: cannot compare, WARN",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "chain": "base",
+    "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "authorization": {
+     "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+     "to": "0x4200000000000000000000000000000000000006",
+     "value": "10000",
+     "validAfter": "0",
+     "validBefore": "1797603409",
+     "nonce": "0xabababababababababababababababababababababababababababababababab"
+    }
+   },
+   "expected": [
+    "WARN"
+   ],
+   "result": {
+    "verdict": "WARN",
+    "reasonCodes": [
+     "X402_NO_QUOTE"
+    ],
+    "checks": {
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 944,
+   "pass": true
+  },
+  {
+   "id": "P1",
+   "what": "Permit2 PermitTransferFrom matching quote: recipient not bound by this signature type, WARN",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "typed_data": {
+     "domain": {
+      "name": "Permit2",
+      "chainId": 8453,
+      "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+     },
+     "primaryType": "PermitTransferFrom",
+     "message": {
+      "permitted": {
+       "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "amount": "10000"
+      },
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "nonce": "7",
+      "deadline": "1797603709"
+     }
+    },
+    "signature": "0xd0b8808c933829bdefc5924b5d85493e0505905b66c5827117cc473798fe6c153a8b3b1a93d857b0d1793143dfe93c617baaca27dcbe8e1a1fc3777661510fed1c",
+    "expected_quote": {
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006"
+    }
+   },
+   "expected": [
+    "WARN"
+   ],
+   "result": {
+    "verdict": "WARN",
+    "reasonCodes": [
+     "PERMIT2_RECIPIENT_NOT_BOUND",
+     "PERMIT2_ALLOWANCE_MISSING"
+    ],
+    "checks": {
+     "scheme": "permit2",
+     "recipient": "not_bound_by_signature",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "permit2Allowance": "insufficient",
+     "signature": "valid",
+     "recoveredSigner": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A"
+    },
+    "signed": true
+   },
+   "latencyMs": 1883,
+   "pass": true
+  },
+  {
+   "id": "P2",
+   "what": "Permit2 permit allowing more than the quote",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "typed_data": {
+     "domain": {
+      "name": "Permit2",
+      "chainId": 8453,
+      "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+     },
+     "primaryType": "PermitTransferFrom",
+     "message": {
+      "permitted": {
+       "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "amount": "99999"
+      },
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "nonce": "7",
+      "deadline": "1797603709"
+     }
+    },
+    "expected_quote": {
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006"
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "PERMIT2_RECIPIENT_NOT_BOUND",
+     "X402_AMOUNT_ABOVE_QUOTE",
+     "PERMIT2_ALLOWANCE_MISSING"
+    ],
+    "checks": {
+     "scheme": "permit2",
+     "recipient": "not_bound_by_signature",
+     "amount": "higher",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "permit2Allowance": "insufficient",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 1852,
+   "pass": true
+  },
+  {
+   "id": "P3",
+   "what": "x402 Permit2 witness transfer to the quoted recipient, valid signature",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "typed_data": {
+     "domain": {
+      "name": "Permit2",
+      "chainId": 8453,
+      "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+     },
+     "primaryType": "PermitWitnessTransferFrom",
+     "message": {
+      "permitted": {
+       "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "amount": "10000"
+      },
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "nonce": "7",
+      "deadline": "1797603709",
+      "witness": {
+       "to": "0x4200000000000000000000000000000000000006",
+       "validAfter": "0"
+      }
+     }
+    },
+    "signature": "0x513a18f1e256aeb6382dfd18cca81db4ec8f11d7415c2f947ecba7b418a28ff42b19757630f9061f5ef833b4480d9325b73916d8f7e6d40432f69a9f134cae4a1b",
+    "expected_quote": {
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006"
+    }
+   },
+   "expected": [
+    "WARN",
+    "ALLOW"
+   ],
+   "result": {
+    "verdict": "WARN",
+    "reasonCodes": [
+     "PERMIT2_ALLOWANCE_MISSING"
+    ],
+    "checks": {
+     "scheme": "permit2-witness",
+     "recipient": "match",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "permit2Allowance": "insufficient",
+     "signature": "valid",
+     "recoveredSigner": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A"
+    },
+    "signed": true
+   },
+   "latencyMs": 1877,
+   "pass": true
+  },
+  {
+   "id": "P4",
+   "what": "x402 Permit2 witness transfer to a recipient other than the quote",
+   "endpoint": "/v1/x402-check",
+   "input": {
+    "from": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "typed_data": {
+     "domain": {
+      "name": "Permit2",
+      "chainId": 8453,
+      "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+     },
+     "primaryType": "PermitWitnessTransferFrom",
+     "message": {
+      "permitted": {
+       "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "amount": "10000"
+      },
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "nonce": "7",
+      "deadline": "1797603709",
+      "witness": {
+       "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
+       "validAfter": "0"
+      }
+     }
+    },
+    "expected_quote": {
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x4200000000000000000000000000000000000006"
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "X402_RECIPIENT_MISMATCH",
+     "PERMIT2_ALLOWANCE_MISSING"
+    ],
+    "checks": {
+     "scheme": "permit2-witness",
+     "recipient": "mismatch",
+     "amount": "match",
+     "asset": "match",
+     "network": "match",
+     "timeWindow": "valid",
+     "nonce": "unused",
+     "permit2Allowance": "insufficient",
+     "signature": "not_provided"
+    },
+    "signed": true
+   },
+   "latencyMs": 1870,
+   "pass": true
+  }
+ ]
+}

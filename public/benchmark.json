@@ -1,6 +1,6 @@
 {
  "title": "TxGuard benchmark",
- "generatedAt": "2026-12-16T20:51:31.585Z",
+ "generatedAt": "2026-12-18T14:15:31.187Z",
  "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
  "limitations": [
   "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -11,7 +11,7 @@
  "txguardSummary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 1169
+  "medianLatencyMs": 1876
  },
  "cases": [
   {
@@ -31,8 +31,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71319334,
-    "latencyMs": 4027,
+    "block": 72064553,
+    "latencyMs": 3852,
     "attempts": 1,
     "signed": true
    },
@@ -55,8 +55,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 139748274,
-    "latencyMs": 1109,
+    "block": 140079334,
+    "latencyMs": 1023,
     "attempts": 1,
     "signed": true
    },
@@ -79,8 +79,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26645390,
-    "latencyMs": 2093,
+    "block": 26657763,
+    "latencyMs": 385,
     "attempts": 1,
     "signed": true
    },
@@ -104,7 +104,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 236,
+    "latencyMs": 54,
     "attempts": 1,
     "signed": true
    },
@@ -127,8 +127,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71319387,
-    "latencyMs": 1145,
+    "block": 72064608,
+    "latencyMs": 3397,
     "attempts": 1,
     "signed": true
    },
@@ -151,8 +151,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 139748298,
-    "latencyMs": 625,
+    "block": 140079359,
+    "latencyMs": 992,
     "attempts": 1,
     "signed": true
    },
@@ -175,8 +175,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 139748302,
-    "latencyMs": 426,
+    "block": 140079364,
+    "latencyMs": 539,
     "attempts": 1,
     "signed": true
    },
@@ -196,12 +196,12 @@
    ],
    "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')",
    "txguard": {
-    "verdict": "BLOCK",
+    "verdict": "WARN",
     "reasonCodes": [
-     "ROUND_TRIP_LOSS_SEVERE"
+     "BUY_REVERTS_UNCONFIRMED"
     ],
-    "block": 71319425,
-    "latencyMs": 4356,
+    "block": 72064656,
+    "latencyMs": 3584,
     "attempts": 1,
     "signed": true
    },
@@ -209,25 +209,24 @@
   },
   {
    "id": "T9",
-   "category": "cannot exit (drained/thin liquidity)",
+   "category": "thin liquidity but sellable on its V2 pool",
    "endpoint": "/v1/token-check",
    "input": {
     "chain": "bsc",
     "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
    },
    "expected": [
-    "BLOCK",
-    "WARN"
+    "ALLOW"
    ],
-   "label_source": "pool 0x60b8...77aa holds ~0.000049 WBNB; round trip loses ~98.8%",
+   "label_source": "Xiangxiangmei on BSC: pool 0x60b8...77aa holds ~0.000049 WBNB, but a direct PancakeSwap V2 buy+sell round trip of the probe amount loses ~0.01% (the buy adds the WBNB that the sell gets back). GoPlus: buy_tax 0, sell_tax 0, is_honeypot 0. Earlier runs expected BLOCK because the KyberSwap sell route sent ~99% of the output to a third-party fee receiver (0x1111...a902); fixed in 0.4.0 by re-measuring on the direct V2 pool before flagging a severe loss.",
    "txguard": {
-    "verdict": "BLOCK",
+    "verdict": "ALLOW",
     "reasonCodes": [
-     "ROUND_TRIP_LOSS_SEVERE"
+     "ROUND_TRIP_OK"
     ],
-    "block": 139748340,
-    "latencyMs": 1169,
-    "attempts": 2,
+    "block": 140079380,
+    "latencyMs": 1016,
+    "attempts": 1,
     "signed": true
    },
    "pass": true
@@ -250,7 +249,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 1922,
+    "latencyMs": 66,
     "attempts": 1,
     "signed": true
    },
@@ -276,8 +275,8 @@
     "reasonCodes": [
      "UNLIMITED_APPROVAL_TO_EOA"
     ],
-    "block": 71319522,
-    "latencyMs": 3743,
+    "block": 72064684,
+    "latencyMs": 1876,
     "attempts": 1,
     "signed": true
    },
@@ -302,8 +301,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 71319548,
-    "latencyMs": 231,
+    "block": 72064701,
+    "latencyMs": 5503,
     "attempts": 1,
     "signed": true
    },
@@ -329,8 +328,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 71319556,
-    "latencyMs": 79,
+    "block": 72064745,
+    "latencyMs": 1965,
     "attempts": 1,
     "signed": true
    },
@@ -356,8 +355,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 71319564,
-    "latencyMs": 1897,
+    "block": 72064762,
+    "latencyMs": 3730,
     "attempts": 1,
     "signed": true
    },
@@ -528,5 +527,29 @@
    "medianLatencyMs": 4067
   }
  },
- "latencyChanges": "Run of 2026-12-16T20:51:31.585Z after latency work: RPC calls hedged across providers with 8 s timeouts, token metadata/code/buy-route lookups started in parallel, shorter aggregator retry backoff, stats writes moved off the response path. Median fell from 4067 ms to 1169 ms with 14/14 cases as expected. Also added a direct Uniswap/PancakeSwap V3 pool simulation for tokens the aggregator reports no buy route for (found when the aggregator stopped routing a V3-only token that reverts on buy)."
+ "latencyChanges": "Run of 2026-12-18T14:15:31.187Z on TxGuard 0.4.0 (adds calldata decoding and proxy lookup to transaction verdicts, run in parallel with the simulation). Median 1876 ms; latency depends on public RPC and routing providers and varies between runs (the 2026-12-16 run measured 1169 ms). Two consecutive runs on 2026-12-18 both passed 14/14.",
+ "previousRuns": [
+  {
+   "generatedAt": "2026-12-16T20:51:31.585Z",
+   "txguardSummary": {
+    "cases": 14,
+    "passed": 14,
+    "medianLatencyMs": 1169
+   }
+  }
+ ],
+ "labelChanges": [
+  "T9 (BSC 0x15e1cc94...7777): expected label changed from BLOCK/WARN to ALLOW in 0.4.0. The earlier BLOCK came from the KyberSwap sell route, which sent about 99% of the sold value to a third-party fee receiver (0x1111...a902), not from the token. A direct PancakeSwap V2 buy+sell round trip loses about 0.01%, and GoPlus reports buy/sell tax 0 and is_honeypot 0. TxGuard now re-measures on the direct V2 pool before flagging a severe round-trip loss."
+ ],
+ "extraChecks": {
+  "description": "Checks for features added in 0.4.0: calldata decoding and proxy detection, x402 EIP-3009 and Permit2 authorization checks. Free endpoints only.",
+  "generatedAt": "2026-12-18T14:12:34.296Z",
+  "summary": {
+   "cases": 16,
+   "passed": 16,
+   "medianLatencyMs": 1883
+  },
+  "details": "/extra-checks.json",
+  "reproduce": "node benchmark/run-extra-checks.mjs"
+ }
 }

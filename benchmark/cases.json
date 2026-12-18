@@ -106,17 +106,16 @@
  },
  {
   "id": "T9",
-  "category": "cannot exit (drained/thin liquidity)",
+  "category": "thin liquidity but sellable on its V2 pool",
   "endpoint": "/v1/token-check",
   "input": {
    "chain": "bsc",
    "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
   },
   "expected": [
-   "BLOCK",
-   "WARN"
+   "ALLOW"
   ],
-  "label_source": "pool 0x60b8...77aa holds ~0.000049 WBNB; round trip loses ~98.8%"
+  "label_source": "Xiangxiangmei on BSC: pool 0x60b8...77aa holds ~0.000049 WBNB, but a direct PancakeSwap V2 buy+sell round trip of the probe amount loses ~0.01% (the buy adds the WBNB that the sell gets back). GoPlus: buy_tax 0, sell_tax 0, is_honeypot 0. Earlier runs expected BLOCK because the KyberSwap sell route sent ~99% of the output to a third-party fee receiver (0x1111...a902); fixed in 0.4.0 by re-measuring on the direct V2 pool before flagging a severe loss."
  },
  {
   "id": "T10",
