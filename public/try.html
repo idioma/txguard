@@ -44,7 +44,8 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
     <option value="/v1/token-check">POST /v1/token-check</option>
     <option value="/v1/typed-data-check">POST /v1/typed-data-check</option>
     <option value="/v1/x402-check">POST /v1/x402-check</option>
-    <option value="/v1/verdict">POST /v1/verdict</option>
+    <option value="/v1/guard">POST /v1/guard (Agent Wallet Policy Guard)</option>
+  <option value="/v1/verdict">POST /v1/verdict</option>
   </select>
   <button type="button" class="primary" id="runBtn" onclick="runCheck()">Run Live Check</button>
 </div>
@@ -54,6 +55,7 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
 <script>
 const FUTURE = String(Math.floor(Date.now()/1000) + 3600);
 const PRESETS = {
+  guard: { ep: "/v1/guard", body: { chain: "base", tx: { from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" }, policy: { maxValueWei: "50000000000000000", maxAllowanceWei: "1000000000", blockUnlimitedApproval: true, allowedChains: ["base", "arbitrum"] } } },
   usdc: { ep: "/v1/token-check", body: { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } },
   skyai: { ep: "/v1/token-check", body: { chain: "bsc", token: "0x8b402ea374923e497435a4a110abb2d8820e7143" } },
   seaport: { ep: "/v1/typed-data-check", body: { chain: "ethereum", signer: "0x1111111111111111111111111111111111111111", typedData: { domain: { name: "Seaport", version: "1.6", chainId: 1, verifyingContract: "0x0000000000000068F116a894984e2DB1123eB395" }, primaryType: "OrderComponents", message: { offerer: "0x1111111111111111111111111111111111111111", offer: [{ itemType: 2, token: "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d", identifierOrCriteria: "1", startAmount: "1", endAmount: "1" }], consideration: [], endTime: FUTURE } } } },

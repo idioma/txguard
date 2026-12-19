@@ -1,123 +1,137 @@
 {
- "name": "TxGuard",
- "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 146ms median (/benchmark). Source: https://github.com/idioma/txguard",
- "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
- "version": "1.0.1",
- "protocolVersion": "0.3.0",
- "preferredTransport": "JSONRPC",
- "capabilities": {
-  "streaming": false
- },
- "defaultInputModes": [
-  "application/json"
- ],
- "defaultOutputModes": [
-  "application/json"
- ],
- "provider": {
-  "organization": "TxGuard",
-  "url": "https://txguard.aiutino-sfida.workers.dev"
- },
- "skills": [
-  {
-   "id": "tx_verdict",
-   "name": "Transaction verdict (free)",
-   "description": "ALLOW/WARN/BLOCK for an unsigned EVM or Solana tx with calldata decoding & proxy lookup",
-   "tags": [
-    "security",
-    "evm",
-    "simulation",
-    "wallet"
-   ]
+  "name": "TxGuard",
+  "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 146ms median (/benchmark). Source: https://github.com/idioma/txguard",
+  "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
+  "version": "1.1.0",
+  "protocolVersion": "0.3.0",
+  "preferredTransport": "JSONRPC",
+  "capabilities": {
+    "streaming": false
   },
-  {
-   "id": "tx_preflight",
-   "name": "Full preflight report (0.01 USDC x402)",
-   "description": "Signed report: asset changes, approvals, honeypot sell-back test",
-   "tags": [
-    "security",
-    "x402",
-    "honeypot"
-   ]
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "provider": {
+    "organization": "TxGuard",
+    "url": "https://txguard.aiutino-sfida.workers.dev"
   },
-  {
-   "id": "token_check",
-   "name": "Token verdict (free)",
-   "description": "ALLOW/WARN/BLOCK for EVM (buy+sell simulation + proxy/owner/bytecode risk) and Solana (SPL/Token-2022 + Jupiter)",
-   "tags": [
-    "security",
-    "token",
-    "honeypot",
-    "solana"
-   ]
-  },
-  {
-   "id": "token_verdict",
-   "name": "Full token report (0.01 USDC x402)",
-   "description": "Full signed buy/sell simulation + on-chain contract risk report",
-   "tags": [
-    "security",
-    "x402",
-    "honeypot",
-    "solana"
-   ]
-  },
-  {
-   "id": "typed_data_check",
-   "name": "EIP-712 Signature Firewall (free)",
-   "description": "Check Permit, Permit2, Seaport OrderComponents & EIP-3009 typed data for drainer patterns before signing",
-   "tags": [
-    "security",
-    "eip-712",
-    "permit",
-    "seaport"
-   ]
-  },
-  {
-   "id": "x402_check",
-   "name": "x402 Payment Authorization Check (free)",
-   "description": "Verify EIP-3009 / Permit2 x402 payment authorization against expected 402 quote",
-   "tags": [
-    "security",
-    "x402",
-    "eip-3009",
-    "permit2"
-   ]
-  },
-  {
-   "id": "batch_token_verdict",
-   "name": "Batch token report (0.03 USDC x402, 1–5 tokens)",
-   "description": "Check 1–5 EVM/Solana tokens in parallel in one EIP-191 signed report (40% cheaper than 5 single calls)",
-   "tags": [
-    "security",
-    "batch",
-    "x402",
-    "honeypot",
-    "solana"
-   ]
-  },
-  {
-   "id": "address_check",
-   "name": "Address & contract inspector (free)",
-   "description": "EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition across 6 EVM chains + Solana",
-   "tags": [
-    "security",
-    "address",
-    "proxy",
-    "solana"
-   ]
-  },
-  {
-   "id": "typed_data_report",
-   "name": "EIP-712 forensic report (0.01 USDC x402)",
-   "description": "Full EIP-712 signature firewall + spender/verifyingContract proxy, bytecode & token metadata report",
-   "tags": [
-    "security",
-    "eip-712",
-    "forensics",
-    "x402"
-   ]
-  }
- ],
- "documentationUrl": "https://txguard.aiutino-sfida.workers.dev/llms.txt"
+  "skills": [
+    {
+      "id": "wallet-guard",
+      "name": "Agent Wallet Policy Guard",
+      "description": "One-shot pre-sign guard combining EVM/Solana transaction simulation, approval inspection, optional token safety check, and custom wallet policy rules (POST /v1/guard free; POST /v1/guard-report $0.01 USDC x402).",
+      "tags": [
+        "security",
+        "policy",
+        "wallet-guard",
+        "preflight",
+        "evm",
+        "solana",
+        "x402"
+      ]
+    },
+    {
+      "id": "tx_verdict",
+      "name": "Transaction verdict (free)",
+      "description": "ALLOW/WARN/BLOCK for an unsigned EVM or Solana tx with calldata decoding & proxy lookup",
+      "tags": [
+        "security",
+        "evm",
+        "simulation",
+        "wallet"
+      ]
+    },
+    {
+      "id": "tx_preflight",
+      "name": "Full preflight report (0.01 USDC x402)",
+      "description": "Signed report: asset changes, approvals, honeypot sell-back test",
+      "tags": [
+        "security",
+        "x402",
+        "honeypot"
+      ]
+    },
+    {
+      "id": "token_check",
+      "name": "Token verdict (free)",
+      "description": "ALLOW/WARN/BLOCK for EVM (buy+sell simulation + proxy/owner/bytecode risk) and Solana (SPL/Token-2022 + Jupiter)",
+      "tags": [
+        "security",
+        "token",
+        "honeypot",
+        "solana"
+      ]
+    },
+    {
+      "id": "token_verdict",
+      "name": "Full token report (0.01 USDC x402)",
+      "description": "Full signed buy/sell simulation + on-chain contract risk report",
+      "tags": [
+        "security",
+        "x402",
+        "honeypot",
+        "solana"
+      ]
+    },
+    {
+      "id": "typed_data_check",
+      "name": "EIP-712 Signature Firewall (free)",
+      "description": "Check Permit, Permit2, Seaport OrderComponents & EIP-3009 typed data for drainer patterns before signing",
+      "tags": [
+        "security",
+        "eip-712",
+        "permit",
+        "seaport"
+      ]
+    },
+    {
+      "id": "x402_check",
+      "name": "x402 Payment Authorization Check (free)",
+      "description": "Verify EIP-3009 / Permit2 x402 payment authorization against expected 402 quote",
+      "tags": [
+        "security",
+        "x402",
+        "eip-3009",
+        "permit2"
+      ]
+    },
+    {
+      "id": "batch_token_verdict",
+      "name": "Batch token report (0.03 USDC x402, 1–5 tokens)",
+      "description": "Check 1–5 EVM/Solana tokens in parallel in one EIP-191 signed report (40% cheaper than 5 single calls)",
+      "tags": [
+        "security",
+        "batch",
+        "x402",
+        "honeypot",
+        "solana"
+      ]
+    },
+    {
+      "id": "address_check",
+      "name": "Address & contract inspector (free)",
+      "description": "EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition across 6 EVM chains + Solana",
+      "tags": [
+        "security",
+        "address",
+        "proxy",
+        "solana"
+      ]
+    },
+    {
+      "id": "typed_data_report",
+      "name": "EIP-712 forensic report (0.01 USDC x402)",
+      "description": "Full EIP-712 signature firewall + spender/verifyingContract proxy, bytecode & token metadata report",
+      "tags": [
+        "security",
+        "eip-712",
+        "forensics",
+        "x402"
+      ]
+    }
+  ],
+  "documentationUrl": "https://txguard.aiutino-sfida.workers.dev/llms.txt"
 }

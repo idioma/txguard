@@ -1347,7 +1347,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.0.1"));
+    assert.ok(body.includes("TxGuard 1.1.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1360,5 +1360,185 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok(body.startsWith("<svg"));
     assert.ok(body.includes("Protected by TxGuard"));
     assert.ok(body.includes("Pre-sign AI Firewall"));
+  });
+});
+
+describe("One-Shot Agent Wallet Policy Guard (1.1.0)", () => {
+  const WALLET = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481";
+  const EOA_TARGET = "0x000000000000000000000000000000000000dead";
+
+  function mockSimFetch({ targetCode = "0x6080", logs = [] } = {}) {
+    mockFetch((_u, { bodyJson }) => {
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" }));
+      if (bodyJson?.method === "eth_getCode") {
+        const addr = (bodyJson.params?.[0] || "").toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === EOA_TARGET ? "0x" : targetCode };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        const calls = bodyJson.params?.[0]?.blockStateCalls?.[0]?.calls || [];
+        if (calls.length === 2) {
+          return { jsonrpc: "2.0", id: 1, result: [{ number: "0x500", calls: [{ status: "0x1", logs: [{ address: USDC_BASE, topics: [T_TRANSFER, pad32(ROUTER), pad32(PROBE)], data: padUint(1000000000n) }] }, { status: "0x1", returnData: padUint(1000000000n), logs: [] }] }] };
+        }
+        if (calls.length === 3) {
+          return { jsonrpc: "2.0", id: 1, result: [{ number: "0x500", calls: [{ status: "0x1", logs: [{ address: USDC_BASE, topics: [T_TRANSFER, pad32(ROUTER), pad32(PROBE)], data: padUint(1000000000n) }] }, { status: "0x1", logs: [] }, { status: "0x1", logs: [{ address: "0x4200000000000000000000000000000000000006", topics: [T_TRANSFER, pad32(ROUTER), pad32(PROBE)], data: padUint(1990000000000000n) }] }] }] };
+        }
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x500", calls: [{ status: "0x1", gasUsed: "0x5208", logs }] }] };
+      }
+      if (bodyJson?.method === "eth_getStorageAt") {
+        return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("POST /v1/guard ALLOWs when tx and policy both pass", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: ROUTER, data: "0x", value: "1000000000000000" },
+        policy: { maxValueWei: "50000000000000000", allowedChains: ["base"], allowedTargets: [ROUTER], requireContractTarget: true },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.ok, true);
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.policyPassed, true);
+    assert.equal(j.policyViolations.length, 0);
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_MAX_VALUE_EXCEEDED", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: ROUTER, data: "0x", value: "200000000000000000" },
+        policy: { maxValueWei: "100000000000000000" },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.equal(j.policyPassed, false);
+    assert.ok(j.reasonCodes.includes("POLICY_MAX_VALUE_EXCEEDED"));
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_MAX_ALLOWANCE_EXCEEDED and POLICY_UNLIMITED_APPROVAL_BLOCKED", async () => {
+    mockSimFetch();
+    const approveUnlimited = "0x095ea7b3" + ROUTER.slice(2).padStart(64, "0") + "f".repeat(64);
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: USDC_BASE, data: approveUnlimited, value: "0" },
+        policy: { maxAllowanceWei: "1000000000", blockUnlimitedApproval: true },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_MAX_ALLOWANCE_EXCEEDED"));
+    assert.ok(j.reasonCodes.includes("POLICY_UNLIMITED_APPROVAL_BLOCKED"));
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_TARGET_NOT_ALLOWED", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: USDC_BASE, data: "0x", value: "0" },
+        policy: { allowedTargets: [ROUTER] },
+      },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_TARGET_NOT_ALLOWED"));
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_TARGET_BLOCKED", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" },
+        policy: { blockedTargets: [ROUTER.toLowerCase()] },
+      },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_TARGET_BLOCKED"));
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_CHAIN_NOT_ALLOWED", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" },
+        policy: { allowedChains: ["ethereum", "arbitrum"] },
+      },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_CHAIN_NOT_ALLOWED"));
+  });
+
+  it("POST /v1/guard BLOCKs on POLICY_EOA_TARGET_BLOCKED when requireContractTarget is true", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: EOA_TARGET, data: "0x", value: "0" },
+        policy: { requireContractTarget: true },
+      },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_EOA_TARGET_BLOCKED"));
+  });
+
+  it("POST /v1/guard runs combined tx + token check in parallel", async () => {
+    mockSimFetch();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" },
+        token: USDC_BASE,
+        policy: { allowedChains: ["base"] },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.tx);
+    assert.ok(j.token);
+    assert.equal(j.token.verdict, "ALLOW");
+  });
+
+  it("POST /v1/guard-report returns HTTP 402 with 0.01 USDC x402 terms & MCP wallet_guard works", async () => {
+    mockSimFetch();
+    const r402 = await callWorker("/v1/guard-report", { method: "POST", body: { chain: "base", tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" } } });
+    assert.equal(r402.status, 402);
+    const j402 = await r402.json();
+    assert.equal(j402.accepts[0].maxAmountRequired, "10000");
+
+    const rMcp = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 99, method: "tools/call", params: { name: "wallet_guard", arguments: { chain: "base", tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" }, policy: { allowedChains: ["base"] } } } },
+    });
+    assert.equal(rMcp.status, 200);
+    const jm = await rMcp.json();
+    const parsed = JSON.parse(jm.result.content[0].text);
+    assert.equal(parsed.verdict, "ALLOW");
+    assert.equal(parsed.policyPassed, true);
   });
 });

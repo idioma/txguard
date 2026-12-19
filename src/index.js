@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -1450,6 +1450,164 @@ async function statusPage(env, origin) {
 function html(title, inner) { return new Response("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=theme-color content='#107850'><link rel=icon href=/favicon.svg type='image/svg+xml'><title>" + title + "</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto 32px;padding:0 16px;color:#14201b}header.tg{display:flex;align-items:center;gap:10px;border-bottom:3px solid #107850;background:#f6faf7;margin:0 -16px 18px;padding:12px 16px}header.tg a{font-weight:700;font-size:20px;color:#0b5438;text-decoration:none}h1,h2{color:#0b5438}a{color:#0b5438}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #d9e3dd;padding:5px 7px;text-align:left;vertical-align:top}th{background:#f6faf7}code,pre{background:#eef4f0;padding:1px 4px;border-radius:3px}pre{padding:10px;overflow:auto}.ALLOW{color:#0a7d3b}.WARN{color:#a36b00}.BLOCK{color:#b00020}</style></head><body><header class=tg><svg viewBox='0 0 32 32' width='30' height='30' aria-hidden='true'><path fill='#107850' d='M16 1.5 29 6.2v9.1c0 7.3-5.3 12.9-13 15.2C8.3 28.2 3 22.6 3 15.3V6.2z'/><path fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' d='m9.6 16.3 4.4 4.4 8.6-9'/></svg><a href='/'>TxGuard</a></header>" + inner + "<hr><p><a href='/'>TxGuard</a> · <a href='/status'>status</a> · <a href='/stats'>stats</a> · <a href='/benchmark'>benchmark</a> · <a href='/verify'>verify signatures</a> · <a href='https://github.com/idioma/txguard'>source (MIT)</a></p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
+
+// ---------- One-Shot Agent Wallet Policy Guard (/v1/guard & /v1/guard-report) ----------
+const GUARD_INPUT = {
+  type: "object",
+  required: ["tx"],
+  properties: {
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (default base)", default: "base" },
+    tx: { type: "object", description: "Unsigned tx object: {from, to, data?, value?} (EVM) or {transaction} (Solana)" },
+    token: { type: "string", description: "Optional token address to also run token safety check in parallel" },
+    policy: {
+      type: "object",
+      description: "Optional custom wallet policy: {maxValueWei, maxAllowanceWei, blockUnlimitedApproval, blockEoaApproval, allowedChains, allowedTargets, blockedTargets, requireContractTarget}",
+      properties: {
+        maxValueWei: { type: "string" },
+        maxAllowanceWei: { type: "string" },
+        blockUnlimitedApproval: { type: "boolean", default: true },
+        blockEoaApproval: { type: "boolean", default: true },
+        allowedChains: { type: "array", items: { type: "string" } },
+        allowedTargets: { type: "array", items: { type: "string" } },
+        blockedTargets: { type: "array", items: { type: "string" } },
+        requireContractTarget: { type: "boolean", default: false },
+      },
+    },
+  },
+};
+const GUARD_EXAMPLE = {
+  chain: "base",
+  tx: { from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" },
+  policy: { maxValueWei: "50000000000000000", maxAllowanceWei: "1000000000", blockUnlimitedApproval: true, allowedChains: ["base", "arbitrum"] },
+};
+const GUARD_REPORT_DESCR = "One-shot Agent Wallet Policy Guard forensic report: combines EVM/Solana transaction simulation, approval inspection, optional token honeypot check, and custom wallet policy enforcement in a single EIP-191 signed receipt. 0.01 USDC.";
+
+function normGuard(b) {
+  if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
+  if (!b.tx || typeof b.tx !== "object") throw new Bad("'tx' object is required");
+  const txInput = { ...b.tx, chain: b.chain ?? b.tx.chain ?? "base" };
+  const normTx = norm(txInput);
+  const chain = normTx.chain;
+  const tokenInput = b.token ? normToken({ chain, token: b.token }) : null;
+  const policy = (b.policy && typeof b.policy === "object") ? b.policy : {};
+  return { chain, txInput, normTx, tokenInput, policy };
+}
+
+function parseBig(v, label) {
+  try { return BigInt(String(v)); } catch { throw new Bad("invalid " + label); }
+}
+
+const VERDICT_RANK = { ALLOW: 0, WARN: 1, BLOCK: 2 };
+const UNLIM_GUARD = 1n << 255n;
+function strictestVerdict(list) {
+  let best = "ALLOW";
+  for (const v of list) if (v && (VERDICT_RANK[v] ?? 0) > (VERDICT_RANK[best] ?? 0)) best = v;
+  return best;
+}
+
+function parseGuardApprovalCalldata(data) {
+  if (typeof data !== "string" || data.length < 10) return null;
+  const d = data.toLowerCase();
+  const sel = d.slice(0, 10);
+  if ((sel === "0x095ea7b3" || sel === "0x39509351") && d.length >= 138) {
+    const amt = BigInt("0x" + d.slice(74, 138));
+    return { name: sel === "0x095ea7b3" ? "approve" : "increaseAllowance", amount: amt, unlimited: amt >= UNLIM_GUARD };
+  }
+  if (sel === "0xa22cb465" && d.length >= 138) {
+    const approved = BigInt("0x" + d.slice(74, 138)) !== 0n;
+    return { name: "setApprovalForAll", unlimited: approved };
+  }
+  return null;
+}
+
+async function walletGuard(b, full = false) {
+  const { chain, txInput, normTx, tokenInput, policy } = normGuard(b);
+  const isEvm = !!CHAINS[chain];
+  const needTargetCode = !!(policy.requireContractTarget && isEvm && normTx.to);
+
+  const [txRes, tokenRes, targetCode] = await Promise.all([
+    preflight(txInput, full),
+    tokenInput ? tokenCheck({ chain, token: tokenInput.token }, full) : Promise.resolve(null),
+    needTargetCode ? rpc(chain, "eth_getCode", [normTx.to, "latest"]).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  const policyViolations = [];
+  const addViol = (code, msg) => policyViolations.push({ code, severity: "BLOCK", message: msg });
+
+  // 1. allowedChains
+  if (Array.isArray(policy.allowedChains) && policy.allowedChains.length > 0) {
+    const allowed = new Set(policy.allowedChains.map((c) => String(c).toLowerCase()));
+    if (!allowed.has(chain)) addViol("POLICY_CHAIN_NOT_ALLOWED", "chain " + chain + " is not in policy.allowedChains");
+  }
+
+  // 2. blockedTargets / allowedTargets (case-insensitive)
+  const target = isEvm ? normTx.to?.toLowerCase() : null;
+  if (target && Array.isArray(policy.blockedTargets) && policy.blockedTargets.length > 0) {
+    const blocked = new Set(policy.blockedTargets.map((a) => String(a).toLowerCase()));
+    if (blocked.has(target)) addViol("POLICY_TARGET_BLOCKED", "target " + normTx.to + " is in policy.blockedTargets");
+  }
+  if (target && Array.isArray(policy.allowedTargets) && policy.allowedTargets.length > 0) {
+    const allowed = new Set(policy.allowedTargets.map((a) => String(a).toLowerCase()));
+    if (!allowed.has(target)) addViol("POLICY_TARGET_NOT_ALLOWED", "target " + normTx.to + " is not in policy.allowedTargets");
+  }
+
+  // 3. maxValueWei
+  if (policy.maxValueWei !== undefined && policy.maxValueWei !== null && isEvm) {
+    const maxV = parseBig(policy.maxValueWei, "policy.maxValueWei");
+    const txVal = normTx.value ? BigInt(normTx.value) : 0n;
+    if (txVal > maxV) addViol("POLICY_MAX_VALUE_EXCEEDED", "tx value " + txVal.toString() + " wei exceeds policy.maxValueWei (" + maxV.toString() + ")");
+  }
+
+  // 4. ERC-20 approve / increaseAllowance / setApprovalForAll checks
+  const decoded = isEvm ? parseGuardApprovalCalldata(normTx.data) : null;
+  const blockUnlimited = policy.blockUnlimitedApproval !== false;
+  let hasUnlimited = Boolean(decoded?.unlimited);
+  const approvalAmounts = [];
+  if (decoded?.amount !== undefined) approvalAmounts.push(decoded.amount);
+  for (const ap of (txRes.approvals || [])) {
+    if (ap.unlimited || ap.type === "setApprovalForAll") hasUnlimited = true;
+    if (ap.amountRaw !== undefined) {
+      try { approvalAmounts.push(BigInt(ap.amountRaw)); } catch {}
+    }
+  }
+  if (hasUnlimited && blockUnlimited) {
+    addViol("POLICY_UNLIMITED_APPROVAL_BLOCKED", "unlimited token/NFT approval blocked by policy.blockUnlimitedApproval");
+  }
+  if (policy.maxAllowanceWei !== undefined && policy.maxAllowanceWei !== null) {
+    const maxA = parseBig(policy.maxAllowanceWei, "policy.maxAllowanceWei");
+    const exceeded = approvalAmounts.find((a) => a > maxA);
+    if (exceeded !== undefined) {
+      addViol("POLICY_MAX_ALLOWANCE_EXCEEDED", "approval allowance " + exceeded.toString() + " exceeds policy.maxAllowanceWei (" + maxA.toString() + ")");
+    }
+  }
+
+  // 5. requireContractTarget
+  if (needTargetCode && (!targetCode || targetCode === "0x")) {
+    addViol("POLICY_EOA_TARGET_BLOCKED", "target " + normTx.to + " is an EOA (no bytecode) and policy.requireContractTarget is true");
+  }
+
+  const policyVerdict = policyViolations.length > 0 ? "BLOCK" : "ALLOW";
+  const verdict = strictestVerdict([txRes.verdict, tokenRes?.verdict, policyVerdict]);
+  const reasonCodes = [...new Set([...(txRes.reasonCodes || []), ...(tokenRes?.reasonCodes || []), ...policyViolations.map((v) => v.code)])];
+  const reasons = [...(txRes.reasons || []), ...(tokenRes?.reasons || []), ...policyViolations.map((v) => v.message)];
+
+  const out = {
+    ok: true,
+    service: "TxGuard",
+    version: VERSION,
+    chain,
+    chainId: txRes.chainId ?? (CHAINS[chain]?.id ?? null),
+    verdict,
+    policyPassed: policyViolations.length === 0,
+    policyViolations,
+    reasonCodes,
+    reasons,
+    tx: txRes,
+  };
+  if (tokenRes) out.token = tokenRes;
+  return out;
+}
+
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
 const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" } } };
@@ -1460,6 +1618,7 @@ const RES = {
   preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"] },
   token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: (b) => tokenCheck(b, true), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"] },
   typedDataReport: { path: "/v1/typed-data-report", descr: TYPED_DATA_REPORT_DESCR, schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE, free: "POST /v1/typed-data-check (same body) returns the free signed verdict", validate: (b) => normTypedDataInput(b), run: (b) => typedDataReport(b), kind: "typed-data-report", tags: ["security", "eip-712", "forensics", "permit", "seaport", "x402"] },
+  guardReport: { path: "/v1/guard-report", descr: GUARD_REPORT_DESCR, schema: GUARD_INPUT, example: GUARD_EXAMPLE, free: "POST /v1/guard (same body) returns the free signed policy verdict", validate: (b) => normGuard(b), run: (b) => walletGuard(b, true), kind: "guard-report", tags: ["security", "policy", "wallet-guard", "preflight", "evm", "solana"] },
   batchToken: { path: "/v1/batch-token-verdict", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_TOKEN_DESCR, schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE, free: "POST /v1/token-check returns a single free verdict per token", validate: (b) => normBatchToken(b), run: (b) => batchTokenCheck(b), kind: "batch-token-verdict", tags: ["security", "batch", "token-verdict", "honeypot", "x402"] },
 };
 function reqs(env, origin, v, R = RES.preflight) {
@@ -1518,6 +1677,8 @@ function openapi(origin) {
             "/v1/batch-token-verdict": { post: { operationId: "batchTokenVerdict", summary: "Batch full signed token report for 1–5 EVM/Solana tokens in parallel (0.03 USDC, x402, 40% cheaper than 5 single calls)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE } } }, "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.03" }, network: "eip155:8453", asset: USDC_BASE }, responses: { "200": { description: "batch signed report" }, "400": { description: "invalid items array" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
       "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/guard": { post: { operationId: "walletGuard", summary: "Free signed one-shot Agent Wallet Policy Guard: combines tx simulation, approval inspection, optional token safety check, and custom wallet policy rules", requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, responses: { "200": { description: "signed policy verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/guard-report": { post: { operationId: "walletGuardReport", summary: "Full signed Agent Wallet Policy Guard forensic report: policy enforcement + full simulation + optional token check (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic policy report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (6 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
@@ -1526,6 +1687,7 @@ function openapi(origin) {
 
 // ---------- MCP ----------
 const TOOLS = [
+  { name: "wallet_guard", description: "FREE, signed. One-shot Agent Wallet Policy Guard: runs EVM/Solana tx preflight simulation + optional token safety check + custom wallet policy rules (maxValueWei, maxAllowanceWei, blockUnlimitedApproval, allowedChains, allowedTargets, blockedTargets, requireContractTarget) in one EIP-191 signed receipt. Input: {chain?, tx, token?, policy?}.", inputSchema: GUARD_INPUT },
   { name: "address_check", description: "FREE, signed. Inspect any EVM (6 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.", inputSchema: ADDRESS_INPUT },
   { name: "typed_data_report", description: "0.01 USDC (x402, Base). Full EIP-712 forensic signature report: Permit/Permit2/Seaport/EIP-3009 firewall + spender bytecode & proxy lookup + verifyingContract proxy & token metadata, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TYPED_DATA_SCHEMA, properties: { ...TYPED_DATA_SCHEMA.properties, x402_payment: { type: "string" } } } },
   { name: "typed_data_check", description: "FREE, signed. EIP-712 signature firewall: before signing off-chain typed data (ERC-2612/DAI Permit, Permit2 PermitSingle/Batch/TransferFrom, Seaport OrderComponents, EIP-3009), checks domain chainId, unlimited approvals, spender/amount mismatches, expired deadlines, and zero-consideration Seaport drains. Input: {chain?, typedData, signer?, expectedSpender?, expectedAmount?}.", inputSchema: TYPED_DATA_SCHEMA },
@@ -1568,6 +1730,7 @@ async function mcp(env, req, origin, ctx) {
         else { const r = await paid(env, origin, clean, s2, s1, RES.batchToken, req); out = await r.json(); }
       }
       else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
+      else if (name === "wallet_guard") { out = await walletGuard(a, false); await signReport(env, origin, "guard", a, out); }
       else if (name === "address_check") { out = await addressCheck(a); await signReport(env, origin, "address-check", a, out); }
       else if (name === "typed_data_report") {
         const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
@@ -1599,6 +1762,8 @@ export default {
       if (p === "/sdk/txguard.d.ts") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.d.ts")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/typescript; charset=utf-8", ...CORS } }); }
       if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
       if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await typedDataCheck(b); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
+      if (p === "/v1/guard") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await walletGuard(b, false); await signReport(env, origin, "guard", b, o); return J(o); }
+      if (p === "/v1/guard-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.guardReport, req); }
       if (p === "/v1/address-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await addressCheck(b); await signReport(env, origin, "address-check", b, o); return J(o); }
       if (p === "/v1/typed-data-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.typedDataReport, req); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
@@ -1627,7 +1792,7 @@ export default {
         return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
-      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict", origin + "/v1/typed-data-report"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
+      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict", origin + "/v1/typed-data-report", origin + "/v1/guard-report"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
       if (p === "/openapi.json") return J(openapi(origin));
       if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
