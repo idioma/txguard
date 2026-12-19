@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TxGuard Docs — Integration &amp; API Hub</title>
+<meta name="description" content="Copy-paste MCP configs, curl quickstarts, JS/TS &amp; Python SDKs, x402 paid endpoints, riskScore calibration, and policy presets for TxGuard.">
+<meta name="theme-color" content="#107850"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--g:#107850;--gd:#0b5a3c;--bg:#f8faf9;--fg:#111827;--muted:#4b5563;--bd:#e5e7eb;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.55}
+header{background:var(--g);color:#fff;padding:18px 20px}
+header .wrap,main .wrap,footer .wrap{max-width:960px;margin:0 auto}
+nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+nav a{color:#e6f4ee;text-decoration:none;font-size:14px;font-weight:500}nav a:hover{color:#fff;text-decoration:underline}
+.brand{font-weight:700;font-size:18px;color:#fff;text-decoration:none}
+main{padding:24px 20px 48px}
+h1{margin:0 0 8px;font-size:28px}h2{margin:32px 0 10px;font-size:20px;border-bottom:2px solid #d1e7dd;padding-bottom:6px;color:var(--gd)}
+h3{margin:18px 0 6px;font-size:15px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px 18px;margin:12px 0}
+.codewrap{position:relative;margin:8px 0 14px}
+pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;overflow-x:auto;font-size:12.5px;line-height:1.45;margin:0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+.copy{position:absolute;top:8px;right:8px;background:var(--g);color:#fff;border:0;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;font-weight:600}
+.copy:hover{background:var(--gd)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:8px;overflow:hidden;font-size:13.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--bd)}th{background:#eef6f2;color:var(--gd);font-weight:600}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700}
+.LOW{background:#d1fae5;color:#065f46}.MEDIUM{background:#fef3c7;color:#92400e}.HIGH{background:#ffedd5;color:#9a3412}.CRITICAL{background:#fee2e2;color:#991b1b}
+footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
+</style></head><body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="/">TxGuard 1.2.0</a>
+  <div style="display:flex;gap:14px;flex-wrap:wrap">
+    <a href="/">Home</a><a href="/docs"><b>Docs</b></a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
+  </div>
+</nav></div></header>
+<main><div class="wrap">
+  <h1>Integration &amp; API Hub</h1>
+  <p class="sub">Copy-paste MCP configs, curl quickstarts, zero-dep SDKs, x402 paid reports, calibrated <code>riskScore</code>, and built-in policy presets across <b>6 EVM chains + Solana</b>.</p>
+
+  <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
+  <div class="card">
+    <h3>Option A — Remote Streamable HTTP (no install, 10 MCP tools)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
+  "mcpServers": {
+    "txguard": {
+      "url": "https://txguard.aiutino-sfida.workers.dev/mcp"
+    }
+  }
+}</pre></div>
+    <h3>Option B — Local stdio bridge (zero-clone 1-command install)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
+  "mcpServers": {
+    "txguard": {
+      "command": "npx",
+      "args": ["-y", "github:idioma/txguard"]
+    }
+  }
+}</pre></div>
+  </div>
+
+  <h2>2. curl Quickstarts (Free, EIP-191 Signed)</h2>
+  <div class="card">
+    <h3>One-Shot Agent Wallet Policy Guard (<code>preset: "strict"</code>)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/guard \
+  -H "content-type: application/json" \
+  -d '{"chain":"base","preset":"strict","tx":{"from":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","value":"0"}}'</pre></div>
+
+    <h3>Token Honeypot &amp; Sell-Tax Check (EVM or Solana)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/token-check \
+  -H "content-type: application/json" \
+  -d '{"chain":"base","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
+
+    <h3>EIP-712 Signature Firewall (Permit / Permit2 / Seaport / EIP-3009)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check \
+  -H "content-type: application/json" \
+  -d '{"chain":"base","typedData":{"domain":{"name":"USD Coin","version":"2","chainId":8453,"verifyingContract":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"},"primaryType":"Permit","message":{"owner":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","spender":"0x000000000000000000000000000000000000dead","value":"115792089237316195423570985008687907853269984665640564039457584007913129639935","nonce":0,"deadline":1893456000}}}'</pre></div>
+
+    <h3>Address &amp; Contract Inspector (EVM + Solana)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/address-check \
+  -H "content-type: application/json" \
+  -d '{"chain":"base","address":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
+  </div>
+
+  <h2>3. Zero-Dependency SDKs (JS/TS &amp; Python)</h2>
+  <div class="card">
+    <h3>JavaScript / TypeScript (<code>/sdk/txguard.mjs</code> + <code>/sdk/txguard.d.ts</code>)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { createTxGuard } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+const tg = createTxGuard();
+const res = await tg.guard({ chain: "base", preset: "strict", tx: { from, to, data, value } });
+if (res.recommendedAction === "REJECT_DO_NOT_SIGN") throw new Error(res.reasonCodes.join(", "));</pre></div>
+    <h3>Python (<code>/sdk/txguard.py</code> — stdlib only)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>from txguard import TxGuard
+tg = TxGuard()
+res = tg.guard({"chain": "base", "preset": "balanced", "tx": {"from": wallet, "to": target, "data": "0x", "value": "0"}})
+assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre></div>
+  </div>
+
+  <h2>4. Paid x402 Endpoints (USDC on Base — pay-after-success)</h2>
+  <table>
+    <tr><th>Endpoint</th><th>Price (Base USDC)</th><th>What it returns</th></tr>
+    <tr><td><code>POST /v1/preflight</code></td><td>$0.01</td><td>Full signed EVM/Solana tx simulation, asset diffs, approvals, same-block sell-back test</td></tr>
+    <tr><td><code>POST /v1/token-verdict</code></td><td>$0.01</td><td>Full signed token buy+sell round-trip honeypot &amp; tax forensics</td></tr>
+    <tr><td><code>POST /v1/batch-token-verdict</code></td><td>$0.03</td><td>Batch 1–5 tokens in parallel (40% cheaper than 5 single calls)</td></tr>
+    <tr><td><code>POST /v1/typed-data-report</code></td><td>$0.01</td><td>Full signed EIP-712 forensic report (spender bytecode/proxy + verifyingContract token metadata)</td></tr>
+    <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
+  </table>
+  <p class="sub" style="margin-top:8px">Discovery: <a href="/.well-known/x402">/.well-known/x402</a> · <a href="/openapi.json">/openapi.json</a> · <a href="/llms.txt">/llms.txt</a>. Unpaid calls return HTTP <code>402</code> with x402 v1/v2 payment terms; settlement happens only after computation succeeds.</p>
+
+  <h2>5. Calibrated <code>riskScore</code> &amp; Built-in Policy Presets</h2>
+  <table>
+    <tr><th>Verdict</th><th><code>riskScore</code></th><th><code>riskLevel</code></th><th><code>recommendedAction</code></th></tr>
+    <tr><td><code>ALLOW</code></td><td>0–15</td><td><span class="pill LOW">LOW</span> (0–24)</td><td><code>PROCEED</code></td></tr>
+    <tr><td><code>WARN</code></td><td>35–69</td><td><span class="pill MEDIUM">MEDIUM</span> (25–54) / <span class="pill HIGH">HIGH</span> (55–79)</td><td><code>REVIEW_BEFORE_SIGNING</code></td></tr>
+    <tr><td><code>BLOCK</code></td><td>75–100</td><td><span class="pill HIGH">HIGH</span> (75–79) / <span class="pill CRITICAL">CRITICAL</span> (80–100)</td><td><code>REJECT_DO_NOT_SIGN</code></td></tr>
+  </table>
+  <br>
+  <table>
+    <tr><th>Preset</th><th><code>maxValueWei</code></th><th><code>blockUnlimitedApproval</code></th><th><code>blockEoaApproval</code></th><th><code>requireContractTarget</code></th></tr>
+    <tr><td><code>strict</code></td><td>0.05 ETH (<code>50000000000000000</code>)</td><td><code>true</code></td><td><code>true</code></td><td><code>true</code></td></tr>
+    <tr><td><code>balanced</code></td><td>0.5 ETH (<code>500000000000000000</code>)</td><td><code>true</code></td><td><code>true</code></td><td><code>false</code></td></tr>
+    <tr><td><code>defi-trader</code></td><td>5 ETH (<code>5000000000000000000</code>)</td><td><code>false</code></td><td><code>true</code></td><td><code>false</code></td></tr>
+  </table>
+  <p class="sub" style="margin-top:8px">Any explicit <code>policy</code> fields passed by the caller override preset defaults; every response includes <code>policyPreset</code> and <code>effectivePolicy</code> for auditability.</p>
+</div></main>
+<footer><div class="wrap">TxGuard 1.2.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<script>
+function cp(btn){
+  const text = btn.nextElementSibling.innerText;
+  navigator.clipboard.writeText(text).then(() => { const old = btn.textContent; btn.textContent = "Copied!"; setTimeout(() => btn.textContent = old, 1400); });
+}
+</script></body></html>

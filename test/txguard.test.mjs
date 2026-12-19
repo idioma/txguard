@@ -1347,7 +1347,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.1.0"));
+    assert.ok(body.includes("TxGuard 1.2.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1541,5 +1541,144 @@ describe("One-Shot Agent Wallet Policy Guard (1.1.0)", () => {
     const parsed = JSON.parse(jm.result.content[0].text);
     assert.equal(parsed.verdict, "ALLOW");
     assert.equal(parsed.policyPassed, true);
+  });
+});
+
+describe("Risk Score Calibration, Policy Presets & /docs (1.2.0)", () => {
+  const WALLET = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481";
+  const EOA_TARGET = "0x000000000000000000000000000000000000dead";
+
+  function mockGuardRpc() {
+    mockFetch((_u, { bodyJson }) => {
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" }));
+      if (bodyJson?.method === "eth_getCode") {
+        const addr = (bodyJson.params?.[0] || "").toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === EOA_TARGET ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x600", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      if (bodyJson?.method === "eth_getStorageAt") {
+        return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("clean ALLOW returns LOW riskScore (0-15) and PROCEED", async () => {
+    mockGuardRpc();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: { chain: "base", preset: "balanced", tx: { from: WALLET, to: ROUTER, data: "0x", value: "1000000000000000" } },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(Number.isInteger(j.riskScore) && j.riskScore >= 0 && j.riskScore <= 15);
+    assert.equal(j.riskLevel, "LOW");
+    assert.equal(j.recommendedAction, "PROCEED");
+    assert.equal(j.policyPreset, "balanced");
+    assert.equal(j.effectivePolicy.maxValueWei, "500000000000000000");
+  });
+
+  it("preset 'strict' enforces 0.05 ETH cap and requireContractTarget=true", async () => {
+    mockGuardRpc();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: { chain: "base", preset: "strict", tx: { from: WALLET, to: EOA_TARGET, data: "0x", value: "60000000000000000" } },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.equal(j.policyPreset, "strict");
+    assert.ok(j.reasonCodes.includes("POLICY_MAX_VALUE_EXCEEDED"));
+    assert.ok(j.reasonCodes.includes("POLICY_EOA_TARGET_BLOCKED"));
+    assert.ok(j.riskScore >= 75 && j.riskScore <= 100);
+    assert.equal(j.riskLevel, "CRITICAL");
+    assert.equal(j.recommendedAction, "REJECT_DO_NOT_SIGN");
+  });
+
+  it("explicit policy fields override preset defaults cleanly", async () => {
+    mockGuardRpc();
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        preset: "strict",
+        tx: { from: WALLET, to: EOA_TARGET, data: "0x", value: "60000000000000000" },
+        policy: { maxValueWei: "100000000000000000", requireContractTarget: false },
+      },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.policyPreset, "strict");
+    assert.equal(j.effectivePolicy.maxValueWei, "100000000000000000");
+    assert.equal(j.effectivePolicy.requireContractTarget, false);
+  });
+
+  it("preset 'defi-trader' allows 2 ETH and does not trigger POLICY_UNLIMITED_APPROVAL_BLOCKED", async () => {
+    mockGuardRpc();
+    const approveUnlimited = "0x095ea7b3" + ROUTER.slice(2).padStart(64, "0") + "f".repeat(64);
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: { chain: "base", preset: "defi-trader", tx: { from: WALLET, to: USDC_BASE, data: approveUnlimited, value: "2000000000000000000" } },
+    });
+    const j = await r.json();
+    assert.equal(j.policyPreset, "defi-trader");
+    assert.equal(j.effectivePolicy.blockUnlimitedApproval, false);
+    assert.ok(!j.reasonCodes.includes("POLICY_UNLIMITED_APPROVAL_BLOCKED"));
+    assert.ok(!j.reasonCodes.includes("POLICY_MAX_VALUE_EXCEEDED"));
+  });
+
+  it("unknown preset returns HTTP 400", async () => {
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: { chain: "base", preset: "yolo", tx: { from: WALLET, to: ROUTER, data: "0x", value: "0" } },
+    });
+    assert.equal(r.status, 400);
+  });
+
+  it("WARN verdict maps to riskScore 35-69 and REVIEW_BEFORE_SIGNING", async () => {
+    // Unknown upgradeable proxy on /v1/address-check emits WARN
+    const IMPL = "0x000000000000000000000000000000000000beef";
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x60806040" };
+      if (bodyJson?.method === "eth_getStorageAt") {
+        const slot = (bodyJson.params?.[1] || "").toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: slot.startsWith("0x360894a1") ? "0x" + IMPL.slice(2).padStart(64, "0") : "0x" + "0".repeat(64) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: "0x1111111111111111111111111111111111111111" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.riskScore >= 35 && j.riskScore <= 69);
+    assert.ok(j.riskLevel === "MEDIUM" || j.riskLevel === "HIGH");
+    assert.equal(j.recommendedAction, "REVIEW_BEFORE_SIGNING");
+  });
+
+  it("severe BLOCK (SELFDESTRUCT) scores 95-100 CRITICAL", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080ff" };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: "0x2222222222222222222222222222222222222222" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.riskScore >= 95 && j.riskScore <= 100);
+    assert.equal(j.riskLevel, "CRITICAL");
+    assert.equal(j.recommendedAction, "REJECT_DO_NOT_SIGN");
+  });
+
+  it("GET /docs serves the branded integration & API hub", async () => {
+    const r = await callWorker("/docs");
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/);
+    const html = (await import("node:fs")).readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");
+    assert.ok(html.includes("Integration &amp; API Hub"));
+    assert.ok(html.includes("npx"));
+    assert.ok(html.includes("/v1/guard-report"));
   });
 });

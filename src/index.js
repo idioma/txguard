@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -837,8 +837,8 @@ async function batchTokenCheck(b) {
   normBatchToken(b);
   const results = await Promise.all(
     b.items.map(async (it) => {
-      try { return await tokenCheck(it, true); }
-      catch (e) { return { verdict: "WARN", chain: it.chain || "base", token: it.token || it.tokenAddress || it.address || null, reasonCodes: ["CHECK_ERROR"], error: String(e.message || e) }; }
+      try { return attachRiskScore(await tokenCheck(it, true)); }
+      catch (e) { return attachRiskScore({ verdict: "WARN", chain: it.chain || "base", token: it.token || it.tokenAddress || it.address || null, reasonCodes: ["CHECK_ERROR"], error: String(e.message || e) }); }
     })
   );
   const counts = { ALLOW: 0, WARN: 0, BLOCK: 0 };
@@ -1408,7 +1408,44 @@ async function inspectCall(chain, tx, hasCode) {
 const SIGNER_ADDRESS = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
 function canon(v) { if (v === null || typeof v !== "object") return JSON.stringify(v); if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]"; return "{" + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}"; }
 async function sha256hex(s) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return "0x" + [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+const SEVERE_BLOCK_CODES = new Set([
+  "HONEYPOT", "SELL_REVERTS", "SELL_REVERT", "SELL_FAILED", "CANNOT_SELL",
+  "HIGH_SELL_TAX", "SEVERE_ROUND_TRIP_LOSS", "ROUND_TRIP_LOSS",
+  "SEAPORT_ZERO_CONSIDERATION", "PERMANENT_DELEGATE", "TRANSFER_HOOK",
+  "CONTRACT_HAS_SELFDESTRUCT", "FREEZE_AUTHORITY", "DEFAULT_FROZEN"
+]);
+const INFO_NOTES_CODES = new Set([
+  "PROXY_CONTRACT", "UPGRADEABLE_TOKEN", "UPGRADEABLE_PROXY",
+  "TOKEN_HAS_OWNER", "KNOWN_PROTOCOL_OR_TOKEN"
+]);
+function computeRisk(verdict, reasonCodes = [], extra = {}) {
+  const codes = Array.isArray(reasonCodes) ? reasonCodes : [];
+  let score = 5;
+  if (verdict === "ALLOW") {
+    const hasInfo = codes.some((c) => INFO_NOTES_CODES.has(c)) || Boolean(extra?.proxy?.isProxy);
+    score = Math.min(15, 5 + (hasInfo ? 5 : 0));
+  } else if (verdict === "WARN") {
+    score = Math.min(69, Math.max(35, 38 + Math.min(codes.length, 4) * 7));
+  } else if (verdict === "BLOCK") {
+    const severe = codes.some((c) => SEVERE_BLOCK_CODES.has(c) || /HONEYPOT|SELL_REVERT|ROUND_TRIP|SEAPORT_ZERO|SELFDESTRUCT/i.test(c));
+    score = severe
+      ? Math.min(100, 95 + Math.min(Math.max(codes.length - 1, 0), 5))
+      : Math.min(94, Math.max(75, 85 + Math.min(Math.max(codes.length - 1, 0), 3) * 3));
+  }
+  const riskLevel = score <= 24 ? "LOW" : score <= 54 ? "MEDIUM" : score <= 79 ? "HIGH" : "CRITICAL";
+  const recommendedAction = verdict === "ALLOW" ? "PROCEED" : verdict === "WARN" ? "REVIEW_BEFORE_SIGNING" : "REJECT_DO_NOT_SIGN";
+  return { riskScore: score, riskLevel, recommendedAction };
+}
+function attachRiskScore(report) {
+  if (!report || typeof report !== "object" || !report.verdict) return report;
+  const r = computeRisk(report.verdict, report.reasonCodes, report);
+  report.riskScore = r.riskScore;
+  report.riskLevel = r.riskLevel;
+  report.recommendedAction = r.recommendedAction;
+  return report;
+}
 async function signReport(env, origin, kind, input, report) {
+  attachRiskScore(report);
   if (!env.TXGUARD_SIGNER_KEY) return report;
   try {
     const acct = privateKeyToAccount(env.TXGUARD_SIGNER_KEY.trim());
@@ -1452,6 +1489,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<"
 
 
 // ---------- One-Shot Agent Wallet Policy Guard (/v1/guard & /v1/guard-report) ----------
+const POLICY_PRESETS = {
+  strict: { maxValueWei: "50000000000000000", blockUnlimitedApproval: true, blockEoaApproval: true, requireContractTarget: true },
+  balanced: { maxValueWei: "500000000000000000", blockUnlimitedApproval: true, blockEoaApproval: true, requireContractTarget: false },
+  "defi-trader": { maxValueWei: "5000000000000000000", blockUnlimitedApproval: false, blockEoaApproval: true, requireContractTarget: false },
+};
 const GUARD_INPUT = {
   type: "object",
   required: ["tx"],
@@ -1459,6 +1501,7 @@ const GUARD_INPUT = {
     chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (default base)", default: "base" },
     tx: { type: "object", description: "Unsigned tx object: {from, to, data?, value?} (EVM) or {transaction} (Solana)" },
     token: { type: "string", description: "Optional token address to also run token safety check in parallel" },
+    preset: { type: "string", enum: ["strict", "balanced", "defi-trader"], description: "Optional built-in policy preset (strict | balanced | defi-trader); explicit policy fields override preset defaults" },
     policy: {
       type: "object",
       description: "Optional custom wallet policy: {maxValueWei, maxAllowanceWei, blockUnlimitedApproval, blockEoaApproval, allowedChains, allowedTargets, blockedTargets, requireContractTarget}",
@@ -1489,8 +1532,17 @@ function normGuard(b) {
   const normTx = norm(txInput);
   const chain = normTx.chain;
   const tokenInput = b.token ? normToken({ chain, token: b.token }) : null;
-  const policy = (b.policy && typeof b.policy === "object") ? b.policy : {};
-  return { chain, txInput, normTx, tokenInput, policy };
+  let policyPreset = null;
+  let presetDefaults = {};
+  if (b.preset !== undefined && b.preset !== null && b.preset !== "") {
+    const pKey = String(b.preset).toLowerCase();
+    if (!POLICY_PRESETS[pKey]) throw new Bad("unknown preset: must be strict | balanced | defi-trader");
+    policyPreset = pKey;
+    presetDefaults = POLICY_PRESETS[pKey];
+  }
+  const explicitPolicy = (b.policy && typeof b.policy === "object") ? b.policy : {};
+  const policy = { ...presetDefaults, ...explicitPolicy };
+  return { chain, txInput, normTx, tokenInput, policy, policyPreset };
 }
 
 function parseBig(v, label) {
@@ -1521,7 +1573,7 @@ function parseGuardApprovalCalldata(data) {
 }
 
 async function walletGuard(b, full = false) {
-  const { chain, txInput, normTx, tokenInput, policy } = normGuard(b);
+  const { chain, txInput, normTx, tokenInput, policy, policyPreset } = normGuard(b);
   const isEvm = !!CHAINS[chain];
   const needTargetCode = !!(policy.requireContractTarget && isEvm && normTx.to);
 
@@ -1598,14 +1650,17 @@ async function walletGuard(b, full = false) {
     chain,
     chainId: txRes.chainId ?? (CHAINS[chain]?.id ?? null),
     verdict,
+    policyPreset,
+    effectivePolicy: policy,
     policyPassed: policyViolations.length === 0,
     policyViolations,
     reasonCodes,
     reasons,
     tx: txRes,
   };
-  if (tokenRes) out.token = tokenRes;
-  return out;
+  attachRiskScore(txRes);
+  if (tokenRes) { attachRiskScore(tokenRes); out.token = tokenRes; }
+  return attachRiskScore(out);
 }
 
 // ---------- x402 ----------
@@ -1756,6 +1811,7 @@ export default {
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
       if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }
+      if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.py") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.py")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/x-python; charset=utf-8", ...CORS } }); }

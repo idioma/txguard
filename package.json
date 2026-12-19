@@ -1,6 +1,6 @@
 {
   "name": "txguard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.",
   "main": "src/index.js",
   "type": "module",
@@ -20,5 +20,8 @@
   "license": "ISC",
   "dependencies": {
     "viem": "^2.58.13"
+  },
+  "bin": {
+    "txguard-mcp": "./stdio.mjs"
   }
 }

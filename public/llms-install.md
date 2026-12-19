@@ -86,7 +86,7 @@ curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
   -d '{"chain":"solana","transaction":"<base64-serialized-tx>"}'
 ```
 
-## Address Inspector & Paid EIP-712 Forensic Report (1.1.0)
+## Address Inspector & Paid EIP-712 Forensic Report (1.2.0)
 - Free signed address check: `POST /v1/address-check` (`address_check` MCP tool)
 - Paid EIP-712 forensic report (0.01 USDC x402): `POST /v1/typed-data-report` (`typed_data_report` MCP tool)
 
@@ -95,3 +95,9 @@ curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
 - Paid forensic report ($0.01 USDC x402): `POST https://txguard.aiutino-sfida.workers.dev/v1/guard-report`
 - MCP tool: `wallet_guard` (10 tools total)
 - Framework drop-in examples: `examples/agentkit-policy-guard.mjs` (Coinbase AgentKit / viem) and `examples/elizaos-txguard-action.mjs` (ElizaOS).
+
+## Zero-Clone 1-Command Local MCP
+```bash
+npx -y github:idioma/txguard
+```
+Interactive copy-paste configs, SDKs, x402 pricing, risk score calibration, and policy presets: https://txguard.aiutino-sfida.workers.dev/docs
