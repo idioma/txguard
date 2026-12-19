@@ -85,3 +85,7 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 - **Batch Token Verdict (`POST /v1/batch-token-verdict` + MCP `batch_token_verdict`, 0.03 USDC x402):** check 1–5 EVM/Solana tokens in parallel in one EIP-191 signed report (40% cheaper than 5 single calls).
 - **Live Playground (`/try`):** interactive 1-click browser playground with presets and client-side attestation hash verification.
 - **Zero-dep JS SDK (`/sdk/txguard.mjs`, `sdk/txguard.mjs`)** and **local `stdio` MCP bridge (`stdio.mjs`, `Dockerfile`, `glama.json`)** for Glama & stdio-only clients.
+
+## 0.8.0 Highlights
+- **EOA Approval / Permit Phishing Guard:** live `eth_getCode` verification of spenders/operators on `/v1/verdict`, `/v1/preflight`, and `/v1/typed-data-check` — unlimited ERC-20 approve, NFT `setApprovalForAll`, and unlimited EIP-712 `Permit`/`Permit2` to non-contract EOAs return `BLOCK` (`APPROVAL_TO_EOA` / `PERMIT_TO_EOA`); bounded EOA approvals return `WARN` (`APPROVAL_TO_EOA_BOUNDED` / `PERMIT_TO_EOA_BOUNDED`).
+- **Python SDK & TypeScript types:** zero-dep `sdk/txguard.py` (`/sdk/txguard.py`), `sdk/txguard.d.ts` (`/sdk/txguard.d.ts`), and ready-to-run `examples/` (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`).

@@ -25,7 +25,7 @@ footer{border-top:1px solid var(--line);padding:14px 0 30px;font-size:13px;color
 <header><div class="wrap">
 <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="44" height="44" role="img" aria-label="TxGuard logo"><path fill="#107850" d="M16 1.5 29 6.2v9.1c0 7.3-5.3 12.9-13 15.2C8.3 28.2 3 22.6 3 15.3V6.2z"/><path fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" d="m9.6 16.3 4.4 4.4 8.6-9"/></svg><h1>TxGuard</h1></div>
 <p class="tag"><b>Know what a transaction or token will do before your agent signs.</b></p>
-<nav><a href="/try"><b>Try live</b></a><a href="/benchmark">Benchmark</a><a href="/sdk/txguard.mjs">JS SDK</a><a href="#compare">Comparison</a><a href="/verify">Verify signatures</a><a href="/status">Status</a><a href="/stats">Stats</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI</a><a href="https://github.com/idioma/txguard">GitHub (MIT)</a></nav>
+<nav><a href="/try"><b>Try live</b></a><a href="/benchmark">Benchmark</a><a href="/sdk/txguard.mjs">JS/TS SDK</a><a href="/sdk/txguard.py">Python SDK</a><a href="#compare">Comparison</a><a href="/verify">Verify signatures</a><a href="/status">Status</a><a href="/stats">Stats</a><a href="/llms.txt">llms.txt</a><a href="/openapi.json">OpenAPI</a><a href="https://github.com/idioma/txguard">GitHub (MIT)</a></nav>
 </div></header>
 <main><div class="wrap">
 <p>Agents hold wallets and sign calldata or buy tokens they did not audit. TxGuard simulates the <i>exact</i> unsigned transaction or a token buy+sell round trip on live chain state and returns a signed <span class="v ALLOW">ALLOW</span> / <span class="v WARN">WARN</span> / <span class="v BLOCK">BLOCK</span> verdict with machine-readable reason codes.</p>

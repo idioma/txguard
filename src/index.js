@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -194,9 +194,10 @@ async function preflight(p, full) {
   const codes = Object.fromEntries(await Promise.all(spenders.map(async (s) => [s, await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null)])));
   out.approvals = a.approvals.map((x) => ({ ...x, amount: x.amount != null ? x.amount.toString() : undefined, symbol: x.token ? meta[x.token]?.symbol : undefined, spenderIsContract: codes[x.spender] ? codes[x.spender] !== "0x" : null }));
   for (const x of out.approvals) {
-    if (x.kind === "nft-all" && x.approved) bump(x.spenderIsContract ? 1 : 2, "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (x.spenderIsContract ? "" : " (a plain wallet, typical of drainers)"));
-    else if (x.kind === "erc20" && x.unlimited) bump(x.spenderIsContract ? 1 : 2, "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (x.spenderIsContract ? " (consider approving only the amount needed)" : " (a plain wallet, typical of drainers)"));
-    else if (x.kind === "erc20" && x.amount !== "0" && x.spenderIsContract === false) bump(2, "approves " + (x.symbol || "token") + " spending to a plain wallet " + x.spender);
+    const isEoa = x.spenderIsContract === false;
+    if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : 1, "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : ""));
+    else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : 1, "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : " (consider approving only the amount needed)"));
+    else if (x.kind === "erc20" && x.amount !== "0" && isEoa) bump(1, "approves bounded " + (x.symbol || "token") + " spending to a plain wallet " + x.spender);
   }
   const outs = out.assetChanges.filter((x) => x.raw.startsWith("-")), ins = out.assetChanges.filter((x) => !x.raw.startsWith("-"));
   if (outs.length && !ins.length && !a.nfts.some((n) => n.direction === "in")) bump(0, "assets leave the wallet and nothing comes back (normal for a payment or transfer; check the recipient: " + a.outflowTo.slice(0, 3).join(", ") + ")");
@@ -221,6 +222,7 @@ function codeOf(r) {
   if (t.includes("reverts on the current chain state")) return "TX_REVERTS";
   if (t.includes("all nfts")) return t.includes("plain wallet") ? "NFT_APPROVAL_FOR_ALL_TO_EOA" : "NFT_APPROVAL_FOR_ALL";
   if (t.includes("unlimited") && t.includes("approval")) return t.includes("plain wallet") ? "UNLIMITED_APPROVAL_TO_EOA" : "UNLIMITED_APPROVAL";
+  if (t.includes("bounded") && t.includes("plain wallet")) return "APPROVAL_TO_EOA_BOUNDED";
   if (t.includes("spending to a plain wallet")) return "APPROVAL_TO_EOA";
   if (t.includes("selling it back reverts")) return "HONEYPOT_SELL_REVERTS";
   if (t.includes("no liquidity to sell")) return "NO_SELL_LIQUIDITY";
@@ -232,7 +234,7 @@ function codeOf(r) {
 }
 function finish(out, level, reasons, full, extra) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  const codes = reasons.map(codeOf);
+  const codes = [...new Set(reasons.flatMap((r) => { const c = codeOf(r); return (c === "UNLIMITED_APPROVAL_TO_EOA" || c === "NFT_APPROVAL_FOR_ALL_TO_EOA") ? [c, "APPROVAL_TO_EOA"] : [c]; }))];
   if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
   return { verdict, reasons, reasonCodes: codes, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
 }
@@ -1056,6 +1058,18 @@ async function typedDataCheck(b) {
     if (dl <= now) bump(2, "PERMIT_EXPIRED", label + " (" + dl.toString() + ") is already expired");
     else if (dl > now + THIRTY_DAYS_SEC) bump(1, "PERMIT_LONG_DEADLINE", label + " is valid for more than 30 days");
   };
+  const checkSpenderEoa = async (sp, isUnlimited, isZeroAmt) => {
+    if (!sp || sp === ZERO_ADDR || isZeroAmt || !chainName || !CHAINS[chainName]) return;
+    const sc = await Promise.race([
+      rpc(chainName, "eth_getCode", [sp, "latest"]).catch(() => null),
+      new Promise((r) => setTimeout(() => r(null), 800)),
+    ]);
+    summary.spenderIsContract = sc ? sc !== "0x" : null;
+    if (sc === "0x") {
+      if (isUnlimited) bump(2, "PERMIT_TO_EOA", pt + " grants unlimited token allowance to a non-contract EOA wallet (" + sp + "), typical of phishing/drainer signatures");
+      else bump(1, "PERMIT_TO_EOA_BOUNDED", pt + " grants bounded token allowance to a non-contract EOA wallet (" + sp + ")");
+    }
+  };
 
   if (pt === "Permit") {
     const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
@@ -1066,9 +1080,9 @@ async function typedDataCheck(b) {
     if (!spender || spender === ZERO_ADDR) bump(2, "PERMIT_ZERO_SPENDER", "Permit spender is missing or zero address");
     else if (expSpender && spender !== expSpender) bump(2, "PERMIT_SPENDER_MISMATCH", "Permit spender " + spender + " does not match expectedSpender " + expSpender);
     if (val !== null && expAmount !== null && val > expAmount) bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", "Permit amount (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
-    if ((val !== null && val >= MAX_U255) || (isDai && msg.allowed === true)) {
-      if (!expSpender || spender !== expSpender) bump(1, "PERMIT_UNLIMITED_APPROVAL", "Permit grants unlimited token allowance to an unverified spender");
-    }
+    const isUnl = (val !== null && val >= MAX_U255) || (isDai && msg.allowed === true);
+    if (isUnl && (!expSpender || spender !== expSpender)) bump(1, "PERMIT_UNLIMITED_APPROVAL", "Permit grants unlimited token allowance to an unverified spender");
+    await checkSpenderEoa(spender, isUnl, val === 0n);
     checkDeadline(dl, "Permit deadline");
   } else if (pt === "PermitSingle" || pt === "PermitBatch") {
     const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
@@ -1088,6 +1102,7 @@ async function typedDataCheck(b) {
     }
     if (anyExceeds) bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", pt + " amount exceeds expectedAmount");
     if (anyUnlimited && (!expSpender || spender !== expSpender)) bump(1, "PERMIT_UNLIMITED_APPROVAL", pt + " grants unlimited uint160 allowance to an unverified spender");
+    await checkSpenderEoa(spender, anyUnlimited, items.length === 0);
     if (anyExp) bump(2, "PERMIT_EXPIRED", pt + " item expiration is already expired");
     else if (anyLong) bump(1, "PERMIT_LONG_DEADLINE", pt + " item expiration is longer than 30 days");
   } else if (pt === "OrderComponents") {
@@ -1403,6 +1418,8 @@ export default {
       if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }
+      if (p === "/sdk/txguard.py") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.py")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/x-python; charset=utf-8", ...CORS } }); }
+      if (p === "/sdk/txguard.d.ts") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.d.ts")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/typescript; charset=utf-8", ...CORS } }); }
       if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
       if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await typedDataCheck(b); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }

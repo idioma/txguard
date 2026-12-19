@@ -1075,3 +1075,92 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
+
+describe("EOA Approval / Permit Phishing Guard & Python/TS SDKs (0.8.0)", () => {
+  const FUTURE = String(Math.floor(Date.now() / 1000) + 3600);
+
+  it("unlimited ERC-20 approve to EOA returns BLOCK with APPROVAL_TO_EOA", async () => {
+    const approveData = encodeFunctionData({ abi: parseAbi(["function approve(address,uint256)"]), functionName: "approve", args: [EOA_SPENDER, (1n << 256n) - 1n] });
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") {
+        const target = bodyJson.params?.[0]?.toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: target === EOA_SPENDER.toLowerCase() ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x500", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [{ address: USDC_BASE, topics: [T_APPROVAL, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint((1n << 256n) - 1n) }] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: USDC_BASE, data: approveData } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("APPROVAL_TO_EOA"));
+  });
+
+  it("setApprovalForAll(eoa, true) returns BLOCK with APPROVAL_TO_EOA", async () => {
+    const nftData = encodeFunctionData({ abi: parseAbi(["function setApprovalForAll(address,bool)"]), functionName: "setApprovalForAll", args: [EOA_SPENDER, true] });
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") {
+        const target = bodyJson.params?.[0]?.toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: target === EOA_SPENDER.toLowerCase() ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x501", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL_ALL, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint(1n) }] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: TOKEN_ADDR, data: nftData } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("APPROVAL_TO_EOA"));
+  });
+
+  it("approval to a real contract (non-empty bytecode) is NOT blocked as EOA", async () => {
+    const approveData = encodeFunctionData({ abi: parseAbi(["function approve(address,uint256)"]), functionName: "approve", args: [CONTRACT_SPENDER, 1000000n] });
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x502", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [{ address: USDC_BASE, topics: [T_APPROVAL, pad32(WALLET), pad32(CONTRACT_SPENDER)], data: padUint(1000000n) }] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: USDC_BASE, data: approveData } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(!j.reasonCodes.includes("APPROVAL_TO_EOA"));
+  });
+
+  it("EIP-712 unlimited Permit to EOA returns BLOCK (PERMIT_TO_EOA)", async () => {
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") {
+        const target = bodyJson.params?.[0]?.toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: target === EOA_SPENDER.toLowerCase() ? "0x" : "0x6080" };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: EOA_SPENDER, value: ((1n << 256n) - 1n).toString(), nonce: 0, deadline: FUTURE },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT_TO_EOA"));
+  });
+
+  it("GET /sdk/txguard.py and GET /sdk/txguard.d.ts return HTTP 200", async () => {
+    const [pyR, dtsR] = await Promise.all([callWorker("/sdk/txguard.py"), callWorker("/sdk/txguard.d.ts")]);
+    assert.equal(pyR.status, 200);
+    assert.equal(dtsR.status, 200);
+  });
+});

@@ -73,3 +73,8 @@ import { TxGuardClient } from "https://txguard.aiutino-sfida.workers.dev/sdk/txg
 const tg = new TxGuardClient();
 await tg.guardOrThrow(tg.checkToken({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }));
 ```
+
+## TypeScript Types & Zero-Dep Python SDK
+- TypeScript definitions: `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts`
+- Python 3 SDK (stdlib only): `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py`
+- Ready-to-run examples (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`): `https://github.com/idioma/txguard/tree/main/examples`

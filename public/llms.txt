@@ -34,3 +34,6 @@
 - Batch token report (1–5 EVM/Solana tokens in parallel, 0.03 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/batch-token-verdict {"items":[{"chain":"base","token":"0x..."}]}
 - Interactive Live Playground: https://txguard.aiutino-sfida.workers.dev/try
 - Zero-dep JS SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs
+- TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
+- Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+- Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
