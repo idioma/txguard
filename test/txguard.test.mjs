@@ -1,0 +1,625 @@
+import { describe, it, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { encodeFunctionData, parseAbi, recoverMessageAddress } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import worker from "../src/index.js";
+import { canon, verify } from "../verify-attest.mjs";
+
+// Deterministic test-only private key (Hardhat/Anvil account #0 — never used in production)
+const TEST_SIGNER_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+const TEST_SIGNER_ADDR = privateKeyToAccount(TEST_SIGNER_KEY).address;
+const PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+const ORIGIN = "https://txguard.aiutino-sfida.workers.dev";
+const WALLET = "0x1111111111111111111111111111111111111111";
+const EOA_SPENDER = "0x2222222222222222222222222222222222222222";
+const CONTRACT_SPENDER = "0x3333333333333333333333333333333333333333";
+const TOKEN_ADDR = "0x4444444444444444444444444444444444444444";
+const IMPL_ADDR = "0x5555555555555555555555555555555555555555";
+const T_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+const T_APPROVAL = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
+const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31";
+const EIP1967_IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+
+const pad32 = (hex) => "0x" + hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+const padUint = (n) => "0x" + BigInt(n).toString(16).padStart(64, "0");
+const sha256 = (s) => "0x" + createHash("sha256").update(s).digest("hex");
+
+function makeEnv(extra = {}) {
+  const kvStore = new Map();
+  return {
+    PAY_TO,
+    TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY,
+    TXGUARD_KV: {
+      async get(k) { return kvStore.get(k) ?? null; },
+      async put(k, v) { kvStore.set(k, String(v)); },
+    },
+    ASSETS: {
+      async fetch(req) {
+        return new Response("asset:" + new URL(req.url).pathname, { status: 200 });
+      },
+    },
+    ...extra,
+  };
+}
+
+const ctx = { waitUntil(p) { Promise.resolve(p).catch(() => {}); } };
+
+async function callWorker(path, { method = "GET", body, headers = {}, env = makeEnv() } = {}) {
+  const init = { method, headers: { ...headers } };
+  if (body !== undefined) {
+    init.body = typeof body === "string" ? body : JSON.stringify(body);
+    if (!init.headers["content-type"]) init.headers["content-type"] = "application/json";
+  }
+  const req = new Request(ORIGIN + path, init);
+  return worker.fetch(req, env, ctx);
+}
+
+const realFetch = globalThis.fetch;
+function mockFetch(handler) {
+  globalThis.fetch = async (url, init) => {
+    const u = url instanceof Request ? url.url : String(url);
+    const bodyText = init?.body ? String(init.body) : "";
+    let bodyJson = null;
+    try { bodyJson = bodyText ? JSON.parse(bodyText) : null; } catch {}
+    const res = await handler(u, { method: init?.method || "GET", bodyText, bodyJson, headers: init?.headers || {} });
+    if (res instanceof Response) return res;
+    return new Response(JSON.stringify(res), { status: 200, headers: { "content-type": "application/json" } });
+  };
+}
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+describe("Health, discovery & static endpoints", () => {
+  it("GET /health returns 200 ok with version and no false blocks", async () => {
+    const r = await callWorker("/health");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.ok, true);
+    assert.match(j.version, /^\d+\.\d+\.\d+$/);
+  });
+
+  it("GET /.well-known/x402 advertises paid endpoints", async () => {
+    const r = await callWorker("/.well-known/x402");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.version, 1);
+    assert.ok(j.resources.includes(ORIGIN + "/v1/preflight"));
+    assert.ok(j.resources.includes(ORIGIN + "/v1/token-verdict"));
+  });
+
+  it("GET /v1/info, /openapi.json, /stats, /signer, /verify, OPTIONS", async () => {
+    const [infoR, oapiR, statsR, signerR, verifyR, optR] = await Promise.all([
+      callWorker("/v1/info"),
+      callWorker("/openapi.json"),
+      callWorker("/stats"),
+      callWorker("/signer"),
+      callWorker("/verify"),
+      callWorker("/v1/verdict", { method: "OPTIONS" }),
+    ]);
+    assert.equal(infoR.status, 200);
+    const info = await infoR.json();
+    assert.equal(info.payTo, PAY_TO);
+    assert.ok(info.chains.includes("base"));
+
+    assert.equal(oapiR.status, 200);
+    const oapi = await oapiR.json();
+    assert.ok(oapi.openapi.startsWith("3."));
+    assert.ok(oapi.paths["/v1/verdict"]);
+    assert.ok(oapi.paths["/v1/preflight"]);
+    assert.ok(oapi.paths["/v1/token-check"]);
+    assert.ok(oapi.paths["/v1/x402-check"]);
+
+    assert.equal(statsR.status, 200);
+    const st = await statsR.json();
+    assert.equal(typeof st.freeChecks, "number");
+    assert.equal(typeof st.paidReports, "number");
+
+    assert.equal(signerR.status, 200);
+    const sg = await signerR.json();
+    assert.match(sg.signer, /^0x[0-9a-fA-F]{40}$/);
+
+    assert.equal(verifyR.status, 200);
+    const vh = await verifyR.text();
+    assert.ok(vh.includes("Verify"));
+
+    assert.equal(optR.status, 204);
+    assert.equal(optR.headers.get("access-control-allow-origin"), "*");
+  });
+});
+
+describe("x402 402-response shape", () => {
+  for (const endpoint of ["/v1/preflight", "/v1/token-verdict"]) {
+    it(`POST ${endpoint} without payment returns valid x402 v1+v2 402 response`, async () => {
+      const r = await callWorker(endpoint, { method: "POST", body: {} });
+      assert.equal(r.status, 402);
+
+      // v2 PAYMENT-REQUIRED header
+      const hdr = r.headers.get("payment-required");
+      assert.ok(hdr, "PAYMENT-REQUIRED header must be present");
+      const v2 = JSON.parse(Buffer.from(hdr, "base64").toString("utf8"));
+      assert.equal(v2.x402Version, 2);
+      assert.equal(v2.resource.url, ORIGIN + endpoint);
+      assert.ok(Array.isArray(v2.accepts) && v2.accepts.length >= 1);
+      assert.equal(v2.accepts[0].scheme, "exact");
+      assert.equal(v2.accepts[0].network, "eip155:8453");
+      assert.equal(v2.accepts[0].amount, "10000");
+      assert.equal(v2.accepts[0].asset, USDC_BASE);
+      assert.equal(v2.accepts[0].payTo, PAY_TO);
+
+      // v1 body compatibility
+      const body = await r.json();
+      assert.equal(body.x402Version, 1);
+      assert.ok(Array.isArray(body.accepts) && body.accepts.length >= 1);
+      assert.equal(body.accepts[0].maxAmountRequired, "10000");
+      assert.equal(body.accepts[0].payTo, PAY_TO);
+      assert.equal(body.accepts[0].asset, USDC_BASE);
+      assert.equal(body.accepts[0].resource, ORIGIN + endpoint);
+    });
+  }
+});
+
+describe("Transaction verdict logic & attestation signing (mocked RPC)", () => {
+  it("plain native ETH transfer returns ALLOW + valid EIP-191 attestation", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      if (m === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+
+    const input = { chain: "base", from: WALLET, to: EOA_SPENDER, value: "1000000000000000" };
+    const r = await callWorker("/v1/verdict", { method: "POST", body: input });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.chain, "base");
+    assert.equal(j.chainId, 8453);
+
+    // Verify attestation signature & hashes
+    assert.ok(j.attestation, "response must be signed");
+    const recovered = await recoverMessageAddress({ message: j.attestation.message, signature: j.attestation.signature });
+    assert.equal(recovered.toLowerCase(), TEST_SIGNER_ADDR.toLowerCase());
+    assert.equal(j.attestation.signer.toLowerCase(), TEST_SIGNER_ADDR.toLowerCase());
+    const { attestation, billing, ...rest } = j;
+    assert.equal(sha256(canon(rest)), attestation.reportHash);
+    assert.equal(sha256(canon(input)), attestation.inputHash);
+
+    // Tampering invalidates reportHash
+    const tampered = { ...rest, verdict: "BLOCK" };
+    assert.notEqual(sha256(canon(tampered)), attestation.reportHash);
+  });
+
+  it("verify-attest.mjs detects missing attestation and canonicalizes JSON deterministically", async () => {
+    const noAtt = await verify({ verdict: "ALLOW" });
+    assert.equal(noAtt.ok, false);
+    assert.equal(noAtt.why, "no attestation");
+
+    assert.equal(canon({ b: 1, a: { d: 2, c: 3 } }), '{"a":{"c":3,"d":2},"b":1}');
+  });
+
+  it("reverting transaction returns BLOCK with TX_REVERTS", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: pad32("0x0") };
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x101", calls: [{ status: "0x0", error: { message: "execution reverted: insufficient balance" }, logs: [] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: CONTRACT_SPENDER, data: "0x12345678" } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("TX_REVERTS"));
+  });
+
+  it("unlimited ERC-20 approve to EOA returns BLOCK (UNLIMITED_APPROVAL_TO_EOA) with decodedCall", async () => {
+    const maxUint = (2n ** 256n) - 1n;
+    const data = encodeFunctionData({
+      abi: parseAbi(["function approve(address spender, uint256 amount)"]),
+      functionName: "approve",
+      args: [EOA_SPENDER, maxUint],
+    });
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") {
+        const addr = bodyJson.params[0].toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === TOKEN_ADDR.toLowerCase() ? "0x6080" : "0x" };
+      }
+      if (m === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: pad32("0x0") };
+      if (m === "eth_call") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      if (m === "eth_simulateV1") {
+        return {
+          jsonrpc: "2.0", id: 1,
+          result: [{
+            number: "0x102",
+            calls: [{
+              status: "0x1", gasUsed: "0xafc8",
+              logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint(maxUint) }],
+            }],
+          }],
+        };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: TOKEN_ADDR, data } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("UNLIMITED_APPROVAL_TO_EOA"));
+    assert.equal(j.decodedCall?.kind, "decoded");
+    assert.equal(j.decodedCall?.function, "approve");
+  });
+
+  it("setApprovalForAll to EOA returns BLOCK (NFT_APPROVAL_FOR_ALL_TO_EOA)", async () => {
+    const data = encodeFunctionData({
+      abi: parseAbi(["function setApprovalForAll(address operator, bool approved)"]),
+      functionName: "setApprovalForAll",
+      args: [EOA_SPENDER, true],
+    });
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") {
+        const addr = bodyJson.params[0].toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === TOKEN_ADDR.toLowerCase() ? "0x6080" : "0x" };
+      }
+      if (m === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: pad32("0x0") };
+      if (m === "eth_simulateV1") {
+        return {
+          jsonrpc: "2.0", id: 1,
+          result: [{
+            number: "0x103",
+            calls: [{
+              status: "0x1", gasUsed: "0xafc8",
+              logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL_ALL, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint(1n) }],
+            }],
+          }],
+        };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: TOKEN_ADDR, data } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("NFT_APPROVAL_FOR_ALL_TO_EOA"));
+    assert.equal(j.decodedCall?.function, "setApprovalForAll");
+  });
+
+  it("unwraps Multicall3 aggregate3 and detects EIP-1967 proxy implementation", async () => {
+    const inner = encodeFunctionData({
+      abi: parseAbi(["function transfer(address to, uint256 amount)"]),
+      functionName: "transfer",
+      args: [EOA_SPENDER, 1000n],
+    });
+    const mcData = encodeFunctionData({
+      abi: parseAbi(["function aggregate3((address target, bool allowFailure, bytes callData)[] calls)"]),
+      functionName: "aggregate3",
+      args: [[{ target: TOKEN_ADDR, allowFailure: false, callData: inner }]],
+    });
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (m === "eth_getStorageAt") {
+        const slot = bodyJson.params[1].toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: slot === EIP1967_IMPL_SLOT ? pad32(IMPL_ADDR) : pad32("0x0") };
+      }
+      if (m === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x104", calls: [{ status: "0x1", gasUsed: "0xafc8", logs: [] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: CONTRACT_SPENDER, data: mcData } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.decodedCall?.kind, "multicall");
+    assert.equal(j.decodedCall?.calls?.[0]?.function, "transfer");
+    assert.equal(j.proxy?.isProxy, true);
+    assert.equal(j.proxy?.implementation?.toLowerCase(), IMPL_ADDR.toLowerCase());
+  });
+
+  it("rejects invalid inputs with HTTP 400 and charged: false", async () => {
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: "not-an-address", to: EOA_SPENDER } });
+    assert.equal(r.status, 400);
+    const j = await r.json();
+    assert.equal(j.charged, false);
+    assert.ok(j.error);
+  });
+});
+
+describe("Token-check benchmark scenarios (mocked RPC, KyberSwap & Jupiter)", () => {
+  const PROBE = "0x00000000000000000000000000000000deadbeef";
+  const BUY_AMT = 2000000000000000n; // 0.002 ETH
+
+  function setupEvmTokenMock({ sellOk = true, ksSellOut = 1990000000000000n, directV2Out = 1995000000000000n, ksFail = false } = {}) {
+    mockFetch((url, { bodyJson }) => {
+      if (url.includes("aggregator-api.kyberswap.com")) {
+        if (ksFail) return new Response("unavailable", { status: 503 });
+        if (url.includes("/routes")) {
+          const isBuy = url.includes("tokenIn=0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+          return {
+            code: 0,
+            data: {
+              routeSummary: {
+                amountIn: isBuy ? BUY_AMT.toString() : "1000000000000000000",
+                amountOut: isBuy ? "1000000000000000000" : ksSellOut.toString(),
+                amountOutUsd: "5.00",
+              },
+            },
+          };
+        }
+        if (url.includes("/route/build")) {
+          return { code: 0, data: { routerAddress: CONTRACT_SPENDER, data: "0xdeadbeef", transactionValue: "0" } };
+        }
+      }
+      if (Array.isArray(bodyJson)) {
+        return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" }));
+      }
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (m === "eth_call") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      if (m === "eth_simulateV1") {
+        const calls = bodyJson.params[0].blockStateCalls[0].calls;
+        const isV2 = calls[0].to?.toLowerCase() === "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24";
+        if (calls.length === 2) {
+          return {
+            jsonrpc: "2.0", id: 1,
+            result: [{
+              number: "0x200",
+              calls: [
+                { status: "0x1", logs: [{ address: TOKEN_ADDR, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] },
+                { status: "0x1", returnData: padUint(1000000000000000000n), logs: [] },
+              ],
+            }],
+          };
+        }
+        const outWei = isV2 ? directV2Out : ksSellOut;
+        return {
+          jsonrpc: "2.0", id: 1,
+          result: [{
+            number: "0x200",
+            calls: [
+              { status: "0x1", logs: [{ address: TOKEN_ADDR, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] },
+              { status: "0x1", logs: [] },
+              sellOk
+                ? { status: "0x1", logs: [{ address: "0x4200000000000000000000000000000000000006", topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(outWei) }] }
+                : { status: "0x0", error: { message: "execution reverted: honeypot" }, logs: [] },
+            ],
+          }],
+        };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("clean EVM token round-trip returns ALLOW (ROUND_TRIP_OK)", async () => {
+    setupEvmTokenMock({ sellOk: true, ksSellOut: 1990000000000000n });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
+  });
+
+  it("EVM honeypot (sell reverts) returns BLOCK (HONEYPOT_SELL_REVERTS)", async () => {
+    setupEvmTokenMock({ sellOk: false });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("HONEYPOT_SELL_REVERTS"));
+  });
+
+  it("EVM extreme tax (>50% round-trip loss on both aggregator & direct V2) returns BLOCK (ROUND_TRIP_LOSS_SEVERE)", async () => {
+    setupEvmTokenMock({ sellOk: true, ksSellOut: 400000000000000n, directV2Out: 400000000000000n });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ROUND_TRIP_LOSS_SEVERE"));
+  });
+
+  it("T9 regression: aggregator fee skim (~99% loss) overridden by clean direct V2 round-trip returns ALLOW", async () => {
+    setupEvmTokenMock({ sellOk: true, ksSellOut: 20000000000000n, directV2Out: 1995000000000000n });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(!j.reasonCodes.includes("ROUND_TRIP_LOSS_SEVERE"));
+  });
+
+  it("Solana clean SPL token returns ALLOW", async () => {
+    const MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    mockFetch((url, { bodyJson }) => {
+      if (url.includes("jup.ag")) {
+        const isBuy = url.includes("inputMint=So11111111111111111111111111111111111111112");
+        return { outAmount: isBuy ? "1000000" : "49500000", priceImpactPct: "0.01" };
+      }
+      if (bodyJson?.method === "getAccountInfo") {
+        return {
+          jsonrpc: "2.0", id: 1,
+          result: {
+            context: { slot: 300000000 },
+            value: {
+              owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              data: { parsed: { type: "mint", info: { decimals: 5, supply: "1000000000", mintAuthority: null, freezeAuthority: null } } },
+            },
+          },
+        };
+      }
+      return { jsonrpc: "2.0", id: 1, result: null };
+    });
+
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "solana", token: MINT } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.chain, "solana");
+  });
+
+  it("Solana token with active freeze authority returns non-ALLOW with freeze reasonCode", async () => {
+    const MINT = "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs";
+    mockFetch((url, { bodyJson }) => {
+      if (url.includes("jup.ag")) {
+        const isBuy = url.includes("inputMint=So11111111111111111111111111111111111111112");
+        return { outAmount: isBuy ? "1000000" : "49500000", priceImpactPct: "0.01" };
+      }
+      if (bodyJson?.method === "getAccountInfo") {
+        return {
+          jsonrpc: "2.0", id: 1,
+          result: {
+            context: { slot: 300000001 },
+            value: {
+              owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              data: { parsed: { type: "mint", info: { decimals: 6, supply: "1000000000", mintAuthority: "SomeAuth11111111111111111111111111111111111", freezeAuthority: "FreezeAuth11111111111111111111111111111111" } } },
+            },
+          },
+        };
+      }
+      return { jsonrpc: "2.0", id: 1, result: null };
+    });
+
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "solana", token: MINT } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.notEqual(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.some((c) => c.includes("FREEZE")));
+  });
+});
+
+describe("x402-check (EIP-3009 & Permit2)", () => {
+  const now = Math.floor(Date.now() / 1000);
+  const baseAuth = {
+    from: WALLET,
+    to: PAY_TO,
+    value: "10000",
+    validAfter: String(now - 60),
+    validBefore: String(now + 300),
+    nonce: "0x" + "11".repeat(32),
+  };
+  const baseQuote = { payTo: PAY_TO, amount: "10000", asset: USDC_BASE, network: "eip155:8453" };
+
+  it("valid EIP-3009 authorization matching expected_quote & unused nonce returns ALLOW", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_call") return { jsonrpc: "2.0", id: 1, result: padUint(0n) };
+      if (bodyJson?.method === "eth_blockNumber") return { jsonrpc: "2.0", id: 1, result: "0x300" };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", asset: USDC_BASE, authorization: baseAuth, expected_quote: baseQuote },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.attestation);
+  });
+
+  it("EIP-3009 recipient mismatch returns BLOCK (X402_RECIPIENT_MISMATCH)", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: padUint(0n) }));
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", asset: USDC_BASE, authorization: { ...baseAuth, to: EOA_SPENDER }, expected_quote: baseQuote },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("X402_RECIPIENT_MISMATCH"));
+  });
+
+  it("EIP-3009 used nonce returns BLOCK", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: padUint(1n) }));
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", asset: USDC_BASE, authorization: baseAuth, expected_quote: baseQuote },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.some((c) => c.includes("NONCE")));
+  });
+
+  it("EIP-3009 expired authorization returns BLOCK", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: padUint(0n) }));
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", asset: USDC_BASE, authorization: { ...baseAuth, validBefore: String(now - 10) }, expected_quote: baseQuote },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.some((c) => c.includes("EXPIRED")));
+  });
+
+  it("EIP-3009 without expected_quote returns WARN", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: padUint(0n) }));
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", asset: USDC_BASE, authorization: baseAuth },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+  });
+
+  it("Permit2 PermitTransferFrom (unbound recipient) returns WARN", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_call") {
+        const d = bodyJson.params?.[0]?.data || "";
+        if (d.startsWith("0xdd62ed3e")) return { jsonrpc: "2.0", id: 1, result: padUint(1000000n) };
+        return { jsonrpc: "2.0", id: 1, result: padUint(0n) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const td = {
+      primaryType: "PermitTransferFrom",
+      domain: { name: "Permit2", chainId: 8453, verifyingContract: "0x000000000022D473030F116dDEE9F6B43aC78BA3" },
+      message: {
+        permitted: { token: USDC_BASE, amount: "10000" },
+        spender: CONTRACT_SPENDER,
+        nonce: "1",
+        deadline: String(now + 300),
+      },
+    };
+    const r = await callWorker("/v1/x402-check", {
+      method: "POST",
+      body: { chain: "base", from: WALLET, typed_data: td, expected_quote: baseQuote },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+  });
+});
+
+describe("MCP JSON-RPC endpoint", () => {
+  it("initialize and tools/list return expected TxGuard tools", async () => {
+    const initR = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1.0" } } },
+    });
+    assert.equal(initR.status, 200);
+    const initJ = await initR.json();
+    assert.equal(initJ.result.serverInfo.name, "txguard");
+
+    const listR = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+    });
+    assert.equal(listR.status, 200);
+    const listJ = await listR.json();
+    const names = listJ.result.tools.map((t) => t.name);
+    assert.ok(names.includes("tx_verdict"));
+    assert.ok(names.includes("token_check"));
+    assert.ok(names.includes("x402_check"));
+  });
+});
