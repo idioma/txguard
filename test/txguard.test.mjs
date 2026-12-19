@@ -1071,7 +1071,7 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.match(sdkR.headers.get("content-type"), /javascript/);
     assert.equal(x402R.status, 200);
     const x = await x402R.json();
-    assert.equal(x.resources.length, 4);
+    assert.equal(x.resources.length, 5);
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
