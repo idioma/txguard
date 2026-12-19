@@ -2,3 +2,4 @@
 node_modules/
 test-*.mjs
 .secret/
+__pycache__/
