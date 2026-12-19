@@ -1164,3 +1164,74 @@ describe("EOA Approval / Permit Phishing Guard & Python/TS SDKs (0.8.0)", () => 
     assert.equal(dtsR.status, 200);
   });
 });
+
+describe("Solana transaction preflight (/v1/verdict, /v1/preflight & MCP tx_verdict) (0.9.0)", () => {
+  const SAMPLE_TX = Buffer.from("solana-sample-tx-bytes-0123456789").toString("base64");
+
+  function mockSolSim(value) {
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "simulateTransaction") {
+        return { jsonrpc: "2.0", id: 1, result: { context: { slot: 310000000 }, value } };
+      }
+      return { jsonrpc: "2.0", id: 1, result: null };
+    });
+  }
+
+  it("clean Solana tx simulation returns ALLOW (SOLANA_SIMULATION_OK)", async () => {
+    mockSolSim({ err: null, logs: ["Program 11111111111111111111111111111111 invoke [1]", "Program 11111111111111111111111111111111 success"], unitsConsumed: 450 });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: SAMPLE_TX } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.chain, "solana");
+    assert.ok(j.reasonCodes.includes("SOLANA_SIMULATION_OK"));
+    assert.equal(j.simulation.unitsConsumed, 450);
+    assert.ok(j.attestation?.signature);
+  });
+
+  it("failed Solana tx simulation (err != null) returns BLOCK (SOLANA_SIMULATION_FAILED)", async () => {
+    mockSolSim({ err: { InstructionError: [0, { Custom: 1 }] }, logs: ["Program failed: custom error"], unitsConsumed: 1200 });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", serializedTransaction: SAMPLE_TX } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_SIMULATION_FAILED"));
+  });
+
+  it("Solana SetAuthority log returns WARN (SOLANA_SET_AUTHORITY)", async () => {
+    mockSolSim({ err: null, logs: ["Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]", "Program log: Instruction: SetAuthority", "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success"], unitsConsumed: 2100 });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: SAMPLE_TX } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("SOLANA_SET_AUTHORITY"));
+  });
+
+  it("Solana System Program Assign log returns BLOCK (SOLANA_SYSTEM_ASSIGN)", async () => {
+    mockSolSim({ err: null, logs: ["Program 11111111111111111111111111111111 invoke [1]", "Program log: Instruction: Assign", "Program 11111111111111111111111111111111 success"], unitsConsumed: 900 });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: SAMPLE_TX } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_SYSTEM_ASSIGN"));
+  });
+
+  it("invalid base64 Solana transaction returns HTTP 400", async () => {
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: "!!!not-base64!!!" } });
+    assert.equal(r.status, 400);
+    const j = await r.json();
+    assert.equal(j.charged, false);
+  });
+
+  it("MCP tx_verdict supports chain=solana", async () => {
+    mockSolSim({ err: null, logs: ["Program log: Instruction: CloseAccount"], unitsConsumed: 800 });
+    const r = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 42, method: "tools/call", params: { name: "tx_verdict", arguments: { chain: "solana", transaction: SAMPLE_TX } } },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.structuredContent.verdict, "WARN");
+    assert.ok(j.result.structuredContent.reasonCodes.includes("SOLANA_CLOSE_ACCOUNT"));
+  });
+});

@@ -89,3 +89,6 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 ## 0.8.0 Highlights
 - **EOA Approval / Permit Phishing Guard:** live `eth_getCode` verification of spenders/operators on `/v1/verdict`, `/v1/preflight`, and `/v1/typed-data-check` — unlimited ERC-20 approve, NFT `setApprovalForAll`, and unlimited EIP-712 `Permit`/`Permit2` to non-contract EOAs return `BLOCK` (`APPROVAL_TO_EOA` / `PERMIT_TO_EOA`); bounded EOA approvals return `WARN` (`APPROVAL_TO_EOA_BOUNDED` / `PERMIT_TO_EOA_BOUNDED`).
 - **Python SDK & TypeScript types:** zero-dep `sdk/txguard.py` (`/sdk/txguard.py`), `sdk/txguard.d.ts` (`/sdk/txguard.d.ts`), and ready-to-run `examples/` (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`).
+
+## 0.9.0 Highlights
+- **Solana Transaction Preflight (`POST /v1/verdict`, `POST /v1/preflight`, MCP `tx_verdict`/`tx_preflight`):** pass `{ chain: "solana", transaction: "<base64>" }` (or `serializedTransaction`) to run live `simulateTransaction` and detect simulation errors (`SOLANA_SIMULATION_FAILED`), System Program `Assign` drainers (`SOLANA_SYSTEM_ASSIGN`), `SetAuthority` (`SOLANA_SET_AUTHORITY`), `CloseAccount` (`SOLANA_CLOSE_ACCOUNT`), and SPL `Approve` delegates (`SOLANA_TOKEN_DELEGATE`).

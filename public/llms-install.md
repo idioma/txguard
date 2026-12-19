@@ -78,3 +78,10 @@ await tg.guardOrThrow(tg.checkToken({ chain: "base", token: "0x833589fCD6eDb6E08
 - TypeScript definitions: `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts`
 - Python 3 SDK (stdlib only): `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py`
 - Ready-to-run examples (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`): `https://github.com/idioma/txguard/tree/main/examples`
+
+## Solana Transaction Preflight
+```bash
+curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
+  -H "content-type: application/json" \
+  -d '{"chain":"solana","transaction":"<base64-serialized-tx>"}'
+```

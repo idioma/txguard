@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -89,8 +89,18 @@ async function rpc(chain, method, params) {
 }
 
 function norm(p) {
-  let chain = lc(p.chain || "base"); if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
-  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
+  let chain = lc(p.chain || "base");
+  if (chain === "solana" || chain === "sol" || chain.startsWith("solana:")) {
+    const raw = typeof p.transaction === "string" ? p.transaction : (typeof p.serializedTransaction === "string" ? p.serializedTransaction : "");
+    const b64tx = raw.trim();
+    if (!b64tx || b64tx.length < 16 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64tx) || b64tx.length % 4 !== 0) {
+      throw new Bad("'transaction' (or 'serializedTransaction') must be a valid base64-encoded Solana transaction");
+    }
+    try { atob(b64tx); } catch { throw new Bad("'transaction' is not valid base64"); }
+    return { chain: "solana", transaction: b64tx };
+  }
+  if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", ") + ", solana");
   if (!isAddr(p.from)) throw new Bad("'from' (the wallet that would sign) must be a 0x address");
   if (!isAddr(p.to)) throw new Bad("'to' must be a 0x address");
   const data = p.data || p.input || "0x"; if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Bad("'data' must be 0x-prefixed hex calldata");
@@ -171,8 +181,33 @@ async function sellTest(chain, tx, token, amount) {
   return { token, result: "sellable", quotedOut: quoted.toString(), simulatedOut: got.toString(), hiddenSellLossPct: loss, quotedOutUsd: rj.data.routeSummary.amountOutUsd };
 }
 
+async function solPreflight(txB64, full) {
+  const r = await solRpc("simulateTransaction", [txB64, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
+  const val = r?.value ?? r;
+  const slot = r?.context?.slot ?? null;
+  const logs = Array.isArray(val?.logs) ? val.logs : [];
+  const err = val?.err ?? null;
+  const unitsConsumed = val?.unitsConsumed ?? null;
+  const reasons = [], codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+  if (err !== null) {
+    bump(2, "SOLANA_SIMULATION_FAILED", "Solana transaction simulation failed: " + (typeof err === "string" ? err : JSON.stringify(err).slice(0, 160)));
+  }
+  const joined = logs.join("\n");
+  if (/Instruction:\s*Assign(WithSeed)?\b/.test(joined)) bump(2, "SOLANA_SYSTEM_ASSIGN", "System Program Assign instruction detected: transfers account ownership to another program (classic drainer)");
+  if (/Instruction:\s*SetAuthority\b/.test(joined)) bump(1, "SOLANA_SET_AUTHORITY", "SPL Token SetAuthority instruction detected: changes token account or mint authority");
+  if (/Instruction:\s*CloseAccount\b/.test(joined)) bump(1, "SOLANA_CLOSE_ACCOUNT", "CloseAccount instruction detected: closes account and sweeps remaining lamports");
+  if (/Instruction:\s*Approve(Checked)?\b/.test(joined)) bump(1, "SOLANA_TOKEN_DELEGATE", "SPL Token Approve instruction detected: grants delegate spending authority");
+  if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
+  const verdict = ["ALLOW", "WARN", "BLOCK"][level];
+  const simulation = { unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
+  const base = { verdict, findings: reasons.filter((x) => !x.startsWith("INFO:")).length, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, simulation, service: "TxGuard " + VERSION };
+  if (!full) return { ...base, note: "Free verdict only. The full signed report costs 0.01 USDC on Base via x402 at POST /v1/preflight (same body)." };
+  return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };
+}
+
 async function preflight(p, full) {
-  const tx = norm(p); const chain = tx.chain;
+  const tx = norm(p); if (tx.chain === "solana") return solPreflight(tx.transaction, full); const chain = tx.chain;
   const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null);
   const inspectP = codeP.then((cd) => inspectCall(chain, tx, !!cd && cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
   const [res, code] = await Promise.all([simulate(chain, [call(tx)]), codeP]);
@@ -1287,7 +1322,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<"
 
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
-const INPUT_SCHEMA = { type: "object", required: ["from", "to"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)", default: "base" }, from: { type: "string", description: "wallet that would sign" }, to: { type: "string" }, data: { type: "string", description: "0x calldata" }, value: { type: "string", description: "wei" } } };
+const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
 const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";

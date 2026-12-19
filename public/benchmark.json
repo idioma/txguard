@@ -544,12 +544,12 @@
   "T9 (BSC 0x15e1cc94...7777): expected label changed from BLOCK/WARN to ALLOW in 0.4.0. The earlier BLOCK came from the KyberSwap sell route, which sent about 99% of the sold value to a third-party fee receiver (0x1111...a902), not from the token. A direct PancakeSwap V2 buy+sell round trip loses about 0.01%, and GoPlus reports buy/sell tax 0 and is_honeypot 0. TxGuard now re-measures on the direct V2 pool before flagging a severe round-trip loss."
  ],
  "extraChecks": {
-  "description": "Checks for 0.4.0–0.6.0 features: calldata decoding, proxy detection, x402 EIP-3009 / Permit2 authorization checks, and EIP-712 Signature Firewall (/v1/typed-data-check). Free endpoints only.",
+  "description": "Checks for 0.4.0–0.9.0 features: calldata decoding, proxy detection, x402 EIP-3009/Permit2, EIP-712 Signature Firewall, EOA phishing guard, and Solana transaction preflight. Free endpoints only.",
   "generatedAt": "2026-12-18T14:12:34.296Z",
   "summary": {
-   "cases": 20,
-   "passed": 20,
-   "medianLatencyMs": 44
+   "cases": 22,
+   "passed": 22,
+   "medianLatencyMs": 166
   },
   "details": "/extra-checks.json",
   "reproduce": "node benchmark/run-extra-checks.mjs"
