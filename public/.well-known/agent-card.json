@@ -1,8 +1,8 @@
 {
  "name": "TxGuard",
- "description": "Pre-sign transaction firewall for AI agents: simulate the exact EVM tx before signing; ALLOW/WARN/BLOCK, asset changes, approvals, honeypot sell-back test; token-only buy+sell verdict. Free verdicts; full signed reports 0.01 USDC via x402, charged only after the result. Signed results verifiable at /verify. Benchmark: /benchmark. Source: https://github.com/idioma/txguard",
+ "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 146ms median (/benchmark). Source: https://github.com/idioma/txguard",
  "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
- "version": "0.2.0",
+ "version": "0.6.0",
  "protocolVersion": "0.3.0",
  "preferredTransport": "JSONRPC",
  "capabilities": {
@@ -22,7 +22,7 @@
   {
    "id": "tx_verdict",
    "name": "Transaction verdict (free)",
-   "description": "ALLOW/WARN/BLOCK for an unsigned EVM tx",
+   "description": "ALLOW/WARN/BLOCK for an unsigned EVM tx with calldata decoding & proxy lookup",
    "tags": [
     "security",
     "evm",
@@ -33,7 +33,7 @@
   {
    "id": "tx_preflight",
    "name": "Full preflight report (0.01 USDC x402)",
-   "description": "Asset changes, approvals, honeypot sell-back test",
+   "description": "Signed report: asset changes, approvals, honeypot sell-back test",
    "tags": [
     "security",
     "x402",
@@ -43,21 +43,45 @@
   {
    "id": "token_check",
    "name": "Token verdict (free)",
-   "description": "ALLOW/WARN/BLOCK for an ERC-20 from a simulated buy and sell-back",
+   "description": "ALLOW/WARN/BLOCK for EVM (buy+sell simulation + proxy/owner/bytecode risk) and Solana (SPL/Token-2022 + Jupiter)",
    "tags": [
     "security",
     "token",
-    "honeypot"
+    "honeypot",
+    "solana"
    ]
   },
   {
    "id": "token_verdict",
    "name": "Full token report (0.01 USDC x402)",
-   "description": "Signed buy/sell simulation report",
+   "description": "Full signed buy/sell simulation + on-chain contract risk report",
    "tags": [
     "security",
     "x402",
-    "honeypot"
+    "honeypot",
+    "solana"
+   ]
+  },
+  {
+   "id": "typed_data_check",
+   "name": "EIP-712 Signature Firewall (free)",
+   "description": "Check Permit, Permit2, Seaport OrderComponents & EIP-3009 typed data for drainer patterns before signing",
+   "tags": [
+    "security",
+    "eip-712",
+    "permit",
+    "seaport"
+   ]
+  },
+  {
+   "id": "x402_check",
+   "name": "x402 Payment Authorization Check (free)",
+   "description": "Verify EIP-3009 / Permit2 x402 payment authorization against expected 402 quote",
+   "tags": [
+    "security",
+    "x402",
+    "eip-3009",
+    "permit2"
    ]
   }
  ],

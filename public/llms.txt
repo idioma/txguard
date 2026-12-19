@@ -28,3 +28,5 @@
 - Transaction verdicts (/v1/verdict) include decodedCall (decoded function and arguments; multicall / Multicall3 / aggregate inner calls unwrapped; unknown selectors reported as unknown) and proxy (implementation if the target is a proxy). Informational only.
 - EIP-712 Signature Firewall (free, signed): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check {chain?, typedData, signer?, expectedSpender?, expectedAmount?}
 - Extra checks: https://txguard.aiutino-sfida.workers.dev/extra-checks.json
+
+- Quick install guide (Cursor, Claude Desktop, OpenClaw, x402): https://txguard.aiutino-sfida.workers.dev/llms-install.md

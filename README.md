@@ -77,3 +77,6 @@ License: MIT
 ## 0.6.0 Highlights
 - **EIP-712 Signature Firewall (`POST /v1/typed-data-check` + MCP `typed_data_check`, free & EIP-191 signed):** catches phishing/drainer off-chain signatures before signing — ERC-2612/DAI `Permit`, Permit2 `PermitSingle`/`PermitBatch`/`PermitTransferFrom`, Seaport `OrderComponents` zero-consideration drains, and EIP-3009 authorizations.
 - **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.
+
+## Quick Install
+Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 clients: [llms-install.md](https://txguard.aiutino-sfida.workers.dev/llms-install.md)
