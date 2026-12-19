@@ -1368,6 +1368,7 @@ describe("One-Shot Agent Wallet Policy Guard (1.1.0)", () => {
   const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481";
   const EOA_TARGET = "0x000000000000000000000000000000000000dead";
+  const PROBE = "0x00000000000000000000000000000000deadbeef";
 
   function mockSimFetch({ targetCode = "0x6080", logs = [] } = {}) {
     mockFetch((_u, { bodyJson }) => {
