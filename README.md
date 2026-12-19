@@ -92,3 +92,8 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 
 ## 0.9.0 Highlights
 - **Solana Transaction Preflight (`POST /v1/verdict`, `POST /v1/preflight`, MCP `tx_verdict`/`tx_preflight`):** pass `{ chain: "solana", transaction: "<base64>" }` (or `serializedTransaction`) to run live `simulateTransaction` and detect simulation errors (`SOLANA_SIMULATION_FAILED`), System Program `Assign` drainers (`SOLANA_SYSTEM_ASSIGN`), `SetAuthority` (`SOLANA_SET_AUTHORITY`), `CloseAccount` (`SOLANA_CLOSE_ACCOUNT`), and SPL `Approve` delegates (`SOLANA_TOKEN_DELEGATE`).
+
+## 1.0.0 Flagship Release
+- **Free Signed Address & Contract Inspector (`POST /v1/address-check` + MCP `address_check`):** inspect any EVM (6 chains) or Solana address for EOA vs contract, bytecode size, proxy implementation, `SELFDESTRUCT` opcode, known protocol/stablecoin recognition, or Solana account owner/executable status.
+- **Paid EIP-712 Forensic Report (`POST /v1/typed-data-report` + MCP `typed_data_report`, 0.01 USDC x402):** full forensic enrichment (spender bytecode/proxy + verifyingContract proxy & token metadata) on top of the EIP-712 Signature Firewall.
+- **9 MCP tools**, **4 x402 paid endpoints**, **6 EVM chains + Solana**, **62 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.

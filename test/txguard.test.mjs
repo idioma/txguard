@@ -957,7 +957,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 7);
+    assert.equal(names.length, 9);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
@@ -1071,7 +1071,7 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.match(sdkR.headers.get("content-type"), /javascript/);
     assert.equal(x402R.status, 200);
     const x = await x402R.json();
-    assert.equal(x.resources.length, 3);
+    assert.equal(x.resources.length, 4);
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
@@ -1233,5 +1233,109 @@ describe("Solana transaction preflight (/v1/verdict, /v1/preflight & MCP tx_verd
     const j = await r.json();
     assert.equal(j.result.structuredContent.verdict, "WARN");
     assert.ok(j.result.structuredContent.reasonCodes.includes("SOLANA_CLOSE_ACCOUNT"));
+  });
+});
+
+describe("Address Inspector (/v1/address-check) & EIP-712 Forensic Report (/v1/typed-data-report) (1.0.0)", () => {
+  it("EVM EOA returns ALLOW (ADDRESS_EOA)", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: "0x" }));
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: EOA_SPENDER } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.isContract, false);
+    assert.ok(j.reasonCodes.includes("ADDRESS_EOA"));
+    assert.ok(j.attestation?.signature);
+  });
+
+  it("EVM known canonical contract (Base USDC) returns ALLOW (KNOWN_PROTOCOL_OR_TOKEN)", async () => {
+    mockFetch((url, { bodyJson }) => {
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: q.params?.[1] === EIP1967_IMPL_SLOT ? pad32(IMPL_ADDR) : "0x" + "0".repeat(64) }));
+      return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+    });
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: USDC_BASE } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.findings, 0);
+    assert.ok(j.reasonCodes.includes("KNOWN_PROTOCOL_OR_TOKEN"));
+  });
+
+  it("EVM unknown upgradeable proxy returns WARN (UNKNOWN_UPGRADEABLE_PROXY)", async () => {
+    mockFetch((url, { bodyJson }) => {
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: q.params?.[1] === EIP1967_IMPL_SLOT ? pad32(IMPL_ADDR) : "0x" + "0".repeat(64) }));
+      return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+    });
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("UNKNOWN_UPGRADEABLE_PROXY"));
+  });
+
+  it("EVM unknown contract with SELFDESTRUCT opcode returns BLOCK (CONTRACT_HAS_SELFDESTRUCT)", async () => {
+    mockFetch((url, { bodyJson }) => {
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) }));
+      return { jsonrpc: "2.0", id: 1, result: "0x6080ff" };
+    });
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("CONTRACT_HAS_SELFDESTRUCT"));
+  });
+
+  it("Solana address check returns ALLOW + structured account details", async () => {
+    const MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    mockFetch(() => ({
+      jsonrpc: "2.0", id: 1,
+      result: { context: { slot: 320000000 }, value: { executable: false, owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", lamports: 5000000, data: { parsed: { type: "mint" } } } },
+    }));
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "solana", address: MINT } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.account.exists, true);
+    assert.ok(j.reasonCodes.includes("KNOWN_PROTOCOL_OR_TOKEN"));
+  });
+
+  it("MCP address_check executes and returns signed verdict", async () => {
+    mockFetch(() => ({ jsonrpc: "2.0", id: 1, result: "0x" }));
+    const r = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 77, method: "tools/call", params: { name: "address_check", arguments: { chain: "base", address: EOA_SPENDER } } },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.structuredContent.verdict, "ALLOW");
+    assert.ok(j.result.structuredContent.reasonCodes.includes("ADDRESS_EOA"));
+  });
+
+  it("POST /v1/typed-data-report without payment returns HTTP 402 with 0.01 USDC (10000) x402 terms", async () => {
+    const r = await callWorker("/v1/typed-data-report", { method: "POST", body: {} });
+    assert.equal(r.status, 402);
+    const j = await r.json();
+    assert.equal(j.accepts[0].maxAmountRequired, "10000");
+    assert.equal(j.price, "0.01 USDC on Base");
+  });
+
+  it("MCP typed_data_report returns 0.01 USDC payment instructions when unpaid", async () => {
+    const r = await callWorker("/mcp", {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0", id: 88, method: "tools/call",
+        params: {
+          name: "typed_data_report",
+          arguments: {
+            chain: "base",
+            typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE }, primaryType: "Permit", message: { owner: WALLET, spender: CONTRACT_SPENDER, value: "1000", nonce: 0, deadline: "1999999999" } },
+          },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.structuredContent.payment_required, true);
+    assert.equal(j.result.structuredContent.price_usdc, "0.01");
   });
 });

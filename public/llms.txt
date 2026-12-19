@@ -37,3 +37,5 @@
 - TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
 - Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
 - Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
+- Address & Contract Inspector (free, signed, 6 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
+- EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report

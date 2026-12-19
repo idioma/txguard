@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.9.0";
+const VERSION = "1.0.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -1198,6 +1198,136 @@ async function typedDataCheck(b) {
   };
 }
 
+// ---------- Free Signed Address & Contract Inspector (6 EVM chains + Solana) ----------
+const ADDRESS_INPUT = {
+  type: "object",
+  required: ["address"],
+  properties: {
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" },
+    address: { type: "string", description: "0x EVM address or base58 Solana address" },
+  },
+};
+const KNOWN_GLOBAL_CONTRACTS = {
+  "0x000000000022d473030f116ddee9f6b43ac78ba3": "Uniswap Permit2",
+  "0xca11bde05977b3631167028862be2a173976ca11": "Multicall3",
+  "0x0000000000000068f116a894984e2db1123eb395": "OpenSea Seaport 1.6",
+  "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24": "Uniswap V2 Router (Base)",
+  "0x2626664c2603336e57b271c5c0b26f421741e481": "Uniswap V3 SwapRouter02 (Base)",
+  "0x7a250d5630b4cf539739df2c5dacb4c659f2488d": "Uniswap V2 Router (Ethereum)",
+  "0xe592427a0aece92de3edee1f18e0157c05861564": "Uniswap V3 SwapRouter (Ethereum)",
+  "0x10ed43c718714eb63d5aa57b78b54704e256024e": "PancakeSwap V2 Router (BSC)",
+  "0x1b81d678ffb9c0263b24a97847620c99d213eb14": "PancakeSwap V3 Router (BSC)",
+};
+async function readProxyInfo(chain, addr) {
+  const reqs = [
+    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1967Implementation, "latest"] },
+    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1967Beacon, "latest"] },
+    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.zeppelinOsImplementation, "latest"] },
+    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1822Proxiable, "latest"] },
+  ];
+  const res = await rpcBatch(chain, reqs).catch(() => Promise.all(reqs.map((q) => rpc(chain, q.method, q.params).catch(() => null))));
+  const proxy = { isProxy: false };
+  const cands = [
+    ["eip1967Implementation", slotAddr(res?.[0])],
+    ["zeppelinOsImplementation", slotAddr(res?.[2])],
+    ["eip1822Proxiable", slotAddr(res?.[3])],
+  ];
+  for (const [via, a] of cands) { if (a && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = a; proxy.detectedVia = via; } }
+  const beacon = slotAddr(res?.[1]);
+  if (beacon && !proxy.implementation) {
+    const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
+    const a = slotAddr(impl);
+    if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
+  }
+  return proxy;
+}
+async function addressCheck(b) {
+  if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
+  let chain = lc(b.chain || "base");
+  const addrRaw = String(b.address || "").trim();
+  const reasons = [], codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+
+  if (chain === "solana" || chain === "sol" || chain.startsWith("solana:")) {
+    if (!isSolAddr(addrRaw)) throw new Bad("'address' must be a valid base58 Solana address");
+    const info = await solRpc("getAccountInfo", [addrRaw, { encoding: "jsonParsed" }]);
+    const val = info?.value || null;
+    const slot = info?.context?.slot ?? null;
+    const known = SOL_KNOWN[addrRaw] || (addrRaw === SPL_PROG ? "SPL Token Program" : addrRaw === T22_PROG ? "SPL Token-2022 Program" : addrRaw === "11111111111111111111111111111111" ? "Solana System Program" : null);
+    const account = val ? { exists: true, executable: !!val.executable, owner: val.owner || null, lamports: val.lamports ?? null, dataType: val.data?.parsed?.type || (val.executable ? "program" : "raw") } : { exists: false, executable: false, owner: null, lamports: 0, dataType: null };
+    if (known) bump(0, "KNOWN_PROTOCOL_OR_TOKEN", "known Solana protocol or canonical token: " + known);
+    else if (!account.exists) bump(0, "SOLANA_ACCOUNT_UNFUNDED", "account has no on-chain state (unfunded or never initialized)");
+    else bump(0, "SOLANA_ACCOUNT_OK", account.executable ? "executable Solana program account" : "initialized Solana account owned by " + account.owner);
+    return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, address: addrRaw, knownLabel: known, account, service: "TxGuard " + VERSION };
+  }
+
+  if (BYID[chain]) chain = BYID[chain]; if (chain.startsWith("eip155:")) chain = BYID[chain.slice(7)] || chain;
+  if (!CHAINS[chain]) throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", ") + ", solana");
+  if (!isAddr(addrRaw)) throw new Bad("'address' must be a 0x EVM address");
+  const addr = lc(addrRaw);
+  const code = await rpc(chain, "eth_getCode", [addr, "latest"]);
+  const isContract = !!code && code !== "0x";
+  const bytecodeSize = isContract ? Math.floor((code.length - 2) / 2) : 0;
+  const known = KNOWN_ISSUERS[chain + ":" + addr] || KNOWN_GLOBAL_CONTRACTS[addr] || null;
+
+  if (!isContract) {
+    bump(0, "ADDRESS_EOA", "address is an externally owned account (EOA) with no deployed bytecode");
+    return { verdict: "ALLOW", findings: 0, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: false, bytecodeSize: 0, knownLabel: known, proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };
+  }
+
+  const proxy = await readProxyInfo(chain, addr).catch(() => ({ isProxy: false }));
+  const scan = scanBytecode(code);
+  if (known) {
+    bump(0, "KNOWN_PROTOCOL_OR_TOKEN", "known protocol or canonical token (" + known + ")");
+  } else {
+    if (scan.hasSelfdestruct) bump(2, "CONTRACT_HAS_SELFDESTRUCT", "contract runtime bytecode contains SELFDESTRUCT opcode");
+    if (proxy.isProxy) bump(1, "UNKNOWN_UPGRADEABLE_PROXY", "unknown upgradeable proxy contract" + (proxy.implementation ? " (implementation " + proxy.implementation + ")" : ""));
+    if (level === 0 && !codes.length) bump(0, "ADDRESS_CONTRACT_OK", "deployed contract with no SELFDESTRUCT or unknown upgradeable proxy signals");
+  }
+  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, proxy, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities, service: "TxGuard " + VERSION };
+}
+
+// ---------- Paid EIP-712 Forensic Report (0.01 USDC x402 on Base) ----------
+const TYPED_DATA_REPORT_DESCR = "Full EIP-712 forensic signature report for AI agents: domain/payload firewall (Permit, Permit2, Seaport, EIP-3009) + spender bytecode & proxy lookup + verifyingContract proxy & token metadata, EIP-191 signed. 0.01 USDC.";
+const TYPED_DATA_REPORT_EXAMPLE = {
+  chain: "base",
+  typedData: {
+    domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+    primaryType: "Permit",
+    message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2626664c2603336E57B271c5C0b26F421741e481", value: "1000000", nonce: 0, deadline: "1999999999" },
+  },
+};
+function normTypedDataInput(b) {
+  if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
+  const td = (b.typedData && typeof b.typedData === "object") ? b.typedData : ((b.domain && b.message) ? b : null);
+  if (!td || typeof td.domain !== "object" || !td.domain || typeof td.message !== "object" || !td.message || typeof td.primaryType !== "string" || !td.primaryType) {
+    throw new Bad("'typedData' must be an EIP-712 object with { domain, primaryType, message }");
+  }
+  return td;
+}
+async function typedDataReport(b) {
+  const base = await typedDataCheck(b);
+  const chain = base.chain;
+  const forensics = { verifyingContract: null, spender: null };
+  if (chain && CHAINS[chain]) {
+    const vc = base.summary?.verifyingContract;
+    const sp = base.summary?.spender || base.summary?.recipient;
+    const [vcInfo, spInfo] = await Promise.all([
+      isAddr(vc) ? Promise.all([
+        readProxyInfo(chain, lc(vc)).catch(() => ({ isProxy: false })),
+        tokenMeta(chain, [lc(vc)]).catch(() => ({})),
+      ]).then(([proxy, meta]) => ({ address: lc(vc), knownLabel: KNOWN_ISSUERS[chain + ":" + lc(vc)] || KNOWN_GLOBAL_CONTRACTS[lc(vc)] || null, proxy, tokenMeta: meta[lc(vc)] || null })) : Promise.resolve(null),
+      isAddr(sp) ? Promise.all([
+        rpc(chain, "eth_getCode", [lc(sp), "latest"]).catch(() => null),
+        readProxyInfo(chain, lc(sp)).catch(() => ({ isProxy: false })),
+      ]).then(([code, proxy]) => ({ address: lc(sp), isContract: code ? code !== "0x" : null, bytecodeSize: code && code !== "0x" ? Math.floor((code.length - 2) / 2) : 0, knownLabel: KNOWN_ISSUERS[chain + ":" + lc(sp)] || KNOWN_GLOBAL_CONTRACTS[lc(sp)] || null, proxy })) : Promise.resolve(null),
+    ]);
+    forensics.verifyingContract = vcInfo;
+    forensics.spender = spInfo;
+  }
+  return { ...base, forensics };
+}
+
 // ---------- calldata decoding (informational, never changes the verdict) + proxy implementation lookup ----------
 const DEC_ABI = parseAbi([
   "function transfer(address to, uint256 amount)", "function transferFrom(address from, address to, uint256 amount)", "function approve(address spender, uint256 amount)",
@@ -1329,6 +1459,7 @@ const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/tok
 const RES = {
   preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"] },
   token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: (b) => tokenCheck(b, true), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"] },
+  typedDataReport: { path: "/v1/typed-data-report", descr: TYPED_DATA_REPORT_DESCR, schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE, free: "POST /v1/typed-data-check (same body) returns the free signed verdict", validate: (b) => normTypedDataInput(b), run: (b) => typedDataReport(b), kind: "typed-data-report", tags: ["security", "eip-712", "forensics", "permit", "seaport", "x402"] },
   batchToken: { path: "/v1/batch-token-verdict", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_TOKEN_DESCR, schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE, free: "POST /v1/token-check returns a single free verdict per token", validate: (b) => normBatchToken(b), run: (b) => batchTokenCheck(b), kind: "batch-token-verdict", tags: ["security", "batch", "token-verdict", "honeypot", "x402"] },
 };
 function reqs(env, origin, v, R = RES.preflight) {
@@ -1387,12 +1518,16 @@ function openapi(origin) {
             "/v1/batch-token-verdict": { post: { operationId: "batchTokenVerdict", summary: "Batch full signed token report for 1–5 EVM/Solana tokens in parallel (0.03 USDC, x402, 40% cheaper than 5 single calls)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE } } }, "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.03" }, network: "eip155:8453", asset: USDC_BASE }, responses: { "200": { description: "batch signed report" }, "400": { description: "invalid items array" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
       "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (6 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
 }
 
 // ---------- MCP ----------
 const TOOLS = [
+  { name: "address_check", description: "FREE, signed. Inspect any EVM (6 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.", inputSchema: ADDRESS_INPUT },
+  { name: "typed_data_report", description: "0.01 USDC (x402, Base). Full EIP-712 forensic signature report: Permit/Permit2/Seaport/EIP-3009 firewall + spender bytecode & proxy lookup + verifyingContract proxy & token metadata, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TYPED_DATA_SCHEMA, properties: { ...TYPED_DATA_SCHEMA.properties, x402_payment: { type: "string" } } } },
   { name: "typed_data_check", description: "FREE, signed. EIP-712 signature firewall: before signing off-chain typed data (ERC-2612/DAI Permit, Permit2 PermitSingle/Batch/TransferFrom, Seaport OrderComponents, EIP-3009), checks domain chainId, unlimited approvals, spender/amount mismatches, expired deadlines, and zero-consideration Seaport drains. Input: {chain?, typedData, signer?, expectedSpender?, expectedAmount?}.", inputSchema: TYPED_DATA_SCHEMA },
   { name: "x402_check", description: "FREE, signed. Before signing an x402 'exact' payment, check the EIP-3009 authorization (transferWithAuthorization / receiveWithAuthorization) against the quote you meant to pay: recipient, amount, asset, network, validity window, nonce already used or canceled, and signature if provided. Input: {chain?, asset?, authorization? | typed_data? | to+data?, signature?, expected_quote?}.", inputSchema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token verifying the authorization, e.g. USDC on Base 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object" }, to: { type: "string" }, data: { type: "string" }, signature: { type: "string" }, expected_quote: { type: "object", description: "accepts[] entry of the 402 response: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } },
   { name: "tx_verdict", description: "FREE. Before signing any EVM transaction, get ALLOW/WARN/BLOCK from a live simulation of that exact tx (reverts, drainer approvals, honeypot tokens). Verdict only.", inputSchema: INPUT_SCHEMA },
@@ -1433,6 +1568,13 @@ async function mcp(env, req, origin, ctx) {
         else { const r = await paid(env, origin, clean, s2, s1, RES.batchToken, req); out = await r.json(); }
       }
       else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
+      else if (name === "address_check") { out = await addressCheck(a); await signReport(env, origin, "address-check", a, out); }
+      else if (name === "typed_data_report") {
+        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
+        const clean = (({ x402_payment, ...r }) => r)(a);
+        if (!s2 && !s1) { normTypedDataInput(clean); out = { payment_required: true, url: origin + "/v1/typed-data-report", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
+        else { const r = await paid(env, origin, clean, s2, s1, RES.typedDataReport, req); out = await r.json(); }
+      }
       else if (name === "typed_data_check") { out = await typedDataCheck(a); await signReport(env, origin, "typed-data-check", a, out); }
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
       return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
@@ -1457,6 +1599,8 @@ export default {
       if (p === "/sdk/txguard.d.ts") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.d.ts")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/typescript; charset=utf-8", ...CORS } }); }
       if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
       if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await typedDataCheck(b); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
+      if (p === "/v1/address-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await addressCheck(b); await signReport(env, origin, "address-check", b, o); return J(o); }
+      if (p === "/v1/typed-data-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.typedDataReport, req); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
       if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
       if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }
@@ -1475,7 +1619,7 @@ export default {
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
-      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
+      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict", origin + "/v1/typed-data-report"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
       if (p === "/openapi.json") return J(openapi(origin));
       if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }

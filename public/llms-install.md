@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana).
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **7 MCP tools:** `tx_verdict` (free), `token_check` (free), `typed_data_check` (free), `x402_check` (free), `tx_preflight` (0.01 USDC x402), `token_verdict` (0.01 USDC x402), `batch_token_verdict` (0.03 USDC x402 for 1–5 tokens)
+- **9 MCP tools:** `tx_verdict` (free), `token_check` (free), `typed_data_check` (free), `x402_check` (free), `tx_preflight` (0.01 USDC x402), `token_verdict` (0.01 USDC x402), `batch_token_verdict` (0.03 USDC x402 for 1–5 tokens)
 - **No API key required.**
 
 ## Cursor (`.cursor/mcp.json`)
@@ -85,3 +85,7 @@ curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
   -H "content-type: application/json" \
   -d '{"chain":"solana","transaction":"<base64-serialized-tx>"}'
 ```
+
+## Address Inspector & Paid EIP-712 Forensic Report (1.0.0)
+- Free signed address check: `POST /v1/address-check` (`address_check` MCP tool)
+- Paid EIP-712 forensic report (0.01 USDC x402): `POST /v1/typed-data-report` (`typed_data_report` MCP tool)
