@@ -2,7 +2,7 @@
   "name": "TxGuard",
   "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 146ms median (/benchmark). Source: https://github.com/idioma/txguard",
   "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {
@@ -19,6 +19,19 @@
     "url": "https://txguard.aiutino-sfida.workers.dev"
   },
   "skills": [
+    {
+      "id": "batch-wallet-guard",
+      "name": "Transaction Bundle Policy Guard",
+      "description": "Evaluate 1 to 5 unsigned transactions in parallel (e.g. approve + swap + stake) with policy presets and EIP-191 signed receipts (POST /v1/batch-guard & MCP batch_wallet_guard).",
+      "tags": [
+        "security",
+        "bundle",
+        "policy",
+        "wallet-guard",
+        "evm",
+        "solana"
+      ]
+    },
     {
       "id": "wallet-guard",
       "name": "Agent Wallet Policy Guard",

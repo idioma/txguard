@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 1.3.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
+[![TxGuard 1.4.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -95,30 +95,35 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 ## 0.9.0 Highlights
 - **Solana Transaction Preflight (`POST /v1/verdict`, `POST /v1/preflight`, MCP `tx_verdict`/`tx_preflight`):** pass `{ chain: "solana", transaction: "<base64>" }` (or `serializedTransaction`) to run live `simulateTransaction` and detect simulation errors (`SOLANA_SIMULATION_FAILED`), System Program `Assign` drainers (`SOLANA_SYSTEM_ASSIGN`), `SetAuthority` (`SOLANA_SET_AUTHORITY`), `CloseAccount` (`SOLANA_CLOSE_ACCOUNT`), and SPL `Approve` delegates (`SOLANA_TOKEN_DELEGATE`).
 
-## 1.3.0 Flagship Release
+## 1.4.0 Flagship Release
 - **Free Signed Address & Contract Inspector (`POST /v1/address-check` + MCP `address_check`):** inspect any EVM (6 chains) or Solana address for EOA vs contract, bytecode size, proxy implementation, `SELFDESTRUCT` opcode, known protocol/stablecoin recognition, or Solana account owner/executable status.
 - **Paid EIP-712 Forensic Report (`POST /v1/typed-data-report` + MCP `typed_data_report`, 0.01 USDC x402):** full forensic enrichment (spender bytecode/proxy + verifyingContract proxy & token metadata) on top of the EIP-712 Signature Firewall.
 - **9 MCP tools**, **4 x402 paid endpoints**, **6 EVM chains + Solana**, **62 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.
 
-## One-Shot Agent Wallet Policy Guard (`1.3.0`)
+## One-Shot Agent Wallet Policy Guard (`1.4.0`)
 
 Combine transaction simulation, approval inspection, optional token safety check, and custom wallet policy rules in **one EIP-191 signed call**:
 - Free signed: `POST /v1/guard` (and MCP tool `wallet_guard`)
 - Paid forensic report ($0.01 USDC x402 on Base): `POST /v1/guard-report`
 - Drop-in framework examples: [`examples/agentkit-policy-guard.mjs`](examples/agentkit-policy-guard.mjs) (Coinbase AgentKit / viem) and [`examples/elizaos-txguard-action.mjs`](examples/elizaos-txguard-action.mjs) (ElizaOS)
 
-## Zero-Clone 1-Command MCP Install & Docs (`1.3.0`)
+## Zero-Clone 1-Command MCP Install & Docs (`1.4.0`)
 
 - **Interactive Docs & Copy-Paste Config Hub:** [`https://txguard.aiutino-sfida.workers.dev/docs`](https://txguard.aiutino-sfida.workers.dev/docs)
 - **Local stdio MCP (zero clone):** `npx -y github:idioma/txguard`
 - **Calibrated Risk Scoring on every verdict:** `riskScore` (`0–100`), `riskLevel` (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`), `recommendedAction` (`PROCEED` / `REVIEW_BEFORE_SIGNING` / `REJECT_DO_NOT_SIGN`)
 - **Built-in Policy Presets on `/v1/guard` & `wallet_guard`:** `preset: "strict" | "balanced" | "defi-trader"` (explicit `policy` fields override preset defaults)
 
-## Drainer & Admin Intelligence + Architecture Comparison (`1.3.0`)
+## Drainer & Admin Intelligence + Architecture Comparison (`1.4.0`)
 
 - **Drainer & Admin Selector Intelligence:** detects `setApprovalForAll` to EOA (`NFT_SET_APPROVAL_FOR_ALL_TO_EOA` -> `BLOCK`), on-chain Permit/Permit2 calls (`PERMIT_ONCHAIN_CALL`), admin privilege calls (`transferOwnership`, `upgradeTo`, `upgradeToAndCall` -> `WARN` or `BLOCK` under `strict` preset), and multicall batches.
 - **Verified DeFi Protocol Directory (`KNOWN_PROTOCOLS`):** recognizes canonical routers & tokens (Permit2, Uniswap Universal Router, Aerodrome, 1inch v6, Aave V3, USDC, WETH) and attaches `knownProtocol: { name, category }` to reduce false positives.
 - **Architecture Comparison:** [`https://txguard.aiutino-sfida.workers.dev/compare`](https://txguard.aiutino-sfida.workers.dev/compare)
+
+## Transaction Bundle Guard & Zero-Leak Proof Links (`1.4.0`)
+
+- **Bundle Policy Guard (`POST /v1/batch-guard` & MCP `batch_wallet_guard`):** evaluate 1–5 multi-step transactions (`approve` + `swap` + `stake`) in parallel against custom policy presets (`strict` | `balanced` | `defi-trader`), returning `verdict`, max `riskScore`, `allPassed`, `blockedIndex`, and an EIP-191 signed receipt (11 MCP tools total).
+- **Zero-Leak Shareable Proof Links (`/verify#proof=<base64url>`):** click **Copy Shareable Proof Link** on `/try` to verify any signed TxGuard receipt 100% client-side in `/verify`.
 
 ## Add the Protected by TxGuard badge
 

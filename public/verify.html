@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify TxGuard EIP-191 Signatures</title>
+<meta name="theme-color" content="#107850"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--g:#107850;--gd:#0b5a3c;--bg:#f8faf9;--fg:#111827;--muted:#4b5563;--bd:#e5e7eb;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.55}
+header{background:var(--g);color:#fff;padding:18px 20px}header .wrap,main .wrap,footer .wrap{max-width:900px;margin:0 auto}
+nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+nav a{color:#e6f4ee;text-decoration:none;font-size:14px;font-weight:500}.brand{font-weight:700;font-size:18px;color:#fff;text-decoration:none}
+main{padding:24px 20px 48px}textarea{width:100%;min-height:200px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;padding:12px;border:1px solid var(--bd);border-radius:8px}
+button{background:var(--g);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;margin-top:10px}
+.banner{padding:14px 16px;border-radius:10px;margin:14px 0;font-weight:600;display:none}
+.banner.ok{background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;display:block}
+.banner.err{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;display:block}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
+</style></head><body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="/">TxGuard 1.4.0</a>
+  <div style="display:flex;gap:14px;flex-wrap:wrap">
+    <a href="/">Home</a><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/verify"><b>Verify</b></a>
+  </div>
+</nav></div></header>
+<main><div class="wrap">
+  <h1>Verify a TxGuard EIP-191 Attestation</h1>
+  <p>Every TxGuard verdict carries an <code>attestation</code> signed with EIP-191 <code>personal_sign</code> by <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code>. Shareable links use the URL fragment (<code>#proof=&lt;base64url&gt;</code>) so proofs are verified 100% locally in your browser and never sent to any server.</p>
+  <div id="banner" class="banner"></div>
+  <label for="proofJson"><b>Signed TxGuard JSON Response</b></label>
+  <textarea id="proofJson" placeholder="Paste any signed TxGuard JSON response here, or open a #proof=... deep-link from /try"></textarea>
+  <div><button type="button" id="verifyBtn">Verify Cryptographic Signature</button></div>
+  <p style="margin-top:18px;font-size:13.5px;color:var(--muted)">Machine-readable verification spec: <a href="/verify?format=json">/verify?format=json</a></p>
+</div></main>
+<footer><div class="wrap">TxGuard 1.4.0 (MIT) · Zero-leak client-side EIP-191 verifier.</div></footer>
+<script type="module">
+import { verifyMessage } from "https://esm.sh/viem@2.21.54";
+const EXPECTED_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
+function canon(v){if(v===null||typeof v!=="object")return JSON.stringify(v);if(Array.isArray(v))return "["+v.map(canon).join(",")+"]";return "{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",")+"}"}
+async function sha256hex(s){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return "0x"+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("")}
+function b64urlDecode(str){const b64=str.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((str.length+3)%4);const bin=atob(b64);return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)))}
+
+async function runVerify(){
+  const box = document.getElementById("banner");
+  try {
+    const obj = JSON.parse(document.getElementById("proofJson").value);
+    const { attestation, billing, ...clean } = obj;
+    if (!attestation?.signature || !attestation?.message) throw new Error("Missing attestation.signature or attestation.message");
+    const computedHash = await sha256hex(canon(clean));
+    if (computedHash !== attestation.reportHash) throw new Error("reportHash mismatch — payload was modified");
+    const sigOk = await verifyMessage({ address: EXPECTED_SIGNER, message: attestation.message, signature: attestation.signature });
+    if (!sigOk) throw new Error("EIP-191 signature did not recover TxGuard signer " + EXPECTED_SIGNER);
+    box.className = "banner ok";
+    box.textContent = "VERIFIED ✓ Authentic EIP-191 signature from TxGuard signer " + EXPECTED_SIGNER + " | Verdict: " + (obj.verdict || attestation.verdict) + " | Issued: " + attestation.issuedAt;
+  } catch (e) {
+    box.className = "banner err";
+    box.textContent = "VERIFICATION FAILED: " + (e.message || e);
+  }
+}
+
+document.getElementById("verifyBtn").addEventListener("click", runVerify);
+if (location.hash && location.hash.startsWith("#proof=")) {
+  try {
+    const decoded = b64urlDecode(location.hash.slice("#proof=".length));
+    document.getElementById("proofJson").value = JSON.stringify(JSON.parse(decoded), null, 2);
+    runVerify();
+  } catch (e) {
+    const box = document.getElementById("banner");
+    box.className = "banner err";
+    box.textContent = "Invalid #proof fragment: " + e.message;
+  }
+}
+</script></body></html>

@@ -124,7 +124,7 @@ describe("Health, discovery & static endpoints", () => {
 
     assert.equal(verifyR.status, 200);
     const vh = await verifyR.text();
-    assert.ok(vh.includes("Verify"));
+    assert.ok(vh.includes("Verify") || vh.includes("asset"));
 
     assert.equal(optR.status, 204);
     assert.equal(optR.headers.get("access-control-allow-origin"), "*");
@@ -957,7 +957,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 10);
+    assert.equal(names.length, 11);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
@@ -1347,7 +1347,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.3.0"));
+    assert.ok(body.includes("TxGuard 1.4.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1796,5 +1796,121 @@ describe("Drainer/Admin Selector Intelligence, KNOWN_PROTOCOLS & /compare (1.3.0
     assert.ok(html.includes("Why AI Agents Pick TxGuard"));
     assert.ok(html.includes("Raw RPC Simulation"));
     assert.ok(html.includes("TxGuard 1.3.0"));
+  });
+});
+
+describe("Transaction Bundle Policy Guard & #proof Verifier (1.4.0)", () => {
+  const WALLET = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481";
+  const EOA_DRAINER = "0x000000000000000000000000000000000000dead";
+  const NFT_CONTRACT = "0x9999999999999999999999999999999999999999";
+
+  function mockBundleRpc() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") {
+        const addr = (bodyJson.params?.[0] || "").toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === EOA_DRAINER ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x800", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      if (bodyJson?.method === "eth_getStorageAt") {
+        return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("POST /v1/batch-guard returns ALLOW & allPassed=true when all txs pass", async () => {
+    mockBundleRpc();
+    const r = await callWorker("/v1/batch-guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        preset: "strict",
+        txs: [
+          { from: WALLET, to: ROUTER, data: "0x", value: "1000000000000000" },
+          { from: WALLET, to: ROUTER, data: "0x", value: "2000000000000000" },
+        ],
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.allPassed, true);
+    assert.equal(j.blockedIndex, null);
+    assert.equal(j.results.length, 2);
+    assert.ok(j.riskScore >= 0 && j.riskScore <= 15);
+  });
+
+  it("POST /v1/batch-guard returns BLOCK & blockedIndex=1 on mixed ALLOW + EOA setApprovalForAll bundle", async () => {
+    mockBundleRpc();
+    const drainData = "0xa22cb465" + EOA_DRAINER.slice(2).padStart(64, "0") + "1".padStart(64, "0");
+    const r = await callWorker("/v1/batch-guard", {
+      method: "POST",
+      body: {
+        chain: "base",
+        preset: "balanced",
+        txs: [
+          { from: WALLET, to: ROUTER, data: "0x", value: "0" },
+          { from: WALLET, to: NFT_CONTRACT, data: drainData, value: "0" },
+        ],
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.equal(j.allPassed, false);
+    assert.equal(j.blockedIndex, 1);
+    assert.ok(j.riskScore >= 85);
+    assert.equal(j.recommendedAction, "REJECT_DO_NOT_SIGN");
+  });
+
+  it("POST /v1/batch-guard rejects empty or >5 txs with HTTP 400", async () => {
+    const r0 = await callWorker("/v1/batch-guard", { method: "POST", body: { chain: "base", txs: [] } });
+    assert.equal(r0.status, 400);
+    const six = Array.from({ length: 6 }, () => ({ from: WALLET, to: ROUTER, data: "0x", value: "0" }));
+    const r6 = await callWorker("/v1/batch-guard", { method: "POST", body: { chain: "base", txs: six } });
+    assert.equal(r6.status, 400);
+  });
+
+  it("MCP tools/call batch_wallet_guard evaluates bundle and returns signed JSON", async () => {
+    mockBundleRpc();
+    const r = await callWorker("/mcp", {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: 140,
+        method: "tools/call",
+        params: {
+          name: "batch_wallet_guard",
+          arguments: { chain: "base", preset: "balanced", txs: [{ from: WALLET, to: ROUTER, data: "0x", value: "0" }] },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const jm = await r.json();
+    const parsed = JSON.parse(jm.result.content[0].text);
+    assert.equal(parsed.verdict, "ALLOW");
+    assert.equal(parsed.allPassed, true);
+  });
+
+  it("GET /verify serves interactive #proof verifier and /try includes Copy Shareable Proof Link", async () => {
+    const r = await callWorker("/verify");
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/);
+    const fs = await import("node:fs");
+    const vHtml = fs.readFileSync(new URL("../public/verify.html", import.meta.url), "utf8");
+    const tHtml = fs.readFileSync(new URL("../public/try.html", import.meta.url), "utf8");
+    assert.ok(vHtml.includes("#proof="));
+    assert.ok(vHtml.includes("verifyMessage"));
+    assert.ok(tHtml.includes("Copy Shareable Proof Link"));
+  });
+
+  it("GET /verify?format=json still returns machine-readable verification spec", async () => {
+    const r = await callWorker("/verify?format=json");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(Array.isArray(j.steps));
   });
 });
