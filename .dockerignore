@@ -1,0 +1,7 @@
+node_modules
+.git
+.wrangler
+.secret
+benchmark
+test
+public

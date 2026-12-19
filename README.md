@@ -80,3 +80,8 @@ License: MIT
 
 ## Quick Install
 Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 clients: [llms-install.md](https://txguard.aiutino-sfida.workers.dev/llms-install.md)
+
+## 0.7.0 Highlights
+- **Batch Token Verdict (`POST /v1/batch-token-verdict` + MCP `batch_token_verdict`, 0.03 USDC x402):** check 1–5 EVM/Solana tokens in parallel in one EIP-191 signed report (40% cheaper than 5 single calls).
+- **Live Playground (`/try`):** interactive 1-click browser playground with presets and client-side attestation hash verification.
+- **Zero-dep JS SDK (`/sdk/txguard.mjs`, `sdk/txguard.mjs`)** and **local `stdio` MCP bridge (`stdio.mjs`, `Dockerfile`, `glama.json`)** for Glama & stdio-only clients.

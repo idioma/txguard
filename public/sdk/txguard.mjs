@@ -1,0 +1,62 @@
+// Zero-dependency TxGuard client SDK (ES module, Node 18+ / browsers / Workers)
+// Docs: https://txguard.aiutino-sfida.workers.dev/llms.txt | Source: https://github.com/idioma/txguard
+export const DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev";
+
+export class TxGuardBlockedError extends Error {
+  constructor(result) {
+    super("TxGuard BLOCK: " + (result?.reasonCodes || []).join(", "));
+    this.name = "TxGuardBlockedError";
+    this.verdict = result?.verdict || "BLOCK";
+    this.reasonCodes = result?.reasonCodes || [];
+    this.result = result;
+  }
+}
+
+export class TxGuardClient {
+  constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch } = {}) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.fetch = fetchImpl;
+  }
+
+  async _post(path, body, headers = {}) {
+    const res = await this.fetch(this.baseUrl + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({ error: "HTTP " + res.status }));
+    if (!res.ok) {
+      const err = new Error(data.error || "TxGuard HTTP " + res.status);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  checkToken({ chain = "base", token, amountNative }) {
+    return this._post("/v1/token-check", { chain, token, ...(amountNative ? { amountNative } : {}) });
+  }
+
+  checkTx({ chain = "base", from, to, data = "0x", value = "0" }) {
+    return this._post("/v1/verdict", { chain, from, to, data, value });
+  }
+
+  checkTypedData({ chain, typedData, signer, expectedSpender, expectedAmount }) {
+    return this._post("/v1/typed-data-check", { chain, typedData, signer, expectedSpender, expectedAmount });
+  }
+
+  checkX402(payload) {
+    return this._post("/v1/x402-check", payload);
+  }
+
+  async guardOrThrow(checkPromise, { blockOnWarn = false } = {}) {
+    const result = await checkPromise;
+    if (result.verdict === "BLOCK" || (blockOnWarn && result.verdict === "WARN")) {
+      throw new TxGuardBlockedError(result);
+    }
+    return result;
+  }
+}
+
+export default TxGuardClient;

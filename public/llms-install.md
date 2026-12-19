@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana).
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **6 MCP tools:** `tx_verdict` (free), `token_check` (free), `typed_data_check` (free), `x402_check` (free), `tx_preflight` (0.01 USDC x402), `token_verdict` (0.01 USDC x402)
+- **7 MCP tools:** `tx_verdict` (free), `token_check` (free), `typed_data_check` (free), `x402_check` (free), `tx_preflight` (0.01 USDC x402), `token_verdict` (0.01 USDC x402), `batch_token_verdict` (0.03 USDC x402 for 1–5 tokens)
 - **No API key required.**
 
 ## Cursor (`.cursor/mcp.json`)
@@ -66,3 +66,10 @@ const report = await res.json();
 - Public reproducible benchmark (14/14 pass, 146 ms median): https://txguard.aiutino-sfida.workers.dev/benchmark
 - Verify EIP-191 attestations: https://txguard.aiutino-sfida.workers.dev/verify
 - Open source (MIT): https://github.com/idioma/txguard
+
+## Zero-Dependency JS SDK
+```js
+import { TxGuardClient } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+const tg = new TxGuardClient();
+await tg.guardOrThrow(tg.checkToken({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }));
+```

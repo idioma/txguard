@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -769,6 +769,65 @@ function tokenFinish(out, level, reasons, codes, full) {
   return { verdict, reasons, reasonCodes: codes, ...out, limits: "Simulation of the current state from a fresh probe account; tokens that restrict specific addresses (blacklists) or change taxes over time can behave differently for your wallet. Tokens on venues the router does not index return NO_BUY_ROUTE. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
+const BATCH_TOKEN_INPUT = {
+  type: "object",
+  required: ["items"],
+  properties: {
+    items: {
+      type: "array",
+      minItems: 1,
+      maxItems: 5,
+      description: "1 to 5 { chain, token } objects (EVM or Solana)",
+      items: TOKEN_INPUT,
+    },
+  },
+};
+const BATCH_TOKEN_EXAMPLE = {
+  items: [
+    { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+    { chain: "bsc", token: "0x8b402ea374923e497435a4a110abb2d8820e7143" },
+  ],
+};
+const BATCH_TOKEN_DESCR = "Batch token verdict for AI agents (1–5 EVM/Solana tokens in parallel): buy+sell round-trip honeypot & tax simulation + proxy/owner/bytecode risk signals in one EIP-191 signed report. 0.03 USDC (40% cheaper than 5 single calls).";
+function normBatchToken(b) {
+  if (!b || !Array.isArray(b.items) || b.items.length < 1 || b.items.length > 5) {
+    throw new Bad("'items' must be an array of 1 to 5 { chain, token } objects");
+  }
+  return b.items.map((it) => normToken(it));
+}
+async function batchTokenCheck(b) {
+  const t0 = Date.now();
+  normBatchToken(b);
+  const results = await Promise.all(
+    b.items.map(async (it) => {
+      try { return await tokenCheck(it, true); }
+      catch (e) { return { verdict: "WARN", chain: it.chain || "base", token: it.token || it.tokenAddress || it.address || null, reasonCodes: ["CHECK_ERROR"], error: String(e.message || e) }; }
+    })
+  );
+  const counts = { ALLOW: 0, WARN: 0, BLOCK: 0 };
+  const rank = { ALLOW: 0, WARN: 1, BLOCK: 2 };
+  let worst = 0;
+  const codeSet = new Set();
+  for (const r of results) {
+    const v = r.verdict in counts ? r.verdict : "WARN";
+    counts[v]++;
+    if (rank[v] > worst) worst = rank[v];
+    for (const c of r.reasonCodes || []) codeSet.add(c);
+  }
+  const worstVerdict = ["ALLOW", "WARN", "BLOCK"][worst];
+  return {
+    verdict: worstVerdict,
+    worstVerdict,
+    counts,
+    total: results.length,
+    reasonCodes: [...codeSet],
+    items: results,
+    latencyMs: Date.now() - t0,
+    service: "TxGuard " + VERSION,
+  };
+}
+
+
 
 // ---------- x402 payment authorization check (free): is the EIP-3009 authorization an agent is about to sign the payment the quote asked for? ----------
 const X402_TYPES_T = [{ name: "from", type: "address" }, { name: "to", type: "address" }, { name: "value", type: "uint256" }, { name: "validAfter", type: "uint256" }, { name: "validBefore", type: "uint256" }, { name: "nonce", type: "bytes32" }];
@@ -1220,10 +1279,12 @@ const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/tok
 const RES = {
   preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"] },
   token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: (b) => tokenCheck(b, true), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"] },
+  batchToken: { path: "/v1/batch-token-verdict", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_TOKEN_DESCR, schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE, free: "POST /v1/token-check returns a single free verdict per token", validate: (b) => normBatchToken(b), run: (b) => batchTokenCheck(b), kind: "batch-token-verdict", tags: ["security", "batch", "token-verdict", "honeypot", "x402"] },
 };
 function reqs(env, origin, v, R = RES.preflight) {
-  if (v === 2) return { scheme: "exact", network: "eip155:8453", amount: PRICE, asset: USDC_BASE, payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } };
-  return { scheme: "exact", network: "base", maxAmountRequired: PRICE, resource: origin + R.path, description: R.descr, mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
+  const amt = R.price || PRICE;
+  if (v === 2) return { scheme: "exact", network: "eip155:8453", amount: amt, asset: USDC_BASE, payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } };
+  return { scheme: "exact", network: "base", maxAmountRequired: amt, resource: origin + R.path, description: R.descr, mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
     outputSchema: { input: { type: "http", method: "POST", bodyType: "json", bodyFields: R.schema.properties }, output: { verdict: "ALLOW|WARN|BLOCK", reasons: "string[]" } }, extra: { name: "USD Coin", version: "2" } };
 }
 // Bazaar discovery schema describes the extension's info object (input/output), not the bare request body.
@@ -1235,13 +1296,14 @@ function bazaarSchema(body) {
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/favicon.ico" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(R.schema) } } };
-  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: "0.01 USDC on Base", free: R.free, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
   try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
 }
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null) {
+  if (R === RES.batchToken && body && body.items !== undefined) R.validate(body);
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
   const v = sig2 ? 2 : 1; let payload; try { payload = unb64(sig2 || sig1); } catch { return J({ error: "malformed payment header" }, 400); }
   R.validate(body); // validate input before charging
@@ -1272,6 +1334,7 @@ function openapi(origin) {
       "/v1/verdict": { post: { operationId: "txVerdict", summary: "Free signed verdict only", requestBody: body, responses: { "200": { description: "verdict" } } } },
       "/v1/token-verdict": { post: { operationId: "tokenVerdict", summary: "Full signed token report: simulated buy + sell round trip, honeypot and hidden taxes (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: tbody,
         "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
+            "/v1/batch-token-verdict": { post: { operationId: "batchTokenVerdict", summary: "Batch full signed token report for 1–5 EVM/Solana tokens in parallel (0.03 USDC, x402, 40% cheaper than 5 single calls)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE } } }, "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.03" }, network: "eip155:8453", asset: USDC_BASE }, responses: { "200": { description: "batch signed report" }, "400": { description: "invalid items array" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
       "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
@@ -1285,6 +1348,7 @@ const TOOLS = [
   { name: "tx_verdict", description: "FREE. Before signing any EVM transaction, get ALLOW/WARN/BLOCK from a live simulation of that exact tx (reverts, drainer approvals, honeypot tokens). Verdict only.", inputSchema: INPUT_SCHEMA },
   { name: "token_check", description: "FREE. Token-only verdict for an ERC-20: simulates a real buy and sell-back on live state and returns ALLOW/WARN/BLOCK (honeypot, sell restriction, hidden taxes, drained liquidity). Signed.", inputSchema: TOKEN_INPUT },
   { name: "token_verdict", description: "0.01 USDC (x402, Base). Full signed token report: buy/sell simulation results, losses vs quote, round-trip loss, reasons. Charged only after the result is produced. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TOKEN_INPUT, properties: { ...TOKEN_INPUT.properties, x402_payment: { type: "string" } } } },
+  { name: "batch_token_verdict", description: "0.03 USDC (x402, Base; 40% cheaper than 5 single calls). Batch check 1–5 EVM/Solana tokens in parallel; returns one EIP-191 signed report with per-item details, counts, and worstVerdict. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...BATCH_TOKEN_INPUT, properties: { ...BATCH_TOKEN_INPUT.properties, x402_payment: { type: "string" } } } },
   { name: "tx_preflight", description: "0.01 USDC (x402, Base). Full pre-sign report: simulated asset changes, approvals granted (unlimited / to plain wallets), sell-back honeypot and hidden-tax test for every token received, reasons. Pass x402_payment (base64 PAYMENT-SIGNATURE) or send the header; without it, returns payment instructions.", inputSchema: { ...INPUT_SCHEMA, properties: { ...INPUT_SCHEMA.properties, x402_payment: { type: "string" } } } },
 ];
 async function mcp(env, req, origin, ctx) {
@@ -1312,6 +1376,12 @@ async function mcp(env, req, origin, ctx) {
         if (!sig2 && !sig1) { norm(a); out = { payment_required: true, url: origin + "/v1/preflight", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: (({ x402_payment, ...r }) => r)(a), how: "POST body to url with any x402 client (x402-fetch, x402-axios, awal), or retry this tool with x402_payment set to the PAYMENT-SIGNATURE payload. Charged only after the report is produced." }; }
         else { const r = await paid(env, origin, (({ x402_payment, ...r }) => r)(a), sig2, sig1); out = await r.json(); }
       }
+            else if (name === "batch_token_verdict") {
+        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
+        const clean = (({ x402_payment, ...r }) => r)(a);
+        if (!s2 && !s1) { normBatchToken(clean); out = { payment_required: true, url: origin + "/v1/batch-token-verdict", method: "POST", price_usdc: "0.03", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
+        else { const r = await paid(env, origin, clean, s2, s1, RES.batchToken, req); out = await r.json(); }
+      }
       else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
       else if (name === "typed_data_check") { out = await typedDataCheck(a); await signReport(env, origin, "typed-data-check", a, out); }
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
@@ -1330,6 +1400,9 @@ export default {
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
+      if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }
+      if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
+      if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }
       if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
       if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await typedDataCheck(b); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
@@ -1350,7 +1423,7 @@ export default {
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
-      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
+      if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });
       if (p === "/openapi.json") return J(openapi(origin));
       if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }

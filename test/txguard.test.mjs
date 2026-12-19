@@ -957,7 +957,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 6);
+    assert.equal(names.length, 7);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
@@ -983,5 +983,95 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     const cj = await cr.json();
     assert.equal(cj.result.structuredContent.verdict, "BLOCK");
     assert.ok(cj.result.structuredContent.reasonCodes.includes("SEAPORT_ZERO_CONSIDERATION"));
+  });
+});
+
+describe("Batch token verdict, playground & SDK (0.7.0)", () => {
+  it("POST /v1/batch-token-verdict without payment returns HTTP 402 with 0.03 USDC (30000) x402 terms", async () => {
+    const r = await callWorker("/v1/batch-token-verdict", { method: "POST", body: {} });
+    assert.equal(r.status, 402);
+    const j = await r.json();
+    assert.equal(j.accepts[0].maxAmountRequired, "30000");
+    assert.equal(j.price, "0.03 USDC on Base");
+    const v2 = JSON.parse(Buffer.from(r.headers.get("payment-required"), "base64").toString("utf8"));
+    assert.equal(v2.accepts[0].amount, "30000");
+  });
+
+  it("POST /v1/batch-token-verdict rejects 0 or >5 items with HTTP 400", async () => {
+    const r0 = await callWorker("/v1/batch-token-verdict", { method: "POST", body: { items: [] } });
+    assert.equal(r0.status, 400);
+    const six = Array.from({ length: 6 }, () => ({ chain: "base", token: USDC_BASE }));
+    const r6 = await callWorker("/v1/batch-token-verdict", { method: "POST", body: { items: six } });
+    assert.equal(r6.status, 400);
+  });
+
+  it("POST /v1/batch-token-verdict with valid x402 payment executes items in parallel and computes worstVerdict", async () => {
+    const PROBE = "0x00000000000000000000000000000000deadbeef";
+    mockFetch((url, { bodyJson }) => {
+      if (url.includes("facilitator.payai.network/verify")) return { isValid: true, payer: WALLET };
+      if (url.includes("facilitator.payai.network/settle")) return { success: true, transaction: "0xabc", network: "eip155:8453", payer: WALLET };
+      if (url.includes("aggregator-api.kyberswap.com")) {
+        if (url.includes("/routes")) {
+          const isBuy = url.includes("tokenIn=0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+          return { code: 0, data: { routeSummary: { amountIn: isBuy ? "2000000000000000" : "1000000000000000000", amountOut: isBuy ? "1000000000000000000" : "1990000000000000" } } };
+        }
+        return { code: 0, data: { routerAddress: CONTRACT_SPENDER, data: "0xdeadbeef", transactionValue: "0" } };
+      }
+      if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" }));
+      if (bodyJson?.method === "eth_getCode") {
+        // TOKEN_ADDR has no code -> BLOCK; USDC_BASE has code -> ALLOW
+        const target = bodyJson.params?.[0]?.toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: target === TOKEN_ADDR.toLowerCase() ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        const calls = bodyJson.params[0].blockStateCalls[0].calls;
+        if (calls.length === 2) {
+          return { jsonrpc: "2.0", id: 1, result: [{ number: "0x400", calls: [{ status: "0x1", logs: [{ address: USDC_BASE, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] }, { status: "0x1", returnData: padUint(1000000000000000000n), logs: [] }] }] };
+        }
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x400", calls: [{ status: "0x1", logs: [{ address: USDC_BASE, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] }, { status: "0x1", logs: [] }, { status: "0x1", logs: [{ address: "0x4200000000000000000000000000000000000006", topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1990000000000000n) }] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const fakePayment = Buffer.from(JSON.stringify({ x402Version: 2, payload: {} })).toString("base64");
+    const r = await callWorker("/v1/batch-token-verdict", {
+      method: "POST",
+      headers: { "payment-signature": fakePayment },
+      body: { items: [{ chain: "base", token: USDC_BASE }, { chain: "base", token: TOKEN_ADDR }] },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.worstVerdict, "BLOCK");
+    assert.equal(j.verdict, "BLOCK");
+    assert.equal(j.total, 2);
+    assert.equal(j.counts.ALLOW, 1);
+    assert.equal(j.counts.BLOCK, 1);
+    assert.ok(j.attestation?.signature);
+  });
+
+  it("MCP batch_token_verdict returns 0.03 USDC payment instructions when unpaid", async () => {
+    const r = await callWorker("/mcp", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "batch_token_verdict", arguments: { items: [{ chain: "base", token: USDC_BASE }] } } },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.structuredContent.payment_required, true);
+    assert.equal(j.result.structuredContent.price_usdc, "0.03");
+  });
+
+  it("GET /try, GET /sdk/txguard.mjs, and GET /.well-known/x402 (3 paid endpoints) return 200", async () => {
+    const [tryR, sdkR, x402R] = await Promise.all([
+      callWorker("/try"),
+      callWorker("/sdk/txguard.mjs"),
+      callWorker("/.well-known/x402"),
+    ]);
+    assert.equal(tryR.status, 200);
+    assert.match(tryR.headers.get("content-type"), /text\/html/);
+    assert.equal(sdkR.status, 200);
+    assert.match(sdkR.headers.get("content-type"), /javascript/);
+    assert.equal(x402R.status, 200);
+    const x = await x402R.json();
+    assert.equal(x.resources.length, 3);
+    assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
