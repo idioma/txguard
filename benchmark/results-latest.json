@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-12-19T13:17:57.637Z",
+ "generatedAt": "2026-12-19T13:19:57.627Z",
  "summary": {
   "cases": 14,
-  "passed": 13,
-  "medianLatencyMs": 542
+  "passed": 14,
+  "medianLatencyMs": 109
  },
  "results": [
   {
@@ -24,8 +24,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 72479220,
-    "latencyMs": 3562,
+    "block": 72479891,
+    "latencyMs": 3626,
     "attempts": 1,
     "signed": true
    },
@@ -49,8 +49,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 140263555,
-    "latencyMs": 1060,
+    "block": 140263852,
+    "latencyMs": 90,
     "attempts": 1,
     "signed": true
    },
@@ -73,8 +73,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26664652,
-    "latencyMs": 3093,
+    "block": 26664663,
+    "latencyMs": 3053,
     "attempts": 1,
     "signed": true
    },
@@ -98,7 +98,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 45,
+    "latencyMs": 50,
     "attempts": 1,
     "signed": true
    },
@@ -121,8 +121,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 72479288,
-    "latencyMs": 3682,
+    "block": 72479954,
+    "latencyMs": 3381,
     "attempts": 1,
     "signed": true
    },
@@ -145,8 +145,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 140263586,
-    "latencyMs": 542,
+    "block": 140263880,
+    "latencyMs": 73,
     "attempts": 1,
     "signed": true
    },
@@ -169,8 +169,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 140263590,
-    "latencyMs": 541,
+    "block": 140263884,
+    "latencyMs": 135,
     "attempts": 1,
     "signed": true
    },
@@ -190,14 +190,16 @@
    ],
    "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')",
    "txguard": {
-    "verdict": "ERROR: routing service unavailable, try again",
-    "reasonCodes": [],
-    "block": null,
-    "latencyMs": 3891,
-    "attempts": 3,
-    "signed": false
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "ROUND_TRIP_LOSS_SEVERE"
+    ],
+    "block": 72480034,
+    "latencyMs": 3485,
+    "attempts": 2,
+    "signed": true
    },
-   "pass": false
+   "pass": true
   },
   {
    "id": "T9",
@@ -216,8 +218,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 140263650,
-    "latencyMs": 1171,
+    "block": 140263917,
+    "latencyMs": 1203,
     "attempts": 1,
     "signed": true
    },
@@ -241,7 +243,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 56,
+    "latencyMs": 37,
     "attempts": 1,
     "signed": true
    },
@@ -268,8 +270,8 @@
      "UNLIMITED_APPROVAL_TO_EOA",
      "APPROVAL_TO_EOA"
     ],
-    "block": 72479480,
-    "latencyMs": 106,
+    "block": 72480080,
+    "latencyMs": 109,
     "attempts": 1,
     "signed": true
    },
@@ -294,8 +296,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 72479488,
-    "latencyMs": 69,
+    "block": 72480088,
+    "latencyMs": 96,
     "attempts": 1,
     "signed": true
    },
@@ -321,8 +323,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 72479496,
-    "latencyMs": 60,
+    "block": 72480096,
+    "latencyMs": 35,
     "attempts": 1,
     "signed": true
    },
@@ -348,8 +350,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 72479504,
-    "latencyMs": 37,
+    "block": 72480104,
+    "latencyMs": 53,
     "attempts": 1,
     "signed": true
    },
