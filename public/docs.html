@@ -27,7 +27,7 @@ th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--bd)}th{back
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 1.4.0</a>
+  <a class="brand" href="/">TxGuard 1.5.0</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs"><b>Docs</b></a><a href="/try">Playground</a><a href="/compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
   </div>
@@ -107,6 +107,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/batch-token-verdict</code></td><td>$0.03</td><td>Batch 1–5 tokens in parallel (40% cheaper than 5 single calls)</td></tr>
     <tr><td><code>POST /v1/typed-data-report</code></td><td>$0.01</td><td>Full signed EIP-712 forensic report (spender bytecode/proxy + verifyingContract token metadata)</td></tr>
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
+    <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
   </table>
   <p class="sub" style="margin-top:8px">Discovery: <a href="/.well-known/x402">/.well-known/x402</a> · <a href="/openapi.json">/openapi.json</a> · <a href="/llms.txt">/llms.txt</a>. Unpaid calls return HTTP <code>402</code> with x402 v1/v2 payment terms; settlement happens only after computation succeeds.</p>
 
@@ -126,7 +127,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
   </table>
   <p class="sub" style="margin-top:8px">Any explicit <code>policy</code> fields passed by the caller override preset defaults; every response includes <code>policyPreset</code> and <code>effectivePolicy</code> for auditability.</p>
 </div></main>
-<footer><div class="wrap">TxGuard 1.4.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 1.5.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

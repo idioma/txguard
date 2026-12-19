@@ -1,6 +1,6 @@
 {
  "title": "TxGuard benchmark",
- "generatedAt": "2026-12-19T12:46:41.241Z",
+ "generatedAt": "2026-12-19T13:17:57.637Z",
  "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
  "limitations": [
   "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -10,8 +10,8 @@
  ],
  "txguardSummary": {
   "cases": 14,
-  "passed": 14,
-  "medianLatencyMs": 280
+  "passed": 13,
+  "medianLatencyMs": 542
  },
  "competitor": {
   "name": "Token Verdict (AX1 Console, console.ax1.vc)",
@@ -202,5 +202,5 @@
   "details": "/extra-checks.json",
   "reproduce": "node benchmark/run-extra-checks.mjs"
  },
- "txguardVersion": "1.0.1"
+ "txguardVersion": "1.5.0"
 }

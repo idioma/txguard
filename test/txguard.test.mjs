@@ -1071,7 +1071,7 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.match(sdkR.headers.get("content-type"), /javascript/);
     assert.equal(x402R.status, 200);
     const x = await x402R.json();
-    assert.equal(x.resources.length, 5);
+    assert.equal(x.resources.length, 6);
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
@@ -1347,7 +1347,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.4.0"));
+    assert.ok(body.includes("TxGuard 1.5.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1912,5 +1912,68 @@ describe("Transaction Bundle Policy Guard & #proof Verifier (1.4.0)", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.ok(Array.isArray(j.steps));
+  });
+});
+
+describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
+  const PAID_PATHS = [
+    ["/v1/preflight", "10000"],
+    ["/v1/token-verdict", "10000"],
+    ["/v1/batch-token-verdict", "30000"],
+    ["/v1/typed-data-report", "10000"],
+    ["/v1/guard-report", "10000"],
+    ["/v1/batch-guard-report", "30000"],
+  ];
+
+  it("POST /v1/batch-guard-report returns HTTP 402 with 0.03 USDC Base terms & Bazaar outputSchema", async () => {
+    const r = await callWorker("/v1/batch-guard-report", { method: "POST", body: {} });
+    assert.equal(r.status, 402);
+    const j = await r.json();
+    assert.equal(j.accepts[0].maxAmountRequired, "30000");
+    assert.equal(j.accepts[0].mimeType, "application/json");
+    assert.ok(j.accepts[0].description.length > 20);
+    assert.ok(j.accepts[0].outputSchema?.input?.bodyFields?.txs);
+    assert.ok(j.accepts[0].outputSchema?.output?.riskScore);
+  });
+
+  it("GET /.well-known/x402 lists all 6 paid endpoints with rich Bazaar discovery metadata", async () => {
+    const r = await callWorker("/.well-known/x402");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.resources.length, 6);
+    assert.equal(j.endpoints.length, 6);
+    for (const ep of j.endpoints) {
+      assert.equal(ep.mimeType, "application/json");
+      assert.ok(ep.description.length > 15);
+      assert.ok(ep.outputSchema?.input?.bodyFields);
+      assert.ok(ep.outputSchema?.output?.verdict);
+    }
+  });
+
+  it("every one of the 6 paid endpoints returns HTTP 402 with valid Bazaar outputSchema", async () => {
+    for (const [path, expectedAmt] of PAID_PATHS) {
+      const r = await callWorker(path, { method: "POST", body: {} });
+      assert.equal(r.status, 402, path + " should return 402");
+      const j = await r.json();
+      assert.equal(j.accepts[0].maxAmountRequired, expectedAmt, path + " amount mismatch");
+      assert.equal(j.accepts[0].mimeType, "application/json", path + " mimeType");
+      assert.ok(j.accepts[0].outputSchema?.input?.bodyFields, path + " input schema");
+      assert.ok(j.accepts[0].outputSchema?.output?.riskScore, path + " output schema");
+    }
+  });
+
+  it("GET /openapi.json documents /v1/batch-guard and /v1/batch-guard-report", async () => {
+    const r = await callWorker("/openapi.json");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.paths["/v1/batch-guard"]);
+    assert.ok(j.paths["/v1/batch-guard-report"]);
+  });
+
+  it("GET /health reports version 1.5.0", async () => {
+    const r = await callWorker("/health");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.version, "1.5.0");
   });
 });
