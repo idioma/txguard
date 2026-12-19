@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -206,17 +206,103 @@ async function solPreflight(txB64, full) {
   return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };
 }
 
+
+// ---------- Verified DeFi Protocol Directory & Drainer/Admin Selector Intelligence (1.3.0) ----------
+const KNOWN_PROTOCOLS = {
+  "0x000000000022d473030f116ddee9f6b43ac78ba3": { name: "Uniswap Permit2", category: "approval-router" },
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { name: "Uniswap Universal Router", category: "dex-router" },
+  "0x6ff5693b99212da76ad316178a184ab56d299b43": { name: "Uniswap Universal Router (Base)", category: "dex-router" },
+  "0x2626664c2603336e57b271c5c0b26f421741e481": { name: "Uniswap SwapRouter02 (Base)", category: "dex-router" },
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": { name: "Aerodrome Router (Base)", category: "dex-router" },
+  "0x111111125421ca6dc452d289314280a0f8842a65": { name: "1inch Aggregation Router v6", category: "dex-aggregator" },
+  "0xa238dd80c259a72e81d7e4664a9801593f98d1c5": { name: "Aave V3 Pool (Base)", category: "lending" },
+  "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { name: "USD Coin (Base USDC)", category: "stablecoin" },
+  "0x4200000000000000000000000000000000000006": { name: "Wrapped Ether (WETH)", category: "wrapped-native" },
+  "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": { name: "USD Coin (Ethereum USDC)", category: "stablecoin" },
+  "0xdac17f958d2ee523a2206206994597c13d831ec7": { name: "Tether USD (Ethereum USDT)", category: "stablecoin" },
+  "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": { name: "Wrapped Ether (Ethereum WETH)", category: "wrapped-native" },
+};
+function lookupKnownProtocol(addr) {
+  if (!addr || typeof addr !== "string") return null;
+  return KNOWN_PROTOCOLS[addr.toLowerCase()] || null;
+}
+
+const ADMIN_SELECTORS = new Set(["0xf2fde38b", "0x3659cfe6", "0x4f1ef286"]);
+const MULTICALL_SELECTORS = new Set(["0xac9650d8", "0x5ae401dc", "0x252dba42"]);
+
+async function inspectDrainerAndAdminSelectors(chain, tx) {
+  const findings = []; // { lv, code, msg }
+  let matchedProto = lookupKnownProtocol(tx.to);
+  const d = typeof tx.data === "string" ? tx.data.toLowerCase() : "";
+  if (!d || d.length < 10) return { findings, knownProtocol: matchedProto };
+  const sel = d.slice(0, 10);
+
+  // 1. setApprovalForAll(address operator, bool approved)
+  if (sel === "0xa22cb465" && d.length >= 138) {
+    const operator = "0x" + d.slice(34, 74);
+    const approved = BigInt("0x" + d.slice(74, 138)) !== 0n;
+    if (approved) {
+      const opProto = lookupKnownProtocol(operator);
+      if (opProto) {
+        matchedProto = opProto;
+        findings.push({ lv: 0, code: "KNOWN_PROTOCOL_APPROVAL", msg: "setApprovalForAll targets verified protocol " + opProto.name + " (" + operator + ")" });
+      } else {
+        const opCode = await rpc(chain, "eth_getCode", [operator, "latest"]).catch(() => null);
+        if (opCode === "0x") {
+          findings.push({ lv: 2, code: "NFT_SET_APPROVAL_FOR_ALL_TO_EOA", msg: "setApprovalForAll(true) grants full NFT control to plain EOA wallet " + operator + " (drainer pattern)" });
+        } else {
+          findings.push({ lv: 1, code: "NFT_SET_APPROVAL_FOR_ALL", msg: "setApprovalForAll(true) grants full NFT control to unverified contract " + operator });
+        }
+      }
+    }
+  }
+
+  // 2. Permit2 approve(address token, address spender, uint160 amount, uint48 exp) & ERC-2612 permit(owner, spender, ...)
+  if ((sel === "0x87517c45" || sel === "0xd505accf") && d.length >= 138) {
+    const spender = "0x" + d.slice(98, 138);
+    const spProto = lookupKnownProtocol(spender);
+    if (spProto) {
+      matchedProto = spProto;
+      findings.push({ lv: 0, code: "PERMIT_ONCHAIN_CALL", msg: "on-chain permit/Permit2 approval to verified protocol " + spProto.name + " (" + spender + ")" });
+    } else {
+      const spCode = await rpc(chain, "eth_getCode", [spender, "latest"]).catch(() => null);
+      if (spCode === "0x") {
+        findings.push({ lv: 2, code: "PERMIT_ONCHAIN_CALL", msg: "on-chain permit/Permit2 approval grants spending to a plain wallet " + spender + " (drainer pattern)" });
+        findings.push({ lv: 2, code: "APPROVAL_TO_EOA", msg: "approves permit spending to a plain wallet " + spender });
+      } else {
+        findings.push({ lv: 1, code: "PERMIT_ONCHAIN_CALL", msg: "on-chain permit/Permit2 approval call targeting spender " + spender });
+      }
+    }
+  }
+
+  // 3. Admin / takeover selectors
+  if (ADMIN_SELECTORS.has(sel)) {
+    const fn = sel === "0xf2fde38b" ? "transferOwnership" : sel === "0x3659cfe6" ? "upgradeTo" : "upgradeToAndCall";
+    findings.push({ lv: 1, code: "ADMIN_PRIVILEGE_CALL", msg: "admin privilege call " + fn + "() detected — verify contract authority before signing" });
+  }
+
+  // 4. Multicall batch selectors
+  if (MULTICALL_SELECTORS.has(sel)) {
+    findings.push({ lv: 0, code: "MULTICALL_BATCH_TX", msg: "multicall batch transaction selector (" + sel + ") detected" });
+  }
+
+  return { findings, knownProtocol: matchedProto };
+}
+
 async function preflight(p, full) {
   const tx = norm(p); if (tx.chain === "solana") return solPreflight(tx.transaction, full); const chain = tx.chain;
   const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null);
   const inspectP = codeP.then((cd) => inspectCall(chain, tx, !!cd && cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
-  const [res, code] = await Promise.all([simulate(chain, [call(tx)]), codeP]);
+  const selP = inspectDrainerAndAdminSelectors(chain, tx).catch(() => ({ findings: [], knownProtocol: lookupKnownProtocol(tx.to) }));
+  const [res, code, selInfo] = await Promise.all([simulate(chain, [call(tx)]), codeP, selP]);
   const c = res[0]; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
-  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest" };
+  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest", ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
+  const extraCodes = [];
+  for (const f of selInfo.findings) { bump(f.lv, f.msg); extraCodes.push(f.code); }
   if (c.status !== "0x1") {
     bump(2, "the transaction REVERTS on the current chain state" + (c.error && c.error.message ? " (" + c.error.message.slice(0, 160) + ")" : "") + "; signing it would only burn gas.");
     Object.assign(out, await inspectP);
-    return finish(out, level, reasons, full, { reverted: true });
+    return finish(out, level, reasons, full, { reverted: true }, extraCodes);
   }
   out.gasUsed = Number(BigInt(c.gasUsed || 0));
   const a = analyzeLogs(c.logs, tx.from);
@@ -230,8 +316,10 @@ async function preflight(p, full) {
   out.approvals = a.approvals.map((x) => ({ ...x, amount: x.amount != null ? x.amount.toString() : undefined, symbol: x.token ? meta[x.token]?.symbol : undefined, spenderIsContract: codes[x.spender] ? codes[x.spender] !== "0x" : null }));
   for (const x of out.approvals) {
     const isEoa = x.spenderIsContract === false;
-    if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : 1, "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : ""));
-    else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : 1, "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : " (consider approving only the amount needed)"));
+    const spProto = lookupKnownProtocol(x.spender);
+    if (spProto && !out.knownProtocol) out.knownProtocol = spProto;
+    if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : (spProto ? 0 : 1), "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : "")));
+    else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : (spProto ? 0 : 1), "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : " (consider approving only the amount needed)")));
     else if (x.kind === "erc20" && x.amount !== "0" && isEoa) bump(1, "approves bounded " + (x.symbol || "token") + " spending to a plain wallet " + x.spender);
   }
   const outs = out.assetChanges.filter((x) => x.raw.startsWith("-")), ins = out.assetChanges.filter((x) => !x.raw.startsWith("-"));
@@ -249,7 +337,7 @@ async function preflight(p, full) {
   }
   if (tx.value > 0n && out.toIsContract === false && !outs.length) bump(0, "plain native transfer to a wallet");
   Object.assign(out, await inspectP);
-  return finish(out, level, reasons, full, {});
+  return finish(out, level, reasons, full, {}, extraCodes);
 }
 // machine-readable reason codes (stable identifiers for agents)
 function codeOf(r) {
@@ -267,10 +355,11 @@ function codeOf(r) {
   if (t.includes("plain native transfer")) return "NATIVE_TRANSFER";
   return "OTHER";
 }
-function finish(out, level, reasons, full, extra) {
+function finish(out, level, reasons, full, extra, extraCodes = []) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  const codes = [...new Set(reasons.flatMap((r) => { const c = codeOf(r); return (c === "UNLIMITED_APPROVAL_TO_EOA" || c === "NFT_APPROVAL_FOR_ALL_TO_EOA") ? [c, "APPROVAL_TO_EOA"] : [c]; }))];
-  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
+  const mapped = reasons.flatMap((r) => { const c = codeOf(r); return (c === "UNLIMITED_APPROVAL_TO_EOA" || c === "NFT_APPROVAL_FOR_ALL_TO_EOA") ? [c, "APPROVAL_TO_EOA"] : [c]; });
+  const codes = [...new Set([...mapped.filter((c) => c !== "OTHER" || !extraCodes.length), ...extraCodes])];
+  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.knownProtocol ? { knownProtocol: out.knownProtocol } : {}), ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
   return { verdict, reasons, reasonCodes: codes, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
@@ -1268,7 +1357,8 @@ async function addressCheck(b) {
   const code = await rpc(chain, "eth_getCode", [addr, "latest"]);
   const isContract = !!code && code !== "0x";
   const bytecodeSize = isContract ? Math.floor((code.length - 2) / 2) : 0;
-  const known = KNOWN_ISSUERS[chain + ":" + addr] || KNOWN_GLOBAL_CONTRACTS[addr] || null;
+  const knownProto = lookupKnownProtocol(addr);
+  const known = KNOWN_ISSUERS[chain + ":" + addr] || KNOWN_GLOBAL_CONTRACTS[addr] || knownProto?.name || null;
 
   if (!isContract) {
     bump(0, "ADDRESS_EOA", "address is an externally owned account (EOA) with no deployed bytecode");
@@ -1284,7 +1374,7 @@ async function addressCheck(b) {
     if (proxy.isProxy) bump(1, "UNKNOWN_UPGRADEABLE_PROXY", "unknown upgradeable proxy contract" + (proxy.implementation ? " (implementation " + proxy.implementation + ")" : ""));
     if (level === 0 && !codes.length) bump(0, "ADDRESS_CONTRACT_OK", "deployed contract with no SELFDESTRUCT or unknown upgradeable proxy signals");
   }
-  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, proxy, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities, service: "TxGuard " + VERSION };
+  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, ...(knownProto ? { knownProtocol: knownProto } : {}), proxy, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities, service: "TxGuard " + VERSION };
 }
 
 // ---------- Paid EIP-712 Forensic Report (0.01 USDC x402 on Base) ----------
@@ -1633,6 +1723,12 @@ async function walletGuard(b, full = false) {
     }
   }
 
+  // 4b. strict preset / blockAdminCalls: block admin privilege selectors
+  const txSel = isEvm && typeof normTx.data === "string" && normTx.data.length >= 10 ? normTx.data.slice(0, 10).toLowerCase() : "";
+  if ((policyPreset === "strict" || policy.blockAdminCalls === true) && ADMIN_SELECTORS.has(txSel)) {
+    addViol("POLICY_ADMIN_CALL_BLOCKED", "admin privilege selector (" + txSel + ") blocked by strict policy");
+  }
+
   // 5. requireContractTarget
   if (needTargetCode && (!targetCode || targetCode === "0x")) {
     addViol("POLICY_EOA_TARGET_BLOCKED", "target " + normTx.to + " is an EOA (no bytecode) and policy.requireContractTarget is true");
@@ -1656,6 +1752,7 @@ async function walletGuard(b, full = false) {
     policyViolations,
     reasonCodes,
     reasons,
+    ...(txRes.knownProtocol ? { knownProtocol: txRes.knownProtocol } : {}),
     tx: txRes,
   };
   attachRiskScore(txRes);
@@ -1811,6 +1908,7 @@ export default {
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
       if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }
+      if (p === "/compare") { const r = await env.ASSETS.fetch(new Request(origin + "/compare.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }

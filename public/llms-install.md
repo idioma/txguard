@@ -86,7 +86,7 @@ curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
   -d '{"chain":"solana","transaction":"<base64-serialized-tx>"}'
 ```
 
-## Address Inspector & Paid EIP-712 Forensic Report (1.2.0)
+## Address Inspector & Paid EIP-712 Forensic Report (1.3.0)
 - Free signed address check: `POST /v1/address-check` (`address_check` MCP tool)
 - Paid EIP-712 forensic report (0.01 USDC x402): `POST /v1/typed-data-report` (`typed_data_report` MCP tool)
 

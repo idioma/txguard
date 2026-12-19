@@ -1347,7 +1347,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.2.0"));
+    assert.ok(body.includes("TxGuard 1.3.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1680,5 +1680,121 @@ describe("Risk Score Calibration, Policy Presets & /docs (1.2.0)", () => {
     assert.ok(html.includes("Integration &amp; API Hub"));
     assert.ok(html.includes("npx"));
     assert.ok(html.includes("/v1/guard-report"));
+  });
+});
+
+describe("Drainer/Admin Selector Intelligence, KNOWN_PROTOCOLS & /compare (1.3.0)", () => {
+  const WALLET = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const NFT_CONTRACT = "0x9999999999999999999999999999999999999999";
+  const EOA_DRAINER = "0x000000000000000000000000000000000000dead";
+  const UNKNOWN_CONTRACT = "0x8888888888888888888888888888888888888888";
+  const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+  const AERODROME = "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43";
+
+  function mockIntelRpc() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") {
+        const addr = (bodyJson.params?.[0] || "").toLowerCase();
+        return { jsonrpc: "2.0", id: 1, result: addr === EOA_DRAINER ? "0x" : "0x6080" };
+      }
+      if (bodyJson?.method === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x700", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      if (bodyJson?.method === "eth_getStorageAt") {
+        return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("setApprovalForAll(EOA, true) returns BLOCK with NFT_SET_APPROVAL_FOR_ALL_TO_EOA", async () => {
+    mockIntelRpc();
+    const data = "0xa22cb465" + EOA_DRAINER.slice(2).padStart(64, "0") + "1".padStart(64, "0");
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: NFT_CONTRACT, data } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("NFT_SET_APPROVAL_FOR_ALL_TO_EOA"));
+    assert.ok(j.riskScore >= 85);
+  });
+
+  it("setApprovalForAll(unknownContract, true) returns WARN with NFT_SET_APPROVAL_FOR_ALL", async () => {
+    mockIntelRpc();
+    const data = "0xa22cb465" + UNKNOWN_CONTRACT.slice(2).padStart(64, "0") + "1".padStart(64, "0");
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: NFT_CONTRACT, data } });
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("NFT_SET_APPROVAL_FOR_ALL"));
+  });
+
+  it("setApprovalForAll(knownProtocol, true) returns ALLOW with KNOWN_PROTOCOL_APPROVAL and knownProtocol", async () => {
+    mockIntelRpc();
+    const data = "0xa22cb465" + PERMIT2.slice(2).toLowerCase().padStart(64, "0") + "1".padStart(64, "0");
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: NFT_CONTRACT, data } });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.includes("KNOWN_PROTOCOL_APPROVAL"));
+    assert.equal(j.knownProtocol?.name, "Uniswap Permit2");
+  });
+
+  it("Permit2 approve(token, EOA, ...) returns BLOCK with PERMIT_ONCHAIN_CALL and APPROVAL_TO_EOA", async () => {
+    mockIntelRpc();
+    const data = "0x87517c45" + NFT_CONTRACT.slice(2).padStart(64, "0") + EOA_DRAINER.slice(2).padStart(64, "0") + "1".padStart(64, "0") + "1".padStart(64, "0");
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: PERMIT2, data } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT_ONCHAIN_CALL"));
+    assert.ok(j.reasonCodes.includes("APPROVAL_TO_EOA"));
+  });
+
+  it("transferOwnership() returns WARN with ADMIN_PRIVILEGE_CALL on /v1/verdict", async () => {
+    mockIntelRpc();
+    const data = "0xf2fde38b" + EOA_DRAINER.slice(2).padStart(64, "0");
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: UNKNOWN_CONTRACT, data } });
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("ADMIN_PRIVILEGE_CALL"));
+  });
+
+  it("upgradeTo() under /v1/guard strict preset returns BLOCK with POLICY_ADMIN_CALL_BLOCKED", async () => {
+    mockIntelRpc();
+    const data = "0x3659cfe6" + UNKNOWN_CONTRACT.slice(2).padStart(64, "0");
+    const r = await callWorker("/v1/guard", {
+      method: "POST",
+      body: { chain: "base", preset: "strict", tx: { from: WALLET, to: UNKNOWN_CONTRACT, data, value: "0" } },
+    });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("POLICY_ADMIN_CALL_BLOCKED"));
+  });
+
+  it("multicall selector (0xac9650d8) emits INFO MULTICALL_BATCH_TX", async () => {
+    mockIntelRpc();
+    const data = "0xac9650d8" + "0".repeat(64);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: WALLET, to: AERODROME, data } });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.includes("MULTICALL_BATCH_TX"));
+    assert.equal(j.knownProtocol?.name, "Aerodrome Router (Base)");
+  });
+
+  it("/v1/address-check recognizes Permit2 and attaches knownProtocol", async () => {
+    mockIntelRpc();
+    const r = await callWorker("/v1/address-check", { method: "POST", body: { chain: "base", address: PERMIT2 } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.knownProtocol?.name, "Uniswap Permit2");
+    assert.equal(j.knownProtocol?.category, "approval-router");
+  });
+
+  it("GET /compare returns HTTP 200 and public/compare.html contains comparison table", async () => {
+    const r = await callWorker("/compare");
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/);
+    const html = (await import("node:fs")).readFileSync(new URL("../public/compare.html", import.meta.url), "utf8");
+    assert.ok(html.includes("Why AI Agents Pick TxGuard"));
+    assert.ok(html.includes("Raw RPC Simulation"));
+    assert.ok(html.includes("TxGuard 1.3.0"));
   });
 });

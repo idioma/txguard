@@ -1,0 +1,102 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TxGuard 1.3.0 — Architecture Comparison</title>
+<meta name="description" content="Factual architecture comparison: Raw RPC Simulation vs Single-Chain Token APIs vs TxGuard 1.3.0 pre-sign AI agent firewall.">
+<meta name="theme-color" content="#107850"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--g:#107850;--gd:#0b5a3c;--bg:#f8faf9;--fg:#111827;--muted:#4b5563;--bd:#e5e7eb;--card:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.55}
+header{background:var(--g);color:#fff;padding:18px 20px}
+header .wrap,main .wrap,footer .wrap{max-width:980px;margin:0 auto}
+nav{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+nav a{color:#e6f4ee;text-decoration:none;font-size:14px;font-weight:500}nav a:hover{color:#fff;text-decoration:underline}
+.brand{font-weight:700;font-size:18px;color:#fff;text-decoration:none}
+main{padding:26px 20px 48px}
+h1{margin:0 0 8px;font-size:28px}h2{margin:28px 0 10px;font-size:20px;border-bottom:2px solid #d1e7dd;padding-bottom:6px;color:var(--gd)}
+.sub{color:var(--muted);margin:0 0 18px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden;font-size:13.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{background:#eef6f2;color:var(--gd);font-weight:600}
+td.hi,th.hi{background:#f0fdf4}
+.yes{color:#065f46;font-weight:700}.no{color:#991b1b;font-weight:600}.part{color:#92400e;font-weight:600}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.btn{display:inline-block;background:var(--g);color:#fff;text-decoration:none;padding:9px 15px;border-radius:8px;font-weight:600;font-size:14px}
+.btn.sec{background:#fff;color:var(--gd);border:1px solid var(--g)}
+footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
+</style></head><body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="/">TxGuard 1.3.0</a>
+  <div style="display:flex;gap:14px;flex-wrap:wrap">
+    <a href="/">Home</a><a href="/docs">Docs</a><a href="/compare"><b>Compare</b></a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
+  </div>
+</nav></div></header>
+<main><div class="wrap">
+  <h1>Why AI Agents Pick TxGuard</h1>
+  <p class="sub">A strictly factual architectural comparison between raw RPC simulation, single-chain token APIs, and <b>TxGuard 1.3.0</b>.</p>
+
+  <table>
+    <tr>
+      <th>Capability</th>
+      <th>Raw RPC Simulation<br><small>(e.g. bare <code>eth_call</code> / <code>eth_simulateV1</code>)</small></th>
+      <th>Single-Chain Token APIs<br><small>(static score / heuristic wrappers)</small></th>
+      <th class="hi">TxGuard 1.3.0<br><small>(Pre-sign AI Agent Firewall)</small></th>
+    </tr>
+    <tr>
+      <td><b>Chain coverage</b></td>
+      <td>1 RPC per integration; manual failover</td>
+      <td>Often 1 chain or token-only (no tx preflight)</td>
+      <td class="hi"><span class="yes">6 EVM chains + Solana</span> (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Solana) with multi-RPC failover</td>
+    </tr>
+    <tr>
+      <td><b>Same-block honeypot &amp; sell-tax test</b></td>
+      <td><span class="no">No</span> (caller must build DEX routing + state overrides)</td>
+      <td><span class="part">Often cached/heuristic</span></td>
+      <td class="hi"><span class="yes">Yes</span> — live state buy + sell-back simulation on EVM &amp; Jupiter round-trip + Token-2022 checks on Solana</td>
+    </tr>
+    <tr>
+      <td><b>EIP-712 &amp; NFT drainer firewall</b></td>
+      <td><span class="no">No</span> (off-chain signatures never hit RPC)</td>
+      <td><span class="no">No</span></td>
+      <td class="hi"><span class="yes">Yes</span> — Permit, Permit2, Seaport, EIP-3009, <code>setApprovalForAll</code> to EOA, admin privilege selectors, verified protocol recognition</td>
+    </tr>
+    <tr>
+      <td><b>Agent wallet policy guard &amp; presets</b></td>
+      <td><span class="no">No</span></td>
+      <td><span class="no">No</span></td>
+      <td class="hi"><span class="yes">Yes</span> — <code>POST /v1/guard</code> with <code>strict</code> / <code>balanced</code> / <code>defi-trader</code> presets, value &amp; allowance caps, allowlists/denylists</td>
+    </tr>
+    <tr>
+      <td><b>Calibrated riskScore &amp; cryptographic receipts</b></td>
+      <td><span class="no">No</span></td>
+      <td><span class="part">Unsigned JSON</span></td>
+      <td class="hi"><span class="yes">Yes</span> — <code>riskScore</code> (0–100), <code>riskLevel</code>, <code>recommendedAction</code>, EIP-191 signed by <a href="/verify"><code>0xf28447…8A25</code></a></td>
+    </tr>
+    <tr>
+      <td><b>Public reproducible benchmark</b></td>
+      <td>N/A</td>
+      <td>Rarely published</td>
+      <td class="hi"><span class="yes">14/14 passed @ 280 ms median</span> (<a href="/benchmark">/benchmark</a>) + 26/26 live extra checks (<a href="/extra-checks.json">/extra-checks.json</a>)</td>
+    </tr>
+    <tr>
+      <td><b>Agent-native protocols &amp; pricing</b></td>
+      <td>API keys + monthly plans</td>
+      <td>API keys + monthly tiers</td>
+      <td class="hi"><span class="yes">Free signed tier</span> + <b>$0.01 USDC</b> x402 pay-after-success (5 endpoints), <b>10 MCP tools</b> (remote HTTP + <code>npx -y github:idioma/txguard</code>), JS/TS/Python SDKs</td>
+    </tr>
+    <tr>
+      <td><b>License &amp; auditability</b></td>
+      <td>Varies</td>
+      <td>Closed source</td>
+      <td class="hi"><span class="yes">Open-source MIT</span> (<a href="https://github.com/idioma/txguard">github.com/idioma/txguard</a>)</td>
+    </tr>
+  </table>
+
+  <div class="cta">
+    <a class="btn" href="/try">Try Live Playground</a>
+    <a class="btn sec" href="/docs">Copy-Paste Docs &amp; MCP</a>
+    <a class="btn sec" href="/benchmark">View 14/14 Benchmark</a>
+    <a class="btn sec" href="/verify">Verify EIP-191 Signatures</a>
+    <a class="btn sec" href="https://github.com/idioma/txguard">Source on GitHub (MIT)</a>
+  </div>
+</div></main>
+<footer><div class="wrap">TxGuard 1.3.0 (MIT) · All claims above are verifiable via <a href="/benchmark">/benchmark</a>, <a href="/status">/status</a>, <a href="/verify">/verify</a>, and the MIT repository.</div></footer>
+</body></html>
