@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -70,7 +70,7 @@ async function rpcOnce(u, method, params, ms) {
   return j.result;
 }
 // Hedged requests with rate-limit failover: start the healthiest RPC, fail over immediately on HTTP 429/5xx or JSON-RPC rate-limit errors, hedge if slow.
-const HEDGE_MS = 900, SIM_HEDGE_MS = 1500, RPC_TIMEOUT_MS = 8000;
+const HEDGE_MS = 700, SIM_HEDGE_MS = 750, RPC_TIMEOUT_MS = 8000;
 async function rpc(chain, method, params) {
   const urls = orderedRpcs(chain);
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
@@ -259,18 +259,27 @@ function normToken(p) {
   if (amt < 10n ** 12n || amt > 10n ** 18n) throw new Bad("'amountNative' must be between 1e12 and 1e18 wei");
   return { chain, token: lc(token), amt };
 }
+let KS_COOLDOWN_UNTIL = 0;
 async function ksRoute(chain, tin, tout, amt, who) {
-  const id = { "user-agent": "txguard/0.2", "x-client-id": "txguard", accept: "application/json" };
-  for (let i = 0; i < 4; i++) {
+  const hasDirect = !!(CHAINS[chain]?.v2 || CHAINS[chain]?.v3);
+  if (hasDirect && Date.now() < KS_COOLDOWN_UNTIL) return undefined;
+  const id = { "user-agent": "txguard/0.6", "x-client-id": "txguard", accept: "application/json" };
+  const maxTries = hasDirect ? 1 : 3;
+  const timeoutMs = hasDirect ? 1400 : 3500;
+  for (let i = 0; i < maxTries; i++) {
     const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: tin, tokenOut: tout, amountIn: amt.toString() }).toString();
-    const rr = await fetch(u, { headers: id, signal: AbortSignal.timeout(6000) }).catch(() => null); const rj = rr ? await rr.json().catch(() => null) : null;
+    const rr = await fetch(u, { headers: id, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+    if ((!rr || rr.status === 429 || rr.status >= 500) && hasDirect) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+    const rj = rr ? await rr.json().catch(() => null) : null;
     if (rj && rj.code === 0 && rj.data) {
-      const bj = await (await fetch(KS + "/" + chain + "/api/v1/route/build", { method: "POST", headers: { ...id, "content-type": "application/json" }, body: JSON.stringify({ routeSummary: rj.data.routeSummary, sender: who, recipient: who, slippageTolerance: 5000, source: "txguard", enableGasEstimation: false }), signal: AbortSignal.timeout(6000) })).json().catch(() => null);
+      const br = await fetch(KS + "/" + chain + "/api/v1/route/build", { method: "POST", headers: { ...id, "content-type": "application/json" }, body: JSON.stringify({ routeSummary: rj.data.routeSummary, sender: who, recipient: who, slippageTolerance: 5000, source: "txguard", enableGasEstimation: false }), signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+      if ((!br || br.status === 429 || br.status >= 500) && hasDirect) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+      const bj = br ? await br.json().catch(() => null) : null;
       if (bj && bj.code === 0 && bj.data) return { quoted: BigInt(rj.data.routeSummary.amountOut), router: bj.data.routerAddress, data: bj.data.data, value: bj.data.transactionValue };
       continue;
     }
     if (rj && [4008, 4010, 4011].includes(rj.code)) return null; // route/token not found
-    await new Promise((ok) => setTimeout(ok, 300 * (i + 1) + Math.floor(Math.random() * 200))); // rate limit or transient error: retry
+    if (i + 1 < maxTries) await new Promise((ok) => setTimeout(ok, 150 * (i + 1)));
   }
   return undefined; // unknown (router unavailable)
 }
@@ -454,6 +463,28 @@ async function solTokenCheck(nt, full) {
   out.buy = { quotedTokens: buy.out.toString(), route: buy.hops, priceImpactPct: buy.impactPct };
   if (buy.slot) out.simulatedAtBlock = buy.slot;
   const sell = await jupQuote(token, WSOL, buy.out);
+  if (sell === undefined && cfg.v2) {
+    const dr = await directRoundTrip(chain, token, amt, ov, prefix).catch(() => null);
+    if (dr && dr.sellOk) {
+      const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "aggregator sell unavailable; sold directly on the V2 pool" }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    }
+    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on the direct V2 pool (honeypot or sell restriction)"); return done(); }
+  }
+  if (sell === undefined && cfg.v3) {
+    const v3 = await v3RoundTrip(chain, token, amt, ov).catch(() => null);
+    if (v3 && v3.funded && v3.buyOk && v3.got > 0n) {
+      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on its V3 pool (honeypot or sell restriction)"); return done(); }
+      const rt = pct(v3.back, v3.inAmt); out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString(), note: "aggregator sell unavailable; verified via direct V3 pool" }; out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    }
+  }
   if (sell === undefined) throw new Error("routing service unavailable, try again");
   if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "a buy is quoted but Jupiter finds no route to sell the tokens back to SOL: you may be unable to exit"); return tokenFinish(out, level, reasons, codes, full); }
   const rt = pct(sell.out, amt);
@@ -606,7 +637,7 @@ async function tokenCheck(p, full) {
   const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
   const out = { _t0: Date.now(), chain, chainId: cfg.id, token, probeAmountNativeWei: amt.toString(), method: "eth_simulateV1 round trip: fresh probe account buys the token with native coin via a KyberSwap route, then approves and sells it back to the native coin in the same block. Nothing is broadcast." };
   const codeP = rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
-  const metaP_ = token === lc(cfg.weth) ? Promise.resolve({}) : tokenMeta(chain, [token]).catch(() => ({}));
+  const metaP_ = (!full || token === lc(cfg.weth)) ? Promise.resolve({}) : tokenMeta(chain, [token]).catch(() => ({}));
   const buyP = token === lc(cfg.weth) ? Promise.resolve(undefined) : ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
   const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : inspectTokenRisk(chain, token, codeP).catch(() => null);
   const done = async () => { const risk = await riskP; if (risk) applyTokenRisk(out, risk, bump); return tokenFinish(out, level, reasons, codes, full); };
@@ -628,7 +659,22 @@ async function tokenCheck(p, full) {
       } else { out.sell = { result: "sell_reverts" }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"); }
       return done();
     }
-    if (dr && !dr.buyOk) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return done(); }
+    if (dr && !dr.buyOk && !cfg.v3) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return done(); }
+  }
+  if (buy === undefined && cfg.v3) {
+    const v3 = await v3RoundTrip(chain, token, amt, ov).catch(() => null);
+    if (v3 && v3.funded) {
+      out.fallback = "direct V3 pool " + v3.pool + " (aggregator unavailable)"; out.simulatedAtBlock = v3.block;
+      if (!v3.buyOk) { out.buy = { result: "buy_reverts", error: v3.err }; bump(2, "BUY_REVERTS", "aggregator unavailable and direct V3 buy reverts in simulation" + (v3.err ? " (" + String(v3.err).slice(0, 80) + ")" : "")); return done(); }
+      if (v3.got <= 0n) { bump(2, "BUY_NO_TOKENS", "the direct V3 buy succeeded but the probe received no tokens"); return done(); }
+      out.buy = { receivedTokens: v3.got.toString(), note: "bought directly on the V3 pool" };
+      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on its V3 pool (honeypot or sell restriction)"); return done(); }
+      const rt = pct(v3.back, v3.inAmt); out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString() }; out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    }
   }
   if (buy === undefined) throw new Error("routing service unavailable, try again");
   if (buy === null && cfg.v3) {
@@ -885,6 +931,164 @@ async function x402Check(b) {
 }
 
 
+// ---------- EIP-712 Signature Firewall (free, signed): Permit, Permit2, Seaport OrderComponents, EIP-3009 ----------
+const TYPED_DATA_SCHEMA = {
+  type: "object",
+  required: ["typedData"],
+  properties: {
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc (or chainId)" },
+    typedData: { type: "object", description: "Standard EIP-712 payload { domain, primaryType, types, message }" },
+    signer: { type: "string", description: "Optional 0x wallet address that would sign" },
+    expectedSpender: { type: "string", description: "Optional 0x spender/recipient address you expect" },
+    expectedAmount: { type: "string", description: "Optional maximum amount (base units) you expect to authorize" },
+  },
+};
+const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+const MAX_U255 = 1n << 255n;
+const MAX_U159 = 1n << 159n;
+const THIRTY_DAYS_SEC = 30n * 86400n;
+const toBigOpt = (v) => { if (v === undefined || v === null || v === "") return null; try { return BigInt(v); } catch { return null; } };
+
+async function typedDataCheck(b) {
+  if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
+  const td = (b.typedData && typeof b.typedData === "object") ? b.typedData : ((b.domain && b.message) ? b : null);
+  if (!td || typeof td.domain !== "object" || !td.domain || typeof td.message !== "object" || !td.message || typeof td.primaryType !== "string" || !td.primaryType) {
+    throw new Bad("'typedData' must be an EIP-712 object with { domain, primaryType, message }");
+  }
+  const reasons = [], codes = []; let level = 0;
+  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+
+  // Resolve requested chain & domain chainId
+  let reqChain = null, reqChainId = null;
+  if (b.chain !== undefined && b.chain !== null && String(b.chain) !== "") {
+    let c = lc(b.chain); if (BYID[c]) c = BYID[c]; if (c.startsWith("eip155:")) c = BYID[c.slice(7)] || c;
+    if (CHAINS[c]) { reqChain = c; reqChainId = CHAINS[c].id; }
+    else if (/^\d+$/.test(String(b.chain))) reqChainId = Number(b.chain);
+    else throw new Bad("unsupported chain; use one of " + Object.keys(CHAINS).join(", "));
+  }
+  const domChainId = td.domain.chainId !== undefined && td.domain.chainId !== null ? Number(td.domain.chainId) : null;
+  if (domChainId === null || Number.isNaN(domChainId)) {
+    bump(1, "TYPED_DATA_MISSING_CHAIN_ID", "EIP-712 domain is missing chainId (replay risk across chains)");
+  } else if (reqChainId !== null && domChainId !== reqChainId) {
+    bump(2, "TYPED_DATA_CHAIN_ID_MISMATCH", "EIP-712 domain.chainId (" + domChainId + ") does not match requested chain (" + reqChainId + ")");
+  }
+  const chainName = reqChain || (domChainId != null ? BYID[String(domChainId)] || null : null);
+  const vc = td.domain.verifyingContract;
+  if (!isAddr(vc)) {
+    bump(1, "TYPED_DATA_INVALID_VERIFYING_CONTRACT", "EIP-712 domain.verifyingContract is missing or not a valid 0x address");
+  } else if (chainName && CHAINS[chainName]) {
+    // Fast best-effort bytecode check (never blocks on RPC error)
+    const code = await Promise.race([
+      rpc(chainName, "eth_getCode", [vc, "latest"]).catch(() => null),
+      new Promise((r) => setTimeout(() => r(null), 800)),
+    ]);
+    if (code === "0x") bump(1, "VERIFYING_CONTRACT_NO_CODE", "verifyingContract " + vc + " has no deployed bytecode on " + chainName);
+  }
+
+  const pt = td.primaryType;
+  const msg = td.message;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const expSpender = isAddr(b.expectedSpender) ? lc(b.expectedSpender) : null;
+  const expAmount = toBigOpt(b.expectedAmount);
+  const summary = { kind: pt, domainName: td.domain.name || null, verifyingContract: isAddr(vc) ? vc : null };
+
+  const checkDeadline = (dl, label) => {
+    if (dl === null || dl === 0n) return;
+    if (dl <= now) bump(2, "PERMIT_EXPIRED", label + " (" + dl.toString() + ") is already expired");
+    else if (dl > now + THIRTY_DAYS_SEC) bump(1, "PERMIT_LONG_DEADLINE", label + " is valid for more than 30 days");
+  };
+
+  if (pt === "Permit") {
+    const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
+    const isDai = msg.allowed !== undefined && msg.value === undefined;
+    const val = isDai ? (msg.allowed ? MAX_U255 : 0n) : toBigOpt(msg.value);
+    const dl = toBigOpt(msg.deadline ?? msg.expiry);
+    summary.spender = spender; summary.amount = isDai ? (msg.allowed ? "unlimited (DAI allowed=true)" : "0") : (val !== null ? val.toString() : null); summary.deadline = dl !== null ? dl.toString() : null;
+    if (!spender || spender === ZERO_ADDR) bump(2, "PERMIT_ZERO_SPENDER", "Permit spender is missing or zero address");
+    else if (expSpender && spender !== expSpender) bump(2, "PERMIT_SPENDER_MISMATCH", "Permit spender " + spender + " does not match expectedSpender " + expSpender);
+    if (val !== null && expAmount !== null && val > expAmount) bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", "Permit amount (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
+    if ((val !== null && val >= MAX_U255) || (isDai && msg.allowed === true)) {
+      if (!expSpender || spender !== expSpender) bump(1, "PERMIT_UNLIMITED_APPROVAL", "Permit grants unlimited token allowance to an unverified spender");
+    }
+    checkDeadline(dl, "Permit deadline");
+  } else if (pt === "PermitSingle" || pt === "PermitBatch") {
+    const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
+    const sigDl = toBigOpt(msg.sigDeadline);
+    const items = pt === "PermitBatch" ? (Array.isArray(msg.details) ? msg.details : []) : (msg.details ? [msg.details] : []);
+    summary.spender = spender; summary.sigDeadline = sigDl !== null ? sigDl.toString() : null; summary.itemCount = items.length;
+    if (!spender || spender === ZERO_ADDR) bump(2, "PERMIT_ZERO_SPENDER", pt + " spender is missing or zero address");
+    else if (expSpender && spender !== expSpender) bump(2, "PERMIT_SPENDER_MISMATCH", pt + " spender " + spender + " does not match expectedSpender " + expSpender);
+    checkDeadline(sigDl, pt + " sigDeadline");
+    let anyUnlimited = false, anyExceeds = false, anyExp = false, anyLong = false;
+    for (const it of items) {
+      const a = toBigOpt(it?.amount);
+      const ex = toBigOpt(it?.expiration);
+      if (a !== null && expAmount !== null && a > expAmount) anyExceeds = true;
+      if (a !== null && a >= MAX_U159) anyUnlimited = true;
+      if (ex !== null && ex > 0n) { if (ex <= now) anyExp = true; else if (ex > now + THIRTY_DAYS_SEC) anyLong = true; }
+    }
+    if (anyExceeds) bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", pt + " amount exceeds expectedAmount");
+    if (anyUnlimited && (!expSpender || spender !== expSpender)) bump(1, "PERMIT_UNLIMITED_APPROVAL", pt + " grants unlimited uint160 allowance to an unverified spender");
+    if (anyExp) bump(2, "PERMIT_EXPIRED", pt + " item expiration is already expired");
+    else if (anyLong) bump(1, "PERMIT_LONG_DEADLINE", pt + " item expiration is longer than 30 days");
+  } else if (pt === "OrderComponents") {
+    const offer = Array.isArray(msg.offer) ? msg.offer : [];
+    const cons = Array.isArray(msg.consideration) ? msg.consideration : [];
+    const offerer = isAddr(msg.offerer) ? lc(msg.offerer) : (isAddr(b.signer) ? lc(b.signer) : null);
+    const endTime = toBigOpt(msg.endTime);
+    summary.offerer = offerer; summary.offerCount = offer.length; summary.considerationCount = cons.length; summary.endTime = endTime !== null ? endTime.toString() : null;
+    if (offer.length > 0) {
+      const hasReturnToOfferer = cons.some((c) => {
+        const amt = toBigOpt(c?.startAmount) ?? toBigOpt(c?.endAmount) ?? 0n;
+        const rec = isAddr(c?.recipient) ? lc(c.recipient) : null;
+        return amt > 0n && (!offerer || !rec || rec === offerer);
+      });
+      if (cons.length === 0 || !hasReturnToOfferer) {
+        bump(2, "SEAPORT_ZERO_CONSIDERATION", "Seaport OrderComponents offers " + offer.length + " asset(s) while returning zero consideration to the offerer (drainer signature)");
+      }
+    }
+    if (endTime !== null && endTime > 0n && endTime <= now) bump(2, "ORDER_EXPIRED", "Seaport order endTime is already expired");
+  } else if (pt === "TransferWithAuthorization" || pt === "ReceiveWithAuthorization") {
+    const to = isAddr(msg.to) ? lc(msg.to) : null;
+    const val = toBigOpt(msg.value);
+    const vb = toBigOpt(msg.validBefore);
+    summary.recipient = to; summary.amount = val !== null ? val.toString() : null; summary.validBefore = vb !== null ? vb.toString() : null;
+    if (!to || to === ZERO_ADDR) bump(2, "EIP3009_ZERO_RECIPIENT", pt + " recipient 'to' is missing or zero address");
+    else if (expSpender && to !== expSpender) bump(2, "EIP3009_RECIPIENT_MISMATCH", pt + " recipient " + to + " does not match expectedSpender " + expSpender);
+    if (val !== null && expAmount !== null && val > expAmount) bump(2, "EIP3009_AMOUNT_EXCEEDS_EXPECTED", pt + " value (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
+    if (vb !== null && vb <= now) bump(2, "EIP3009_EXPIRED", pt + " validBefore (" + vb.toString() + ") is already expired");
+  } else if (pt === "PermitTransferFrom" || pt === "PermitWitnessTransferFrom") {
+    const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
+    const dl = toBigOpt(msg.deadline);
+    const perm = Array.isArray(msg.permitted) ? msg.permitted : (msg.permitted ? [msg.permitted] : []);
+    summary.spender = spender; summary.deadline = dl !== null ? dl.toString() : null; summary.permittedCount = perm.length;
+    if (!spender || spender === ZERO_ADDR) bump(2, "PERMIT_ZERO_SPENDER", pt + " spender is missing or zero address");
+    else if (expSpender && spender !== expSpender) bump(2, "PERMIT_SPENDER_MISMATCH", pt + " spender " + spender + " does not match expectedSpender " + expSpender);
+    for (const p of perm) {
+      const a = toBigOpt(p?.amount);
+      if (a !== null && expAmount !== null && a > expAmount) { bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", pt + " amount exceeds expectedAmount"); break; }
+    }
+    checkDeadline(dl, pt + " deadline");
+    if (pt === "PermitTransferFrom") bump(1, "PERMIT2_UNBOUND_RECIPIENT", "PermitTransferFrom binds spender but not final recipient; prefer PermitWitnessTransferFrom");
+  } else {
+    bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized EIP-712 primaryType '" + pt + "'; only domain sanity checks were applied");
+  }
+
+  if (level === 0 && !codes.length) bump(0, "TYPED_DATA_OK", "EIP-712 typed data passed domain and payload safety checks");
+  const verdict = ["ALLOW", "WARN", "BLOCK"][level];
+  return {
+    verdict,
+    findings: reasons.filter((r) => !r.startsWith("INFO:")).length,
+    reasons,
+    reasonCodes: codes,
+    chain: chainName,
+    chainId: domChainId ?? reqChainId,
+    primaryType: pt,
+    summary,
+    service: "TxGuard " + VERSION,
+  };
+}
+
 // ---------- calldata decoding (informational, never changes the verdict) + proxy implementation lookup ----------
 const DEC_ABI = parseAbi([
   "function transfer(address to, uint256 amount)", "function transferFrom(address from, address to, uint256 amount)", "function approve(address spender, uint256 amount)",
@@ -1070,11 +1274,13 @@ function openapi(origin) {
         "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
       "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
 }
 
 // ---------- MCP ----------
 const TOOLS = [
+  { name: "typed_data_check", description: "FREE, signed. EIP-712 signature firewall: before signing off-chain typed data (ERC-2612/DAI Permit, Permit2 PermitSingle/Batch/TransferFrom, Seaport OrderComponents, EIP-3009), checks domain chainId, unlimited approvals, spender/amount mismatches, expired deadlines, and zero-consideration Seaport drains. Input: {chain?, typedData, signer?, expectedSpender?, expectedAmount?}.", inputSchema: TYPED_DATA_SCHEMA },
   { name: "x402_check", description: "FREE, signed. Before signing an x402 'exact' payment, check the EIP-3009 authorization (transferWithAuthorization / receiveWithAuthorization) against the quote you meant to pay: recipient, amount, asset, network, validity window, nonce already used or canceled, and signature if provided. Input: {chain?, asset?, authorization? | typed_data? | to+data?, signature?, expected_quote?}.", inputSchema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token verifying the authorization, e.g. USDC on Base 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object" }, to: { type: "string" }, data: { type: "string" }, signature: { type: "string" }, expected_quote: { type: "object", description: "accepts[] entry of the 402 response: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } },
   { name: "tx_verdict", description: "FREE. Before signing any EVM transaction, get ALLOW/WARN/BLOCK from a live simulation of that exact tx (reverts, drainer approvals, honeypot tokens). Verdict only.", inputSchema: INPUT_SCHEMA },
   { name: "token_check", description: "FREE. Token-only verdict for an ERC-20: simulates a real buy and sell-back on live state and returns ALLOW/WARN/BLOCK (honeypot, sell restriction, hidden taxes, drained liquidity). Signed.", inputSchema: TOKEN_INPUT },
@@ -1107,6 +1313,7 @@ async function mcp(env, req, origin, ctx) {
         else { const r = await paid(env, origin, (({ x402_payment, ...r }) => r)(a), sig2, sig1); out = await r.json(); }
       }
       else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
+      else if (name === "typed_data_check") { out = await typedDataCheck(a); await signReport(env, origin, "typed-data-check", a, out); }
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
       return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
     } catch (e) { return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true }); }
@@ -1124,6 +1331,7 @@ export default {
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
       if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
+      if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await typedDataCheck(b); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); return html("Verify TxGuard signatures", "<h1>Verify a TxGuard attestation</h1><p>Every verdict and report carries an <code>attestation</code> signed with EIP-191 personal_sign by the dedicated TxGuard signer <code>" + SIGNER_ADDRESS + "</code> (not the payment wallet).</p><ol>" + VERIFY_DOC.steps.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol><p>Message format: <code>" + esc(VERIFY_DOC.messageFormat) + "</code></p><p>Canonical JSON: " + esc(VERIFY_DOC.canonicalJson) + ".</p><p>JSON: <a href='/verify?format=json'>/verify?format=json</a></p>"); }
       if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
       if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }

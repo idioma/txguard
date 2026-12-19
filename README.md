@@ -73,3 +73,7 @@ License: MIT
 ## 0.5.0 Highlights
 - **Deeper EVM token risk signals (Issue #2):** parallel on-chain checks for upgradeable proxies (known issuers like USDC/USDT/cbBTC emit `TOKEN_PROXY_KNOWN_ISSUER` as INFO; unknown proxies emit `TOKEN_UPGRADEABLE_PROXY` as WARN), `paused()` (`TOKEN_PAUSED`), `owner()` renounced check (`OWNER_RENOUNCED`), and instruction-aware bytecode scan for `SELFDESTRUCT` and admin selectors (blacklist, pause, mint, fee-setter).
 - **RPC rate-limit failover:** automatic detection of HTTP 429 / JSON-RPC rate-limit errors with 60s per-URL cooldown and expanded Base RPC pool.
+
+## 0.6.0 Highlights
+- **EIP-712 Signature Firewall (`POST /v1/typed-data-check` + MCP `typed_data_check`, free & EIP-191 signed):** catches phishing/drainer off-chain signatures before signing — ERC-2612/DAI `Permit`, Permit2 `PermitSingle`/`PermitBatch`/`PermitTransferFrom`, Seaport `OrderComponents` zero-consideration drains, and EIP-3009 authorizations.
+- **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.

@@ -815,3 +815,173 @@ describe("RPC rate-limit failover & deeper token risk signals (0.5.0 / Issue #2)
     assert.ok(seenUrls.some((u) => u.includes("blockpi") || u.includes("publicnode") || u.includes("meowrpc")), "must fail over to healthy backup RPC");
   });
 });
+
+describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_check)", () => {
+  const FUTURE = String(Math.floor(Date.now() / 1000) + 3600);
+  const PAST = String(Math.floor(Date.now() / 1000) - 3600);
+
+  function mockCodeOk() {
+    mockFetch((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("safe bounded ERC-2612 Permit returns ALLOW + EIP-191 attestation", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        expectedSpender: CONTRACT_SPENDER,
+        expectedAmount: "1000000",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: CONTRACT_SPENDER, value: "1000000", nonce: 0, deadline: FUTURE },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.findings, 0);
+    assert.ok(j.attestation?.signature);
+  });
+
+  it("unlimited Permit to unknown spender returns WARN (PERMIT_UNLIMITED_APPROVAL)", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: EOA_SPENDER, value: ((1n << 256n) - 1n).toString(), nonce: 0, deadline: FUTURE },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("PERMIT_UNLIMITED_APPROVAL"));
+  });
+
+  it("Permit with expectedSpender mismatch returns BLOCK (PERMIT_SPENDER_MISMATCH)", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        expectedSpender: CONTRACT_SPENDER,
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: EOA_SPENDER, value: "1000000", nonce: 0, deadline: FUTURE },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT_SPENDER_MISMATCH"));
+  });
+
+  it("expired Permit deadline returns BLOCK (PERMIT_EXPIRED)", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: CONTRACT_SPENDER, value: "1000000", nonce: 0, deadline: PAST },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT_EXPIRED"));
+  });
+
+  it("Seaport zero-consideration drain order returns BLOCK (SEAPORT_ZERO_CONSIDERATION)", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "ethereum",
+        signer: WALLET,
+        typedData: {
+          domain: { name: "Seaport", version: "1.6", chainId: 1, verifyingContract: "0x0000000000000068F116a894984e2DB1123eB395" },
+          primaryType: "OrderComponents",
+          message: {
+            offerer: WALLET,
+            offer: [{ itemType: 2, token: TOKEN_ADDR, identifierOrCriteria: "1", startAmount: "1", endAmount: "1" }],
+            consideration: [],
+            endTime: FUTURE,
+          },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SEAPORT_ZERO_CONSIDERATION"));
+  });
+
+  it("domain chainId mismatch returns BLOCK (TYPED_DATA_CHAIN_ID_MISMATCH)", async () => {
+    mockCodeOk();
+    const r = await callWorker("/v1/typed-data-check", {
+      method: "POST",
+      body: {
+        chain: "base",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 1, verifyingContract: USDC_BASE },
+          primaryType: "Permit",
+          message: { owner: WALLET, spender: CONTRACT_SPENDER, value: "1000000", nonce: 0, deadline: FUTURE },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("TYPED_DATA_CHAIN_ID_MISMATCH"));
+  });
+
+  it("MCP tools/list exposes typed_data_check (6 tools) and tools/call executes it", async () => {
+    mockCodeOk();
+    const lr = await callWorker("/mcp", { method: "POST", body: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} } });
+    assert.equal(lr.status, 200);
+    const lj = await lr.json();
+    const names = lj.result.tools.map((t) => t.name);
+    assert.equal(names.length, 6);
+    assert.ok(names.includes("typed_data_check"));
+
+    const cr = await callWorker("/mcp", {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "typed_data_check",
+          arguments: {
+            chain: "ethereum",
+            typedData: {
+              domain: { name: "Seaport", version: "1.6", chainId: 1, verifyingContract: "0x0000000000000068F116a894984e2DB1123eB395" },
+              primaryType: "OrderComponents",
+              message: { offerer: WALLET, offer: [{ itemType: 2, token: TOKEN_ADDR, startAmount: "1" }], consideration: [], endTime: FUTURE },
+            },
+          },
+        },
+      },
+    });
+    assert.equal(cr.status, 200);
+    const cj = await cr.json();
+    assert.equal(cj.result.structuredContent.verdict, "BLOCK");
+    assert.ok(cj.result.structuredContent.reasonCodes.includes("SEAPORT_ZERO_CONSIDERATION"));
+  });
+});

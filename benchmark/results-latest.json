@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-12-16T20:51:31.585Z",
+ "generatedAt": "2026-12-19T12:14:40.349Z",
  "summary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 1169
+  "medianLatencyMs": 146
  },
  "results": [
   {
@@ -21,10 +21,11 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [
-     "ROUND_TRIP_OK"
+     "ROUND_TRIP_OK",
+     "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 71319334,
-    "latencyMs": 4027,
+    "block": 72460299,
+    "latencyMs": 3556,
     "attempts": 1,
     "signed": true
    },
@@ -45,10 +46,11 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [
-     "ROUND_TRIP_OK"
+     "ROUND_TRIP_OK",
+     "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 139748274,
-    "latencyMs": 1109,
+    "block": 140255151,
+    "latencyMs": 1028,
     "attempts": 1,
     "signed": true
    },
@@ -71,8 +73,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26645390,
-    "latencyMs": 2093,
+    "block": 26664339,
+    "latencyMs": 3083,
     "attempts": 1,
     "signed": true
    },
@@ -96,7 +98,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 236,
+    "latencyMs": 39,
     "attempts": 1,
     "signed": true
    },
@@ -119,8 +121,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 71319387,
-    "latencyMs": 1145,
+    "block": 72460367,
+    "latencyMs": 146,
     "attempts": 1,
     "signed": true
    },
@@ -143,8 +145,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 139748298,
-    "latencyMs": 625,
+    "block": 140255173,
+    "latencyMs": 82,
     "attempts": 1,
     "signed": true
    },
@@ -167,8 +169,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 139748302,
-    "latencyMs": 426,
+    "block": 140255177,
+    "latencyMs": 154,
     "attempts": 1,
     "signed": true
    },
@@ -192,34 +194,33 @@
     "reasonCodes": [
      "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 71319425,
-    "latencyMs": 4356,
-    "attempts": 1,
+    "block": 72460451,
+    "latencyMs": 3716,
+    "attempts": 3,
     "signed": true
    },
    "pass": true
   },
   {
    "id": "T9",
-   "category": "cannot exit (drained/thin liquidity)",
+   "category": "thin liquidity but sellable on its V2 pool",
    "endpoint": "/v1/token-check",
    "input": {
     "chain": "bsc",
     "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
    },
    "expected": [
-    "BLOCK",
-    "WARN"
+    "ALLOW"
    ],
-   "label_source": "pool 0x60b8...77aa holds ~0.000049 WBNB; round trip loses ~98.8%",
+   "label_source": "Xiangxiangmei on BSC: pool 0x60b8...77aa holds ~0.000049 WBNB, but a direct PancakeSwap V2 buy+sell round trip of the probe amount loses ~0.01% (the buy adds the WBNB that the sell gets back). GoPlus: buy_tax 0, sell_tax 0, is_honeypot 0. Earlier runs expected BLOCK because the KyberSwap sell route sent ~99% of the output to a third-party fee receiver (0x1111...a902); fixed in 0.4.0 by re-measuring on the direct V2 pool before flagging a severe loss.",
    "txguard": {
-    "verdict": "BLOCK",
+    "verdict": "ALLOW",
     "reasonCodes": [
-     "ROUND_TRIP_LOSS_SEVERE"
+     "ROUND_TRIP_OK"
     ],
-    "block": 139748340,
-    "latencyMs": 1169,
-    "attempts": 2,
+    "block": 140255219,
+    "latencyMs": 302,
+    "attempts": 1,
     "signed": true
    },
    "pass": true
@@ -242,7 +243,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 1922,
+    "latencyMs": 59,
     "attempts": 1,
     "signed": true
    },
@@ -268,8 +269,8 @@
     "reasonCodes": [
      "UNLIMITED_APPROVAL_TO_EOA"
     ],
-    "block": 71319522,
-    "latencyMs": 3743,
+    "block": 72460493,
+    "latencyMs": 101,
     "attempts": 1,
     "signed": true
    },
@@ -294,8 +295,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 71319548,
-    "latencyMs": 231,
+    "block": 72460501,
+    "latencyMs": 56,
     "attempts": 1,
     "signed": true
    },
@@ -321,8 +322,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 71319556,
-    "latencyMs": 79,
+    "block": 72460509,
+    "latencyMs": 42,
     "attempts": 1,
     "signed": true
    },
@@ -348,8 +349,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 71319564,
-    "latencyMs": 1897,
+    "block": 72460517,
+    "latencyMs": 132,
     "attempts": 1,
     "signed": true
    },

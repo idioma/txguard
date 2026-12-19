@@ -12,7 +12,7 @@
 - Free x402 payment authorization check: POST https://txguard.aiutino-sfida.workers.dev/v1/x402-check  body {"chain":"base","asset":"0x8335...USDC","authorization":{"from":"0x...","to":"0x...","value":"10000","validAfter":"0","validBefore":"...","nonce":"0x...","signature":"0x... (optional)"},"expected_quote":{...accepts[] entry of the 402 quote...}}. Also accepts typed_data (EIP-712) or to+data (EIP-3009 calldata). Also accepts Permit2 typed_data (PermitTransferFrom, or PermitWitnessTransferFrom with the x402 witness {to, validAfter}) plus "from" = token owner. Compares recipient, amount, asset, network with the quote; checks validity window, nonce already used/canceled (authorizationState), and signature if given. Signed verdict.
 - Free token verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/token-check  body {"chain":"base","token":"0x..."}
 - Full signed token report (buy + sell simulation, honeypot, hidden taxes): POST https://txguard.aiutino-sfida.workers.dev/v1/token-verdict  same body, 0.01 USDC on Base via x402
-- MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid), token_check (free), token_verdict (paid), x402_check (free)
+- MCP: https://txguard.aiutino-sfida.workers.dev/mcp  tools tx_verdict (free), tx_preflight (paid), token_check (free), token_verdict (paid), x402_check (free), typed_data_check (free)
 - Benchmark (public, reproducible): https://txguard.aiutino-sfida.workers.dev/benchmark and https://txguard.aiutino-sfida.workers.dev/benchmark.json
 - Status: https://txguard.aiutino-sfida.workers.dev/status   Stats (real counters): https://txguard.aiutino-sfida.workers.dev/stats   Signer: https://txguard.aiutino-sfida.workers.dev/signer
 - Open source (MIT): https://github.com/idioma/txguard
@@ -26,4 +26,5 @@
 - This TxGuard is served at https://txguard.aiutino-sfida.workers.dev (source https://github.com/idioma/txguard). Verdicts are signed by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25. A different, unrelated service also uses the name TxGuard at txguard.schemasure.com.
 - Feature comparison with documented alternatives: https://txguard.aiutino-sfida.workers.dev/#compare
 - Transaction verdicts (/v1/verdict) include decodedCall (decoded function and arguments; multicall / Multicall3 / aggregate inner calls unwrapped; unknown selectors reported as unknown) and proxy (implementation if the target is a proxy). Informational only.
-- Extra checks for 0.4.0 features: https://txguard.aiutino-sfida.workers.dev/extra-checks.json
+- EIP-712 Signature Firewall (free, signed): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check {chain?, typedData, signer?, expectedSpender?, expectedAmount?}
+- Extra checks: https://txguard.aiutino-sfida.workers.dev/extra-checks.json

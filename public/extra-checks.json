@@ -1,10 +1,10 @@
 {
- "generatedAt": "2026-12-18T14:12:34.296Z",
+ "generatedAt": "2026-12-19T12:14:57.992Z",
  "base": "https://txguard.aiutino-sfida.workers.dev",
  "summary": {
-  "cases": 16,
-  "passed": 16,
-  "medianLatencyMs": 1883
+  "cases": 20,
+  "passed": 20,
+  "medianLatencyMs": 44
  },
  "note": "Q/P inputs use a throwaway key that holds no funds; nothing is signed on-chain and nothing is paid. P3 expects WARN because the throwaway owner has not approved Permit2 (PERMIT2_ALLOWANCE_MISSING), which is correct.",
  "cases": [
@@ -43,7 +43,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3227,
+   "latencyMs": 242,
    "pass": true
   },
   {
@@ -81,7 +81,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1900,
+   "latencyMs": 60,
    "pass": true
   },
   {
@@ -145,7 +145,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1885,
+   "latencyMs": 141,
    "pass": true
   },
   {
@@ -197,7 +197,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3689,
+   "latencyMs": 115,
    "pass": true
   },
   {
@@ -239,7 +239,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1902,
+   "latencyMs": 40,
    "pass": true
   },
   {
@@ -272,7 +272,7 @@
     },
     "signed": true
    },
-   "latencyMs": 2777,
+   "latencyMs": 131,
    "pass": true
   },
   {
@@ -303,7 +303,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1879,
+   "latencyMs": 168,
    "pass": true
   },
   {
@@ -318,9 +318,9 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1797603409",
+     "validBefore": "1797682780",
      "nonce": "0xabababababababababababababababababababababababababababababababab",
-     "signature": "0xaefd8718d6534015a30806384a4158392269eed1eb1f2ba92a3dc319dd396fa3642798293a09e392d82662c74c0b7c80311ed121a9ee25f0c48c65cf52707d8a1b"
+     "signature": "0xc2ed8a26cccf31f2438269a5170e2e18d52006d8587ba02731c74b4c6ec9931545576a84f7b39bc29d1aada9c47e4d984ec6f58b7159d9156a9274cc68ede9b31b"
     },
     "expected_quote": {
      "scheme": "exact",
@@ -353,7 +353,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1889,
+   "latencyMs": 33,
    "pass": true
   },
   {
@@ -368,7 +368,7 @@
      "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1797603409",
+     "validBefore": "1797682780",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -403,7 +403,7 @@
     },
     "signed": true
    },
-   "latencyMs": 954,
+   "latencyMs": 28,
    "pass": true
   },
   {
@@ -418,7 +418,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "100000",
      "validAfter": "0",
-     "validBefore": "1797603409",
+     "validBefore": "1797682780",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -453,7 +453,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1853,
+   "latencyMs": 44,
    "pass": true
   },
   {
@@ -468,7 +468,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1797603099",
+     "validBefore": "1797682470",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -503,7 +503,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1863,
+   "latencyMs": 27,
    "pass": true
   },
   {
@@ -518,7 +518,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1797603409",
+     "validBefore": "1797682780",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     }
    },
@@ -537,7 +537,7 @@
     },
     "signed": true
    },
-   "latencyMs": 944,
+   "latencyMs": 25,
    "pass": true
   },
   {
@@ -560,10 +560,10 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1797603709"
+      "deadline": "1797683080"
      }
     },
-    "signature": "0xd0b8808c933829bdefc5924b5d85493e0505905b66c5827117cc473798fe6c153a8b3b1a93d857b0d1793143dfe93c617baaca27dcbe8e1a1fc3777661510fed1c",
+    "signature": "0xea55dd7fc66e6758a468e092febd2066692d462f621990036e79a1142136040d29c176c1ec8089faec80a85cb0f7c8f5099cc8e9e14cb429b3d509b9c32f8d371c",
     "expected_quote": {
      "network": "eip155:8453",
      "amount": "10000",
@@ -594,7 +594,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1883,
+   "latencyMs": 30,
    "pass": true
   },
   {
@@ -617,7 +617,7 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1797603709"
+      "deadline": "1797683080"
      }
     },
     "expected_quote": {
@@ -650,7 +650,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1852,
+   "latencyMs": 65,
    "pass": true
   },
   {
@@ -673,14 +673,14 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1797603709",
+      "deadline": "1797683080",
       "witness": {
        "to": "0x4200000000000000000000000000000000000006",
        "validAfter": "0"
       }
      }
     },
-    "signature": "0x513a18f1e256aeb6382dfd18cca81db4ec8f11d7415c2f947ecba7b418a28ff42b19757630f9061f5ef833b4480d9325b73916d8f7e6d40432f69a9f134cae4a1b",
+    "signature": "0xb91b3592aa65dd0adb0a15a3efc7af3adaf570b186311a8ea7dc8079e122501f46fff22682c9d0aa77ae998bc5710c006fba1c8afc12b771a2494dd56212f90f1b",
     "expected_quote": {
      "network": "eip155:8453",
      "amount": "10000",
@@ -711,7 +711,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1877,
+   "latencyMs": 29,
    "pass": true
   },
   {
@@ -734,7 +734,7 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1797603709",
+      "deadline": "1797683080",
       "witness": {
        "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
        "validAfter": "0"
@@ -770,7 +770,161 @@
     },
     "signed": true
    },
-   "latencyMs": 1870,
+   "latencyMs": 45,
+   "pass": true
+  },
+  {
+   "id": "S1",
+   "what": "EIP-712 bounded ERC-2612 Permit matching expectedSpender & expectedAmount",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "base",
+    "expectedSpender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+    "expectedAmount": "1000000",
+    "typedData": {
+     "domain": {
+      "name": "USD Coin",
+      "version": "2",
+      "chainId": 8453,
+      "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+     },
+     "primaryType": "Permit",
+     "message": {
+      "owner": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "value": "1000000",
+      "nonce": 0,
+      "deadline": "1797686080"
+     }
+    }
+   },
+   "expected": [
+    "ALLOW"
+   ],
+   "result": {
+    "verdict": "ALLOW",
+    "reasonCodes": [
+     "TYPED_DATA_OK"
+    ],
+    "signed": true
+   },
+   "latencyMs": 24,
+   "pass": true
+  },
+  {
+   "id": "S2",
+   "what": "EIP-712 unlimited ERC-2612 Permit to unknown spender",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "base",
+    "typedData": {
+     "domain": {
+      "name": "USD Coin",
+      "version": "2",
+      "chainId": 8453,
+      "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+     },
+     "primaryType": "Permit",
+     "message": {
+      "owner": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+      "nonce": 0,
+      "deadline": "1797686080"
+     }
+    }
+   },
+   "expected": [
+    "WARN"
+   ],
+   "result": {
+    "verdict": "WARN",
+    "reasonCodes": [
+     "PERMIT_UNLIMITED_APPROVAL"
+    ],
+    "signed": true
+   },
+   "latencyMs": 28,
+   "pass": true
+  },
+  {
+   "id": "S3",
+   "what": "EIP-712 Seaport OrderComponents zero-consideration drain",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "ethereum",
+    "signer": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "typedData": {
+     "domain": {
+      "name": "Seaport",
+      "version": "1.6",
+      "chainId": 1,
+      "verifyingContract": "0x0000000000000068F116a894984e2DB1123eB395"
+     },
+     "primaryType": "OrderComponents",
+     "message": {
+      "offerer": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "offer": [
+       {
+        "itemType": 2,
+        "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "identifierOrCriteria": "1",
+        "startAmount": "1",
+        "endAmount": "1"
+       }
+      ],
+      "consideration": [],
+      "endTime": "1797686080"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "SEAPORT_ZERO_CONSIDERATION"
+    ],
+    "signed": true
+   },
+   "latencyMs": 29,
+   "pass": true
+  },
+  {
+   "id": "S4",
+   "what": "EIP-712 domain chainId mismatch",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "base",
+    "typedData": {
+     "domain": {
+      "name": "USD Coin",
+      "version": "2",
+      "chainId": 1,
+      "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+     },
+     "primaryType": "Permit",
+     "message": {
+      "owner": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "value": "1000000",
+      "nonce": 0,
+      "deadline": "1797686080"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TYPED_DATA_CHAIN_ID_MISMATCH"
+    ],
+    "signed": true
+   },
+   "latencyMs": 46,
    "pass": true
   }
  ]
