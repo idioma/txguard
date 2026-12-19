@@ -957,7 +957,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 9);
+    assert.equal(names.length, 10);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
