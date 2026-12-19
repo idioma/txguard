@@ -69,3 +69,7 @@ npm test
 Simulation of current state; state can change before inclusion. Off-chain signatures (permit / Permit2 typed data) are not covered — submit the transaction that would use them. Not financial advice.
 
 License: MIT
+
+## 0.5.0 Highlights
+- **Deeper EVM token risk signals (Issue #2):** parallel on-chain checks for upgradeable proxies (known issuers like USDC/USDT/cbBTC emit `TOKEN_PROXY_KNOWN_ISSUER` as INFO; unknown proxies emit `TOKEN_UPGRADEABLE_PROXY` as WARN), `paused()` (`TOKEN_PAUSED`), `owner()` renounced check (`OWNER_RENOUNCED`), and instruction-aware bytecode scan for `SELFDESTRUCT` and admin selectors (blacklist, pause, mint, fee-setter).
+- **RPC rate-limit failover:** automatic detection of HTTP 429 / JSON-RPC rate-limit errors with 60s per-URL cooldown and expanded Base RPC pool.

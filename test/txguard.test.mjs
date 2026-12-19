@@ -623,3 +623,195 @@ describe("MCP JSON-RPC endpoint", () => {
     assert.ok(names.includes("x402_check"));
   });
 });
+
+describe("RPC rate-limit failover & deeper token risk signals (0.5.0 / Issue #2)", () => {
+  const PROBE = "0x00000000000000000000000000000000deadbeef";
+  const BUY_AMT = 2000000000000000n;
+  const EIP1967_ADMIN = "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103";
+
+  function makeTokenFetch({
+    token = TOKEN_ADDR,
+    code = "0x6080",
+    implSlot = "0x" + "0".repeat(64),
+    owner = null,
+    paused = null,
+    onRpc = null,
+  } = {}) {
+    return (url, { bodyJson }) => {
+      if (url.includes("aggregator-api.kyberswap.com")) {
+        if (url.includes("/routes")) {
+          const isBuy = url.includes("tokenIn=0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+          return {
+            code: 0,
+            data: {
+              routeSummary: {
+                amountIn: isBuy ? BUY_AMT.toString() : "1000000000000000000",
+                amountOut: isBuy ? "1000000000000000000" : "1990000000000000",
+                amountOutUsd: "5.00",
+              },
+            },
+          };
+        }
+        if (url.includes("/route/build")) {
+          return { code: 0, data: { routerAddress: CONTRACT_SPENDER, data: "0xdeadbeef", transactionValue: "0" } };
+        }
+      }
+      if (onRpc) {
+        const override = onRpc(url, bodyJson);
+        if (override !== undefined) return override;
+      }
+      const handleOne = (q) => {
+        if (q.method === "eth_getCode") return { jsonrpc: "2.0", id: q.id, result: code };
+        if (q.method === "eth_getStorageAt") {
+          const slot = q.params?.[1]?.toLowerCase();
+          if (slot === EIP1967_IMPL_SLOT) return { jsonrpc: "2.0", id: q.id, result: implSlot };
+          if (slot === EIP1967_ADMIN) return { jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) };
+          return { jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) };
+        }
+        if (q.method === "eth_call") {
+          const d = q.params?.[0]?.data?.toLowerCase();
+          if (d === "0x8da5cb5b") return { jsonrpc: "2.0", id: q.id, result: owner ? pad32(owner) : "0x" };
+          if (d === "0x5c975abb") return { jsonrpc: "2.0", id: q.id, result: paused === null ? "0x" : padUint(paused ? 1n : 0n) };
+          return { jsonrpc: "2.0", id: q.id, result: "0x" };
+        }
+        if (q.method === "eth_simulateV1") {
+          const calls = q.params[0].blockStateCalls[0].calls;
+          if (calls.length === 2) {
+            return {
+              jsonrpc: "2.0", id: q.id,
+              result: [{
+                number: "0x300",
+                calls: [
+                  { status: "0x1", logs: [{ address: token, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] },
+                  { status: "0x1", returnData: padUint(1000000000000000000n), logs: [] },
+                ],
+              }],
+            };
+          }
+          return {
+            jsonrpc: "2.0", id: q.id,
+            result: [{
+              number: "0x300",
+              calls: [
+                { status: "0x1", logs: [{ address: token, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1000000000000000000n) }] },
+                { status: "0x1", logs: [] },
+                { status: "0x1", logs: [{ address: "0x4200000000000000000000000000000000000006", topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), pad32(PROBE)], data: padUint(1990000000000000n) }] },
+              ],
+            }],
+          };
+        }
+        return { jsonrpc: "2.0", id: q.id, result: "0x" };
+      };
+      if (Array.isArray(bodyJson)) return bodyJson.map(handleOne);
+      return handleOne(bodyJson || { id: 1, method: "" });
+    };
+  }
+
+  it("known-issuer upgradeable proxy (Base USDC) returns ALLOW with TOKEN_PROXY_KNOWN_ISSUER (INFO, findings: 0)", async () => {
+    mockFetch(makeTokenFetch({
+      token: USDC_BASE,
+      implSlot: pad32(IMPL_ADDR),
+      owner: EOA_SPENDER,
+      paused: false,
+      // PUSH4 blacklist(address) 0xf9f92be4 + PUSH4 pause() 0x8456cb59 + PUSH4 mint(address,uint256) 0x40c10f19
+      code: "0x63f9f92be4638456cb596340c10f19",
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: USDC_BASE } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.findings, 0);
+    assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
+    assert.ok(j.reasonCodes.includes("TOKEN_PROXY_KNOWN_ISSUER"));
+    assert.ok(!j.reasonCodes.includes("TOKEN_UPGRADEABLE_PROXY"));
+  });
+
+  it("unknown upgradeable proxy token returns WARN with TOKEN_UPGRADEABLE_PROXY", async () => {
+    mockFetch(makeTokenFetch({
+      token: TOKEN_ADDR,
+      implSlot: pad32(IMPL_ADDR),
+      owner: EOA_SPENDER,
+      paused: false,
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("TOKEN_UPGRADEABLE_PROXY"));
+  });
+
+  it("paused token (paused() == true) returns BLOCK with TOKEN_PAUSED", async () => {
+    mockFetch(makeTokenFetch({
+      token: TOKEN_ADDR,
+      paused: true,
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("TOKEN_PAUSED"));
+  });
+
+  it("bytecode with SELFDESTRUCT + blacklist/pause/mint/feeSetter and active owner returns WARN with all risk codes", async () => {
+    // PUSH4 blacklist(address)=f9f92be4, pause()=8456cb59, mint(address,uint256)=40c10f19, setFee(uint256)=69fe0e2d, + SELFDESTRUCT(ff)
+    const riskyCode = "0x63f9f92be4638456cb596340c10f196369fe0e2dff";
+    mockFetch(makeTokenFetch({
+      token: TOKEN_ADDR,
+      code: riskyCode,
+      owner: EOA_SPENDER,
+      paused: false,
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("TOKEN_HAS_SELFDESTRUCT"));
+    assert.ok(j.reasonCodes.includes("TOKEN_HAS_BLACKLIST"));
+    assert.ok(j.reasonCodes.includes("TOKEN_HAS_PAUSE"));
+    assert.ok(j.reasonCodes.includes("TOKEN_HAS_MINT"));
+    assert.ok(j.reasonCodes.includes("TOKEN_HAS_FEE_SETTER"));
+  });
+
+  it("renounced owner (owner() == 0x0) emits OWNER_RENOUNCED and suppresses admin selector WARNs; 0xff inside PUSH32 is ignored", async () => {
+    // PUSH32 (0x7f) followed by 32 bytes of 0xff (not SELFDESTRUCT!) + PUSH4 mint(address,uint256)
+    const codeWithPush32Ff = "0x7f" + "ff".repeat(32) + "6340c10f19";
+    mockFetch(makeTokenFetch({
+      token: TOKEN_ADDR,
+      code: codeWithPush32Ff,
+      owner: "0x0000000000000000000000000000000000000000",
+      paused: false,
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.includes("OWNER_RENOUNCED"));
+    assert.ok(!j.reasonCodes.includes("TOKEN_HAS_SELFDESTRUCT"));
+    assert.ok(!j.reasonCodes.includes("TOKEN_HAS_MINT"));
+  });
+
+  it("RPC rate-limit failover: HTTP 429 and JSON-RPC rate-limit errors fail over cleanly to healthy backup RPC", async () => {
+    const seenUrls = [];
+    mockFetch(makeTokenFetch({
+      token: USDC_BASE,
+      onRpc(url, bodyJson) {
+        seenUrls.push(url);
+        if (url.includes("mainnet.base.org")) {
+          return new Response("You've reached the usage limit", { status: 429 });
+        }
+        if (url.includes("base.drpc.org")) {
+          if (Array.isArray(bodyJson)) {
+            return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, error: { code: -32005, message: "eth_simulateV1: Rate limit exceeded" } }));
+          }
+          return { jsonrpc: "2.0", id: 1, error: { code: -32005, message: "eth_simulateV1: Rate limit exceeded" } };
+        }
+        return undefined; // let backup RPCs succeed
+      },
+    }));
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: USDC_BASE } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(seenUrls.some((u) => u.includes("blockpi") || u.includes("publicnode") || u.includes("meowrpc")), "must fail over to healthy backup RPC");
+  });
+});

@@ -5,9 +5,9 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const CHAINS = {
-  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
+  base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
   arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1" },
   optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006" },
@@ -33,17 +33,47 @@ const b64 = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
 class Bad extends Error {}
 
+const RPC_COOLDOWN = new Map();
+const RPC_COOLDOWN_MS = 60000;
+const RATE_LIMIT_RE = /rate\s*limit|usage\s*limit|too\s*many\s*requests|quota|exceeded|throttl|capacity|limit\s*reached/i;
+function isRateLimit(status, msg, code) {
+  return status === 429 || code === -32005 || code === -32029 || code === 429 || RATE_LIMIT_RE.test(String(msg || ""));
+}
+function markCooldown(u) { RPC_COOLDOWN.set(u, Date.now() + RPC_COOLDOWN_MS); }
+function orderedRpcs(chain) {
+  const now = Date.now(), urls = [...new Set(CHAINS[chain].rpc)], healthy = [], cooled = [];
+  for (const u of urls) {
+    const exp = RPC_COOLDOWN.get(u) || 0;
+    if (exp > now) cooled.push({ u, exp });
+    else { if (exp) RPC_COOLDOWN.delete(u); healthy.push(u); }
+  }
+  cooled.sort((a, b) => a.exp - b.exp);
+  return [...healthy, ...cooled.map((x) => x.u)];
+}
 async function rpcOnce(u, method, params, ms) {
   const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(ms) });
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    const e = new Error(method + ": HTTP " + r.status + (txt ? " " + txt.slice(0, 120) : ""));
+    if (isRateLimit(r.status, txt, null)) { e.rateLimited = true; markCooldown(u); }
+    throw e;
+  }
   const j = await r.json();
-  if (j.error) { const e = new Error(method + ": " + (j.error.message || JSON.stringify(j.error))); if (/execution|revert/i.test(e.message)) e.fatal = true; throw e; }
-  if (j.result === undefined || j.result === null && method === "eth_simulateV1") throw new Error(method + ": empty result");
+  if (j.error) {
+    const msg = j.error.message || JSON.stringify(j.error);
+    const e = new Error(method + ": " + msg);
+    if (isRateLimit(r.status, msg, j.error.code)) { e.rateLimited = true; markCooldown(u); }
+    else if (/execution|revert/i.test(msg)) e.fatal = true;
+    throw e;
+  }
+  if (j.result === undefined || (j.result === null && method === "eth_simulateV1")) throw new Error(method + ": empty result");
   return j.result;
 }
-// Hedged requests: start the primary RPC, start the next one if it has not answered within HEDGE_MS (or failed), take the first valid answer.
-const HEDGE_MS = 900, RPC_TIMEOUT_MS = 8000;
+// Hedged requests with rate-limit failover: start the healthiest RPC, fail over immediately on HTTP 429/5xx or JSON-RPC rate-limit errors, hedge if slow.
+const HEDGE_MS = 900, SIM_HEDGE_MS = 1500, RPC_TIMEOUT_MS = 8000;
 async function rpc(chain, method, params) {
-  const urls = [...new Set(CHAINS[chain].rpc)];
+  const urls = orderedRpcs(chain);
+  const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer;
     const fail = (e) => { pending--; if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; } last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc failed")); } else if (!done && pending === 0) next(); };
@@ -52,7 +82,7 @@ async function rpc(chain, method, params) {
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
-      if (!done && started < urls.length) timer = setTimeout(next, HEDGE_MS);
+      if (!done && started < urls.length) timer = setTimeout(next, hedgeMs);
     };
     next();
   });
@@ -278,11 +308,25 @@ const big = (h) => { try { return BigInt(h && h !== "0x" ? h : "0x0"); } catch {
 async function rpcBatch(chain, reqs) {
   const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
   let last;
-  for (const u of [...new Set(CHAINS[chain].rpc)]) {
+  for (const u of orderedRpcs(chain)) {
     try {
       const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+      if (!r.ok) {
+        const txt = await r.text().catch(() => "");
+        if (isRateLimit(r.status, txt, null)) markCooldown(u);
+        last = new Error("rpcBatch: HTTP " + r.status);
+        continue;
+      }
       const j = await r.json();
-      if (!Array.isArray(j)) { last = new Error("batch unsupported"); continue; }
+      if (!Array.isArray(j)) {
+        if (j?.error && isRateLimit(r.status, j.error.message, j.error.code)) markCooldown(u);
+        last = new Error("batch unsupported");
+        continue;
+      }
+      const rateLimited = j.some((it) => it?.error && isRateLimit(r.status, it.error.message, it.error.code));
+      if (rateLimited) { markCooldown(u); last = new Error("rpcBatch: rate limited"); continue; }
+      const okCount = j.filter((it) => it && typeof it.id === "number" && it.error === undefined).length;
+      if (okCount === 0 && j.length > 0) { last = new Error("rpcBatch: all items errored"); continue; }
       const out = new Array(reqs.length).fill(null);
       for (const it of j) if (it && typeof it.id === "number" && it.error === undefined) out[it.id] = it.result ?? null;
       return out;
@@ -420,6 +464,141 @@ async function solTokenCheck(nt, full) {
   if (!codes.some((c) => c.startsWith("ROUND_TRIP"))) bump(0, "ROUND_TRIP_OK", "buy and sell-back are both routable with normal costs (round trip loss " + rt + "%)");
   return tokenFinish(out, level, reasons, codes, full);
 }
+// ---------- deeper EVM token contract risk signals (proxy, owner, paused, bytecode scan; parallel with round-trip) ----------
+const KNOWN_ISSUERS = {
+  "base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "Circle (USDC)",
+  "base:0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "Circle (USDbC)",
+  "base:0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": "Coinbase (cbBTC)",
+  "base:0x2ae3f1ec7f1f5012cfeab0185bfc7aa3cf0dec22": "Coinbase (cbETH)",
+  "base:0x60a3e35cc302bfa44cb288bc5a4f316fdb1adb42": "Circle (EURC)",
+  "base:0x50c5725949a6f0c72e6c4a641f24049a917db0cb": "MakerDAO (DAI)",
+  "base:0x4200000000000000000000000000000000000006": "Base (WETH)",
+  "ethereum:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "Circle (USDC)",
+  "ethereum:0xdac17f958d2ee523a2206206994597c13d831ec7": "Tether (USDT)",
+  "ethereum:0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": "Coinbase (cbBTC)",
+  "ethereum:0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": "BitGo (WBTC)",
+  "ethereum:0x6b175474e89094c44da98b954eedeac495271d0f": "MakerDAO (DAI)",
+  "ethereum:0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": "Wrapped Ether (WETH)",
+  "arbitrum:0xaf88d065e77c8cc2239327c5edb3a432268e5831": "Circle (USDC)",
+  "arbitrum:0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": "Circle (USDC.e)",
+  "arbitrum:0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": "Tether (USDT)",
+  "arbitrum:0x2f2a2543b76a4166549f7aaab2e75bef0aefc5b0": "BitGo (WBTC)",
+  "arbitrum:0xda10009cbd5d07dd0cecc66161fc93d7c9000da1": "MakerDAO (DAI)",
+  "arbitrum:0x82af49447d8a07e3bd95bd0d56f35241523fbab1": "Arbitrum (WETH)",
+  "optimism:0x0b2c639c533813f4aa9d7837caf62653d097ff85": "Circle (USDC)",
+  "optimism:0x7f5c764cbc14f9669b88837ca1490cca17c31607": "Circle (USDC.e)",
+  "optimism:0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": "Tether (USDT)",
+  "optimism:0x68f180fcce6836688e9084f035309e29bf0a2095": "BitGo (WBTC)",
+  "optimism:0xda10009cbd5d07dd0cecc66161fc93d7c9000da1": "MakerDAO (DAI)",
+  "optimism:0x4200000000000000000000000000000000000006": "Optimism (WETH)",
+  "polygon:0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": "Circle (USDC)",
+  "polygon:0x2791bca1f2de4661ed88a30c99a7a9449aa84174": "Circle (USDC.e)",
+  "polygon:0xc2132d05d31c914a87c6611c10748aeb04b58e8f": "Tether (USDT)",
+  "polygon:0x1bfd67037b42cf73acf2047067bd4f2c47d9bfd6": "BitGo (WBTC)",
+  "polygon:0x8f3cf7ad23cd3cadbd9735aff958023239c6a063": "MakerDAO (DAI)",
+  "bsc:0x55d398326f99059ff775485246999027b3197955": "Binance-Peg (USDT)",
+  "bsc:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "Binance-Peg (USDC)",
+  "bsc:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": "BNB Chain (WBNB)",
+};
+const EIP1967_ADMIN_SLOT = "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103";
+const ADMIN_SIGS = {
+  blacklist: ["blacklist(address)", "addBlackList(address)", "setBlacklist(address,bool)", "freezeAccount(address,bool)", "isBlacklisted(address)", "isBlackListed(address)"],
+  pause: ["pause()", "unpause()"],
+  mint: ["mint(address,uint256)", "mint(uint256)", "issue(uint256)"],
+  feeSetter: ["setFee(uint256)", "setFees(uint256,uint256)", "setTaxFeePercent(uint256)", "setBuyFee(uint256)", "setSellFee(uint256)", "excludeFromFee(address)", "excludeFromFees(address,bool)"],
+};
+const ADMIN_SELS = Object.fromEntries(Object.entries(ADMIN_SIGS).map(([k, list]) => [k, new Set(list.map((s) => toFunctionSelector("function " + s)))]));
+function scanBytecode(hex) {
+  if (!hex || typeof hex !== "string" || hex.length < 4) return { hasSelfdestruct: false, capabilities: [] };
+  let h = hex.startsWith("0x") ? hex.slice(2).toLowerCase() : hex.toLowerCase();
+  const c1 = h.indexOf("a264697066735822"), c2 = h.indexOf("a165627a7a72305820");
+  const cut = c1 > 0 && c2 > 0 ? Math.min(c1, c2) : (c1 > 0 ? c1 : c2);
+  if (cut > 0) h = h.slice(0, cut);
+  const len = h.length >> 1;
+  let hasSelfdestruct = false;
+  const sels = new Set();
+  for (let i = 0; i < len; ) {
+    const op = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+    if (op === 0xff) { hasSelfdestruct = true; i += 1; continue; }
+    if (op === 0x63 && i + 4 < len) { sels.add("0x" + h.slice((i + 1) * 2, (i + 5) * 2)); i += 5; continue; }
+    if (op >= 0x60 && op <= 0x7f) { i += 1 + (op - 0x5f); continue; }
+    i += 1;
+  }
+  const capabilities = [];
+  for (const [cap, set] of Object.entries(ADMIN_SELS)) {
+    for (const s of set) { if (sels.has(s)) { capabilities.push(cap); break; } }
+  }
+  return { hasSelfdestruct, capabilities };
+}
+function parseAbiAddr(h) {
+  if (!h || typeof h !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(h)) return null;
+  if (!/^0x0{24}/.test(h)) return null;
+  return "0x" + h.slice(26).toLowerCase();
+}
+function parseAbiBool(h) {
+  if (!h || typeof h !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(h)) return null;
+  const v = BigInt(h);
+  if (v === 0n) return false;
+  if (v === 1n) return true;
+  return null;
+}
+async function inspectTokenRisk(chain, token, codeP) {
+  const reqs = [
+    { method: "eth_getStorageAt", params: [token, PROXY_SLOTS.eip1967Implementation, "latest"] },
+    { method: "eth_getStorageAt", params: [token, EIP1967_ADMIN_SLOT, "latest"] },
+    { method: "eth_getStorageAt", params: [token, PROXY_SLOTS.eip1967Beacon, "latest"] },
+    { method: "eth_getStorageAt", params: [token, PROXY_SLOTS.zeppelinOsImplementation, "latest"] },
+    { method: "eth_getStorageAt", params: [token, PROXY_SLOTS.eip1822Proxiable, "latest"] },
+    { method: "eth_call", params: [{ to: token, data: "0x8da5cb5b" }, "latest"] }, // owner()
+    { method: "eth_call", params: [{ to: token, data: "0x5c975abb" }, "latest"] }, // paused()
+  ];
+  const [res, code] = await Promise.all([
+    rpcBatch(chain, reqs).catch(() => Promise.all(reqs.map((q) => rpc(chain, q.method, q.params).catch(() => null)))),
+    codeP.catch(() => null),
+  ]);
+  const proxy = { isProxy: false };
+  const implCandidates = [
+    ["eip1967Implementation", slotAddr(res?.[0])],
+    ["zeppelinOsImplementation", slotAddr(res?.[3])],
+    ["eip1822Proxiable", slotAddr(res?.[4])],
+  ];
+  for (const [via, addr] of implCandidates) {
+    if (addr && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = addr; proxy.detectedVia = via; }
+  }
+  const admin = slotAddr(res?.[1]);
+  if (admin) proxy.admin = admin;
+  const beacon = slotAddr(res?.[2]);
+  if (beacon && !proxy.implementation) {
+    const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
+    const a = slotAddr(impl);
+    if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
+  }
+  const owner = parseAbiAddr(res?.[5]);
+  const ownerRenounced = owner === null ? null : (owner === "0x0000000000000000000000000000000000000000" || owner === "0x000000000000000000000000000000000000dead");
+  const paused = parseAbiBool(res?.[6]);
+  const scan = scanBytecode(code);
+  const knownIssuer = KNOWN_ISSUERS[chain + ":" + token] || null;
+  return { knownIssuer, proxy, owner, ownerRenounced, paused, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities };
+}
+function applyTokenRisk(out, risk, bump) {
+  out.contractRisk = risk;
+  if (risk.paused === true) bump(2, "TOKEN_PAUSED", "token contract reports paused() == true; transfers may be halted");
+  if (risk.knownIssuer) {
+    if (risk.proxy.isProxy) bump(0, "TOKEN_PROXY_KNOWN_ISSUER", "upgradeable proxy operated by known issuer (" + risk.knownIssuer + ")");
+    return;
+  }
+  if (risk.hasSelfdestruct) bump(1, "TOKEN_HAS_SELFDESTRUCT", "token bytecode contains SELFDESTRUCT opcode; contract could be destroyed");
+  if (risk.proxy.isProxy) bump(1, "TOKEN_UPGRADEABLE_PROXY", "token is an upgradeable proxy" + (risk.proxy.implementation ? " (implementation " + risk.proxy.implementation + ")" : "") + "; logic can be changed by its admin");
+  if (risk.ownerRenounced === true) {
+    bump(0, "OWNER_RENOUNCED", "contract owner() is zero/burn address (ownership renounced)");
+    return;
+  }
+  if (risk.capabilities.includes("blacklist")) bump(1, "TOKEN_HAS_BLACKLIST", "token bytecode exposes blacklist/freeze admin function");
+  if (risk.capabilities.includes("pause")) bump(1, "TOKEN_HAS_PAUSE", "token bytecode exposes pause admin function");
+  if (risk.capabilities.includes("mint")) bump(1, "TOKEN_HAS_MINT", "token bytecode exposes mint admin function");
+  if (risk.capabilities.includes("feeSetter")) bump(1, "TOKEN_HAS_FEE_SETTER", "token bytecode exposes fee/tax setter admin function");
+}
+
 async function tokenCheck(p, full) {
   const nt = normToken(p); if (nt.chain === "solana") return solTokenCheck(nt, full);
   const { chain, token, amt } = nt; const cfg = CHAINS[chain];
@@ -429,6 +608,8 @@ async function tokenCheck(p, full) {
   const codeP = rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
   const metaP_ = token === lc(cfg.weth) ? Promise.resolve({}) : tokenMeta(chain, [token]).catch(() => ({}));
   const buyP = token === lc(cfg.weth) ? Promise.resolve(undefined) : ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
+  const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : inspectTokenRisk(chain, token, codeP).catch(() => null);
+  const done = async () => { const risk = await riskP; if (risk) applyTokenRisk(out, risk, bump); return tokenFinish(out, level, reasons, codes, full); };
   const code = await codeP;
   if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
   if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
@@ -445,28 +626,28 @@ async function tokenCheck(p, full) {
         else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
         if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
       } else { out.sell = { result: "sell_reverts" }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"); }
-      return tokenFinish(out, level, reasons, codes, full);
+      return done();
     }
-    if (dr && !dr.buyOk) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return tokenFinish(out, level, reasons, codes, full); }
+    if (dr && !dr.buyOk) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return done(); }
   }
   if (buy === undefined) throw new Error("routing service unavailable, try again");
   if (buy === null && cfg.v3) {
     const v3 = await v3RoundTrip(chain, token, amt, { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } }).catch(() => null);
     if (v3 && v3.funded) {
       out.fallback = "direct V3 pool " + v3.pool + " (aggregator reports no route)"; out.simulatedAtBlock = v3.block;
-      if (!v3.buyOk) { out.buy = { result: "buy_reverts", error: v3.err }; bump(2, "BUY_REVERTS", "the aggregator reports no route and buying this token directly on its V3 pool reverts in simulation" + (v3.err ? " (" + String(v3.err).slice(0, 80) + ")" : "")); return tokenFinish(out, level, reasons, codes, full); }
-      if (v3.got <= 0n) { bump(2, "BUY_NO_TOKENS", "the direct V3 buy succeeded but the probe received no tokens"); return tokenFinish(out, level, reasons, codes, full); }
+      if (!v3.buyOk) { out.buy = { result: "buy_reverts", error: v3.err }; bump(2, "BUY_REVERTS", "the aggregator reports no route and buying this token directly on its V3 pool reverts in simulation" + (v3.err ? " (" + String(v3.err).slice(0, 80) + ")" : "")); return done(); }
+      if (v3.got <= 0n) { bump(2, "BUY_NO_TOKENS", "the direct V3 buy succeeded but the probe received no tokens"); return done(); }
       out.buy = { receivedTokens: v3.got.toString(), note: "bought directly on the V3 pool" };
-      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on its V3 pool (honeypot or sell restriction)"); return tokenFinish(out, level, reasons, codes, full); }
+      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on its V3 pool (honeypot or sell restriction)"); return done(); }
       const rt = pct(v3.back, v3.inAmt); out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString() }; out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
       if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
       else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
       if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
-      return tokenFinish(out, level, reasons, codes, full);
+      return done();
     }
     if (v3 && !v3.funded) out.v3Pool = { pool: v3.pool, note: v3.note };
   }
-  if (buy === null) { bump(1, "NO_BUY_ROUTE", "no DEX route found to buy this token with the native coin (no liquidity reachable by the router, or unsupported venue)"); return tokenFinish(out, level, reasons, codes, full); }
+  if (buy === null) { bump(1, "NO_BUY_ROUTE", "no DEX route found to buy this token with the native coin (no liquidity reachable by the router, or unsupported venue)"); return done(); }
   const buyCall = { from: PROBE, to: buy.router, data: buy.data, value: "0x" + BigInt(buy.value || amt).toString(16) };
   const rb = await simulate(chain, [buyCall, { from: PROBE, to: token, data: "0x70a08231" + pad(PROBE) }], ov);
   out.simulatedAtBlock = rb.blockNumber;
@@ -483,34 +664,34 @@ async function tokenCheck(p, full) {
         else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
         if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
       } else { out.sell = { result: "sell_reverts", error: dr.err }; bump(2, "HONEYPOT_SELL_REVERTS", "the token can be bought but selling it back reverts on the V2 pool (honeypot or sell restriction)"); }
-      return tokenFinish(out, level, reasons, codes, full);
+      return done();
     }
-    bump(2, "BUY_REVERTS", "buying this token reverts in simulation, both via the aggregator route and directly on the V2 pool"); return tokenFinish(out, level, reasons, codes, full);
+    bump(2, "BUY_REVERTS", "buying this token reverts in simulation, both via the aggregator route and directly on the V2 pool"); return done();
   }
-  if (rb[0].status !== "0x1") { bump(2, "BUY_REVERTS", "buying this token reverts in simulation" + (rb[0].error?.message ? " (" + String(rb[0].error.message).slice(0, 120) + ")" : "")); return tokenFinish(out, level, reasons, codes, full); }
+  if (rb[0].status !== "0x1") { bump(2, "BUY_REVERTS", "buying this token reverts in simulation" + (rb[0].error?.message ? " (" + String(rb[0].error.message).slice(0, 120) + ")" : "")); return done(); }
   const got = analyzeLogs(rb[0].logs, PROBE).deltas[token] || 0n;
   let bal = 0n; try { bal = BigInt(rb[1].returnData || "0x0"); } catch {}
   out.buy = { quotedTokens: buy.quoted.toString(), receivedTokens: got.toString(), buyLossVsQuotePct: pct(got, buy.quoted) };
-  if (got <= 0n) { bump(2, "BUY_NO_TOKENS", "the buy succeeded but the probe received no tokens"); return tokenFinish(out, level, reasons, codes, full); }
+  if (got <= 0n) { bump(2, "BUY_NO_TOKENS", "the buy succeeded but the probe received no tokens"); return done(); }
   if (out.buy.buyLossVsQuotePct != null && out.buy.buyLossVsQuotePct > 10) bump(out.buy.buyLossVsQuotePct > 30 ? 2 : 1, out.buy.buyLossVsQuotePct > 30 ? "HIDDEN_BUY_TAX_HIGH" : "HIDDEN_BUY_TAX", "buy received " + out.buy.buyLossVsQuotePct + "% fewer tokens than quoted (buy tax or fee on transfer)");
   const sellAmt = bal > 0n && bal < got ? bal : got;
   const sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE);
   if (sell === undefined) throw new Error("routing service unavailable, try again");
-  if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return tokenFinish(out, level, reasons, codes, full); }
+  if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return done(); }
   const approve = { from: PROBE, to: token, data: "0x095ea7b3" + pad(sell.router) + sellAmt.toString(16).padStart(64, "0") };
   const rs = await simulate(chain, [buyCall, approve, { from: PROBE, to: sell.router, data: sell.data, value: "0x0" }], ov);
   const s = rs[2];
-  if (rs[1].status !== "0x1") { bump(2, "APPROVE_REVERTS", "approving the router to sell this token reverts (transfer/approval restriction)"); return tokenFinish(out, level, reasons, codes, full); }
+  if (rs[1].status !== "0x1") { bump(2, "APPROVE_REVERTS", "approving the router to sell this token reverts (transfer/approval restriction)"); return done(); }
   if ((!s || s.status !== "0x1") && cfg.v2) {
     const dr = await directRoundTrip(chain, token, amt, ov, prefix);
     if (dr && dr.sellOk) { const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "aggregator sell route reverted; sold directly on the V2 pool" }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
       if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
       else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
       if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
-      return tokenFinish(out, level, reasons, codes, full); }
-    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation, via the aggregator route and directly on the V2 pool (honeypot or sell restriction)"); return tokenFinish(out, level, reasons, codes, full); }
+      return done(); }
+    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation, via the aggregator route and directly on the V2 pool (honeypot or sell restriction)"); return done(); }
   }
-  if (!s || s.status !== "0x1") { out.sell = { result: "sell_reverts", error: s?.error?.message ? String(s.error.message).slice(0, 160) : null }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation (honeypot or sell restriction)" + (out.sell.error ? ": " + out.sell.error : "")); return tokenFinish(out, level, reasons, codes, full); }
+  if (!s || s.status !== "0x1") { out.sell = { result: "sell_reverts", error: s?.error?.message ? String(s.error.message).slice(0, 160) : null }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts in simulation (honeypot or sell restriction)" + (out.sell.error ? ": " + out.sell.error : "")); return done(); }
   const d = analyzeLogs(s.logs, PROBE).deltas; const back = (d[NATIVE] || 0n) + (d[lc(cfg.weth)] || 0n);
   let sellLoss = pct(back, sell.quoted); let rt = pct(back, amt);
   out.sell = { result: "sellable", quotedOutWei: sell.quoted.toString(), simulatedOutWei: back.toString(), sellLossVsQuotePct: sellLoss };
@@ -533,7 +714,7 @@ async function tokenCheck(p, full) {
   if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
   else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
   if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
-  return tokenFinish(out, level, reasons, codes, full);
+  return done();
 }
 function tokenFinish(out, level, reasons, codes, full) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
