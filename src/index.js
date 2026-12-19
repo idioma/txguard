@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -1617,6 +1617,14 @@ export default {
       if (p === "/v1/preflight") {
         const body = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams);
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));
+      }
+      if (p === "/badge.svg") {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="376" height="20" role="img" aria-label="TxGuard ${VERSION}: 14/14 benchmark | 6 EVM + Solana"><title>TxGuard ${VERSION}: 14/14 benchmark | 6 EVM + Solana</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="376" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="102" height="20" fill="#555"/><rect x="102" width="120" height="20" fill="#107850"/><rect x="222" width="154" height="20" fill="#0d5f40"/><rect width="376" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="51" y="14">TxGuard ${VERSION}</text><text x="162" y="14">14/14 benchmark</text><text x="299" y="14">6 EVM + Solana</text></g></svg>`;
+        return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
+      }
+      if (p === "/protected-badge.svg") {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="278" height="20" role="img" aria-label="Protected by TxGuard: Pre-sign AI Firewall"><title>Protected by TxGuard: Pre-sign AI Firewall</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="278" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="144" height="20" fill="#555"/><rect x="144" width="134" height="20" fill="#107850"/><rect width="278" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="72" y="14">Protected by TxGuard</text><text x="211" y="14">Pre-sign AI Firewall</text></g></svg>`;
+        return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
       if (p === "/.well-known/x402") return J({ version: 1, resources: [origin + "/v1/preflight", origin + "/v1/token-verdict", origin + "/v1/batch-token-verdict", origin + "/v1/typed-data-report"], instructions: "POST JSON {chain,from,to,data,value} to /v1/preflight, or {chain,token} to /v1/token-verdict. Free verdicts at /v1/verdict and /v1/token-check. Docs: " + origin + "/llms.txt" });

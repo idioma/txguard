@@ -1339,3 +1339,26 @@ describe("Address Inspector (/v1/address-check) & EIP-712 Forensic Report (/v1/t
     assert.equal(j.result.structuredContent.price_usdc, "0.01");
   });
 });
+
+describe("Brand SVG Badges (1.0.1)", () => {
+  it("GET /badge.svg returns valid SVG with version and benchmark summary", async () => {
+    const r = await callWorker("/badge.svg");
+    assert.equal(r.status, 200);
+    assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
+    const body = await r.text();
+    assert.ok(body.startsWith("<svg"));
+    assert.ok(body.includes("TxGuard 1.0.1"));
+    assert.ok(body.includes("14/14 benchmark"));
+    assert.ok(body.includes("#107850"));
+  });
+
+  it("GET /protected-badge.svg returns valid embeddable SVG badge", async () => {
+    const r = await callWorker("/protected-badge.svg");
+    assert.equal(r.status, 200);
+    assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
+    const body = await r.text();
+    assert.ok(body.startsWith("<svg"));
+    assert.ok(body.includes("Protected by TxGuard"));
+    assert.ok(body.includes("Pre-sign AI Firewall"));
+  });
+});

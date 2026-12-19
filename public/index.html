@@ -70,6 +70,9 @@ const fetchPaid = wrapFetchWithPayment(fetch, walletClient);
 const r = await fetchPaid("https://txguard.aiutino-sfida.workers.dev/v1/token-verdict", { method: "POST", headers: {"content-type":"application/json"},
   body: JSON.stringify({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }) });
 const { verdict, reasonCodes } = await r.json(); if (verdict === "BLOCK") throw new Error(reasonCodes.join(", "));</pre>
+<h2>Add the Protected by TxGuard badge</h2>
+<p><img src="/protected-badge.svg" alt="Protected by TxGuard" style="vertical-align:middle"> — embed in your agent README:</p>
+<pre>[![Protected by TxGuard](https://txguard.aiutino-sfida.workers.dev/protected-badge.svg)](https://txguard.aiutino-sfida.workers.dev)</pre>
 <p><a href="/benchmark">Benchmark</a> · <a href="/status">Status</a> · <a href="/stats">Stats</a> · <a href="/verify">Verify signatures</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">OpenAPI</a> · <a href="https://github.com/idioma/txguard">GitHub (MIT)</a> · <a href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan</a> · <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP</a></p>
 </div></main>
 <footer><div class="wrap">Limits: simulates current state (state can change before inclusion); off-chain permit signatures are not covered; Solana round-trip uses Jupiter quotes rather than on-chain simulation. Not financial advice. Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a>.</div></footer>
