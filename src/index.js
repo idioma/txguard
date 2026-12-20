@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.6";
+const VERSION = "1.6.7";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -401,7 +401,7 @@ async function ksRoute(chain, tin, tout, amt, who) {
   if (hasDirect && Date.now() < KS_COOLDOWN_UNTIL) return undefined;
   const id = { "user-agent": "txguard/0.6", "x-client-id": "txguard", accept: "application/json" };
   const maxTries = hasDirect ? 1 : 3;
-  const timeoutMs = hasDirect ? 1400 : 3500;
+  const timeoutMs = hasDirect ? 1000 : 3500;
   for (let i = 0; i < maxTries; i++) {
     const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: tin, tokenOut: tout, amountIn: amt.toString() }).toString();
     const rr = await fetch(u, { headers: id, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
@@ -761,9 +761,22 @@ async function tokenCheck(p, full) {
   if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
   const meta = (await metaP_)[token]; out.symbol = meta?.symbol; out.decimals = meta?.decimals;
   const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
+  const fastV2P = cfg.v2 ? directRoundTrip(chain, token, amt, ov, null).catch(() => null) : Promise.resolve(null);
+  const fastV2 = await fastV2P;
+  if (fastV2 && fastV2.buyOk && fastV2.sellOk && fastV2.got !== "0") {
+    const rtFast = pct(fastV2.back, amt);
+    if (rtFast != null && rtFast <= 10) {
+      out.simulatedAtBlock = fastV2.block;
+      out.buy = { receivedTokens: fastV2.got, note: "bought directly on the V2 pool" };
+      out.sell = { result: "sellable", simulatedOutWei: fastV2.back.toString(), note: "verified directly on the V2 pool" };
+      out.roundTrip = { spentWei: amt.toString(), receivedBackWei: fastV2.back.toString(), roundTripLossPct: rtFast };
+      bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rtFast + "%)");
+      return done();
+    }
+  }
   const buy = await buyP;
   if (buy === undefined && cfg.v2) {
-    const dr = await directRoundTrip(chain, token, amt, ov, null);
+    const dr = fastV2 || await directRoundTrip(chain, token, amt, ov, null);
     if (dr && dr.buyOk && dr.got !== "0") {
       out.fallback = "direct V2 router " + cfg.v2 + " (aggregator unavailable)"; out.simulatedAtBlock = dr.block;
       out.buy = { receivedTokens: dr.got, note: "bought directly on the V2 pool" };

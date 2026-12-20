@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.6"));
+    assert.ok(body.includes("TxGuard 1.6.7"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.6", async () => {
+  it("GET /health reports version 1.6.7", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.6");
+    assert.equal(j.version, "1.6.7");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.6");
+    assert.equal(card.version, "1.6.7");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.6.6");
+    assert.equal(j.serverInfo.version, "1.6.7");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2327,5 +2327,34 @@ describe("v1.6.6 Solana/EVM sell-fallback reliability", () => {
     const j = await r.json();
     assert.match(j.error, /routing service unavailable/i);
     assert.ok(!j.error.includes("cfg is not defined"));
+  });
+});
+
+describe("v1.6.7 parallel direct-V2 fast-path latency optimization", () => {
+  it("token-check returns fast ALLOW via direct V2 round-trip when loss <= 10% even if KyberSwap is unavailable", async () => {
+    const PROBE_LC = "0x000000000000000000000000000000000000000000000000000000000000dead";
+    const WETH_BASE = "0x4200000000000000000000000000000000000006";
+    let simCount = 0;
+    mockFetch((u, { bodyJson }) => {
+      if (u.includes("kyberswap.com")) return new Response("slow/503", { status: 503 });
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x60016001" };
+      if (m === "eth_simulateV1") {
+        simCount++;
+        if (simCount === 1) {
+          return { jsonrpc: "2.0", id: 1, result: [{ number: "0x200", calls: [{ status: "0x1", logs: [] }, { status: "0x1", returnData: "0x" + (1000000n).toString(16).padStart(64, "0") }] }] };
+        }
+        // Sell returns 0.00198 ETH (1% loss <= 10%) via WETH Transfer to PROBE
+        const probeTopic = "0x" + "00000000000000000000000000000000deadbeef".padStart(64, "0");
+        const wethOut = "0x" + (1980000000000000n).toString(16).padStart(64, "0");
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x200", calls: [{ status: "0x1", logs: [] }, { status: "0x1", logs: [] }, { status: "0x1", logs: [{ address: WETH_BASE, topics: [T_TRANSFER, pad32(CONTRACT_SPENDER), probeTopic], data: wethOut }] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
   });
 });

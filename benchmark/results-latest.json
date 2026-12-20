@@ -1,9 +1,9 @@
 {
- "generatedAt": "2026-12-20T14:32:34.444Z",
+ "generatedAt": "2026-12-20T14:38:58.530Z",
  "summary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 328
+  "medianLatencyMs": 137
  },
  "results": [
   {
@@ -24,8 +24,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 72933649,
-    "latencyMs": 3631,
+    "block": 72935641,
+    "latencyMs": 3697,
     "attempts": 1,
     "signed": true
    },
@@ -49,8 +49,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 140465447,
-    "latencyMs": 1108,
+    "block": 140466330,
+    "latencyMs": 115,
     "attempts": 1,
     "signed": true
    },
@@ -73,8 +73,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26672205,
-    "latencyMs": 3081,
+    "block": 26672238,
+    "latencyMs": 106,
     "attempts": 1,
     "signed": true
    },
@@ -98,7 +98,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 48,
+    "latencyMs": 64,
     "attempts": 1,
     "signed": true
    },
@@ -121,8 +121,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 72933717,
-    "latencyMs": 3475,
+    "block": 72935690,
+    "latencyMs": 5148,
     "attempts": 1,
     "signed": true
    },
@@ -145,8 +145,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 140465477,
-    "latencyMs": 328,
+    "block": 140466355,
+    "latencyMs": 531,
     "attempts": 1,
     "signed": true
    },
@@ -169,8 +169,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 140465480,
-    "latencyMs": 167,
+    "block": 140466359,
+    "latencyMs": 545,
     "attempts": 1,
     "signed": true
    },
@@ -192,11 +192,11 @@
    "txguard": {
     "verdict": "BLOCK",
     "reasonCodes": [
-     "HONEYPOT_SELL_REVERTS"
+     "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 72933813,
-    "latencyMs": 7884,
-    "attempts": 2,
+    "block": 72935743,
+    "latencyMs": 3449,
+    "attempts": 1,
     "signed": true
    },
    "pass": true
@@ -218,8 +218,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 140465523,
-    "latencyMs": 446,
+    "block": 140466374,
+    "latencyMs": 99,
     "attempts": 1,
     "signed": true
    },
@@ -243,7 +243,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 99,
+    "latencyMs": 58,
     "attempts": 1,
     "signed": true
    },
@@ -270,8 +270,8 @@
      "UNLIMITED_APPROVAL_TO_EOA",
      "APPROVAL_TO_EOA"
     ],
-    "block": 72933863,
-    "latencyMs": 246,
+    "block": 72935784,
+    "latencyMs": 137,
     "attempts": 1,
     "signed": true
    },
@@ -296,8 +296,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 72933871,
-    "latencyMs": 164,
+    "block": 72935792,
+    "latencyMs": 139,
     "attempts": 1,
     "signed": true
    },
@@ -323,8 +323,8 @@
     "reasonCodes": [
      "TX_REVERTS"
     ],
-    "block": 72933880,
-    "latencyMs": 93,
+    "block": 72935800,
+    "latencyMs": 75,
     "attempts": 1,
     "signed": true
    },
@@ -350,8 +350,8 @@
     "reasonCodes": [
      "OUTFLOW_ONLY"
     ],
-    "block": 72933888,
-    "latencyMs": 99,
+    "block": 72935808,
+    "latencyMs": 137,
     "attempts": 1,
     "signed": true
    },
