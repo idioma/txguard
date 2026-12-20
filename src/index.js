@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.2";
+const VERSION = "1.6.3";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -2212,7 +2212,7 @@ export default {
         return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
-      if (p === "/.well-known/x402") {
+      if (p === "/.well-known/x402" || p === "/.well-known/x402.json") {
         const allRes = [RES.preflight, RES.token, RES.batchToken, RES.typedDataReport, RES.guardReport, RES.batchGuardReport];
         return J({
           version: 1,
@@ -2233,7 +2233,40 @@ export default {
         });
       }
       if (p === "/openapi.json") return J(openapi(origin));
-      if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp", a2a: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
+      if (p === "/.well-known/mcp/server-card.json" || p === "/.well-known/mcp.json") {
+        return J({
+          serverInfo: { name: "txguard", version: VERSION, title: "TxGuard Pre-Sign Security Firewall", websiteUrl: origin },
+          description: DESCR,
+          transport: { type: "streamable-http", endpoint: origin + "/mcp" },
+          capabilities: { tools: {} },
+          tools: TOOLS,
+          authentication: { required: false, optionalPayment: { protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, discovery: origin + "/.well-known/x402.json" } },
+          links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", source: "https://github.com/idioma/txguard" },
+        });
+      }
+      if (p === "/v1/info") {
+        const allPaid = [RES.preflight, RES.token, RES.batchToken, RES.typedDataReport, RES.guardReport, RES.batchGuardReport];
+        return J({
+          name: "TxGuard",
+          version: VERSION,
+          description: DESCR,
+          chains: [...Object.keys(CHAINS), "solana"],
+          endpoints: {
+            free: ["/v1/verdict", "/v1/token-check", "/v1/guard", "/v1/batch-guard", "/v1/typed-data-check", "/v1/x402-check", "/v1/address-check"].map((x) => "POST " + origin + x),
+            paid: allPaid.map((R) => ({ method: "POST", url: origin + R.path, price: R.priceLabel || "0.01 USDC on Base", network: "eip155:8453" })),
+            mcp: origin + "/mcp",
+            mcpServerCard: origin + "/.well-known/mcp/server-card.json",
+            a2a: origin + "/a2a",
+            agentCard: origin + "/.well-known/agent-card.json",
+            x402Discovery: origin + "/.well-known/x402.json",
+            openapi: origin + "/openapi.json",
+          },
+          resources: allPaid.map((R) => origin + R.path),
+          payTo: env.PAY_TO,
+          facilitator: FACILITATOR,
+          example_body: EXAMPLE,
+        });
+      }
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
     return env.ASSETS.fetch(req);
   },

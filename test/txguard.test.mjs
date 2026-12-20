@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.2"));
+    assert.ok(body.includes("TxGuard 1.6.3"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.2", async () => {
+  it("GET /health reports version 1.6.3", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.2");
+    assert.equal(j.version, "1.6.3");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.2");
+    assert.equal(card.version, "1.6.3");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2224,5 +2224,36 @@ describe("v1.6.2 MCP parity, Streamable HTTP 405 & OpenAPI completeness", () => 
     assert.ok(j.paths["/a2a"]?.post && j.paths["/a2a"]?.get);
     assert.ok(j.paths["/mcp"]?.post);
     assert.equal(j.paths["/v1/batch-guard-report"].post["x-payment-info"].price.amount, "0.03");
+  });
+});
+
+describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
+  it("GET /.well-known/x402.json serves all 6 paid x402 resources", async () => {
+    const r = await callWorker("/.well-known/x402.json");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.resources.length, 6);
+    assert.equal(j.endpoints.length, 6);
+  });
+
+  it("GET /.well-known/mcp/server-card.json serves SEP-1649 MCP Server Card with 13 tools", async () => {
+    const r = await callWorker("/.well-known/mcp/server-card.json");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.serverInfo.name, "txguard");
+    assert.equal(j.serverInfo.version, "1.6.3");
+    assert.equal(j.tools.length, 13);
+    assert.ok(j.transport.endpoint.endsWith("/mcp"));
+  });
+
+  it("GET /v1/info lists all 7 chains (including solana) and all 6 paid x402 resources", async () => {
+    const r = await callWorker("/v1/info");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.chains.includes("solana"));
+    assert.equal(j.chains.length, 7);
+    assert.equal(j.resources.length, 6);
+    assert.equal(j.endpoints.paid.length, 6);
+    assert.equal(j.endpoints.free.length, 7);
   });
 });
