@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.8"));
+    assert.ok(body.includes("TxGuard 1.6.9"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1901,8 +1901,8 @@ describe("Transaction Bundle Policy Guard & #proof Verifier (1.4.0)", () => {
     assert.equal(r.status, 200);
     assert.match(r.headers.get("content-type"), /text\/html/);
     const fs = await import("node:fs");
-    const vHtml = fs.readFileSync(new URL("../public/verify.html", import.meta.url), "utf8");
-    const tHtml = fs.readFileSync(new URL("../public/try.html", import.meta.url), "utf8");
+    const vHtml = readFileSync(new URL("../public/verify.html", import.meta.url), "utf8");
+    const tHtml = readFileSync(new URL("../public/try.html", import.meta.url), "utf8");
     assert.ok(vHtml.includes("#proof="));
     assert.ok(vHtml.includes("verifyMessage"));
     assert.ok(tHtml.includes("Copy Shareable Proof Link"));
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.8", async () => {
+  it("GET /health reports version 1.6.9", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.8");
+    assert.equal(j.version, "1.6.9");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.8");
+    assert.equal(card.version, "1.6.9");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.6.8");
+    assert.equal(j.serverInfo.version, "1.6.9");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2356,5 +2356,18 @@ describe("v1.6.7 parallel direct-V2 fast-path latency optimization", () => {
     const j = await r.json();
     assert.equal(j.verdict, "ALLOW");
     assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
+  });
+});
+
+describe("v1.6.9 public benchmark & comparison consistency", () => {
+  it("public/benchmark.json featureComparison matches 13 MCP tools and current medianLatencyMs", () => {
+    const bj = JSON.parse(readFileSync("public/benchmark.json", "utf8"));
+    const iface = bj.featureComparison.find((f) => f.feature === "Interfaces");
+    const lat = bj.featureComparison.find((f) => f.feature.startsWith("Median latency"));
+    assert.ok(iface && iface.txguard.includes("13 tools"), "Interfaces should report 13 MCP tools");
+    assert.ok(lat && lat.txguard === bj.txguardSummary.medianLatencyMs + " ms", "featureComparison median latency should match txguardSummary");
+    const idx = readFileSync("public/index.html", "utf8");
+    assert.ok(!idx.includes("MCP (4 tools)"), "index.html must not report stale 4 tools");
+    assert.ok(idx.includes("13 tools"), "index.html should report 13 tools");
   });
 });
