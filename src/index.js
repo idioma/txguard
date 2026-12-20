@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.7";
+const VERSION = "1.6.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -762,19 +762,47 @@ async function tokenCheck(p, full) {
   const meta = (await metaP_)[token]; out.symbol = meta?.symbol; out.decimals = meta?.decimals;
   const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
   const fastV2P = cfg.v2 ? directRoundTrip(chain, token, amt, ov, null).catch(() => null) : Promise.resolve(null);
-  const fastV2 = await fastV2P;
-  if (fastV2 && fastV2.buyOk && fastV2.sellOk && fastV2.got !== "0") {
-    const rtFast = pct(fastV2.back, amt);
-    if (rtFast != null && rtFast <= 10) {
-      out.simulatedAtBlock = fastV2.block;
-      out.buy = { receivedTokens: fastV2.got, note: "bought directly on the V2 pool" };
-      out.sell = { result: "sellable", simulatedOutWei: fastV2.back.toString(), note: "verified directly on the V2 pool" };
-      out.roundTrip = { spentWei: amt.toString(), receivedBackWei: fastV2.back.toString(), roundTripLossPct: rtFast };
-      bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rtFast + "%)");
+  const fastV3P = cfg.v3 ? v3RoundTrip(chain, token, amt, ov).catch(() => null) : Promise.resolve(null);
+  const cleanV2 = (dr) => {
+    if (!dr || !dr.buyOk || !dr.sellOk || dr.got === "0") return null;
+    const rt = pct(dr.back, amt);
+    return (rt != null && rt <= 10) ? { kind: "v2", dr, rt } : null;
+  };
+  const cleanV3 = (v3) => {
+    if (!v3 || !v3.funded || !v3.buyOk || !v3.sellOk || v3.got <= 0n) return null;
+    const rt = pct(v3.back, v3.inAmt);
+    return (rt != null && rt <= 10) ? { kind: "v3", v3, rt } : null;
+  };
+  const firstClean = await new Promise((resolve) => {
+    let pending = 2; let settled = false;
+    const check = (res) => {
+      if (settled) return;
+      if (res) { settled = true; resolve(res); return; }
+      if (--pending === 0) resolve(null);
+    };
+    fastV2P.then((dr) => check(cleanV2(dr)));
+    fastV3P.then((v3) => check(cleanV3(v3)));
+  });
+  if (firstClean) {
+    if (firstClean.kind === "v2") {
+      const { dr, rt } = firstClean;
+      out.simulatedAtBlock = dr.block;
+      out.buy = { receivedTokens: dr.got, note: "bought directly on the V2 pool" };
+      out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "verified directly on the V2 pool" };
+      out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+      bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    } else {
+      const { v3, rt } = firstClean;
+      out.simulatedAtBlock = v3.block;
+      out.buy = { receivedTokens: v3.got.toString(), note: "bought directly on the V3 pool" };
+      out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString(), note: "verified directly on the V3 pool" };
+      out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
+      bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
       return done();
     }
   }
-  const buy = await buyP;
+  const [fastV2, fastV3, buy] = await Promise.all([fastV2P, fastV3P, buyP]);
   if (buy === undefined && cfg.v2) {
     const dr = fastV2 || await directRoundTrip(chain, token, amt, ov, null);
     if (dr && dr.buyOk && dr.got !== "0") {
@@ -790,7 +818,7 @@ async function tokenCheck(p, full) {
     if (dr && !dr.buyOk && !cfg.v3) { out.simulatedAtBlock = dr.block; bump(1, "BUY_REVERTS_UNCONFIRMED", "the aggregator was unavailable and a direct V2 buy reverted; cannot confirm whether the token or the pool is the cause"); return done(); }
   }
   if (buy === undefined && cfg.v3) {
-    const v3 = await v3RoundTrip(chain, token, amt, ov).catch(() => null);
+    const v3 = fastV3;
     if (v3 && v3.funded) {
       out.fallback = "direct V3 pool " + v3.pool + " (aggregator unavailable)"; out.simulatedAtBlock = v3.block;
       if (!v3.buyOk) { out.buy = { result: "buy_reverts", error: v3.err }; bump(2, "BUY_REVERTS", "aggregator unavailable and direct V3 buy reverts in simulation" + (v3.err ? " (" + String(v3.err).slice(0, 80) + ")" : "")); return done(); }
@@ -806,7 +834,7 @@ async function tokenCheck(p, full) {
   }
   if (buy === undefined) throw new Error("routing service unavailable, try again");
   if (buy === null && cfg.v3) {
-    const v3 = await v3RoundTrip(chain, token, amt, { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } }).catch(() => null);
+    const v3 = fastV3;
     if (v3 && v3.funded) {
       out.fallback = "direct V3 pool " + v3.pool + " (aggregator reports no route)"; out.simulatedAtBlock = v3.block;
       if (!v3.buyOk) { out.buy = { result: "buy_reverts", error: v3.err }; bump(2, "BUY_REVERTS", "the aggregator reports no route and buying this token directly on its V3 pool reverts in simulation" + (v3.err ? " (" + String(v3.err).slice(0, 80) + ")" : "")); return done(); }
