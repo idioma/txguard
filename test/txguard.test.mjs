@@ -1,6 +1,7 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { encodeFunctionData, parseAbi, recoverMessageAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import worker from "../src/index.js";
@@ -1347,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.5.0"));
+    assert.ok(body.includes("TxGuard 1.6.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1970,10 +1971,154 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.5.0", async () => {
+  it("GET /health reports version 1.6.0", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.5.0");
+    assert.equal(j.version, "1.6.0");
+  });
+});
+
+describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
+  it("public/.well-known/agent-card.json points to /a2a and declares supportedInterfaces with JSONRPC", async () => {
+    const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
+    const card = JSON.parse(raw);
+    assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
+    assert.equal(card.version, "1.6.0");
+    assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
+    assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
+    assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
+  });
+
+  it("POST /a2a message/send executes tx_verdict from structured data part and returns signed A2A Task", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      if (m === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/a2a", {
+        method: "POST",
+        body: {
+          jsonrpc: "2.0",
+          id: "req-1",
+          method: "message/send",
+          params: {
+            message: {
+              kind: "message",
+              messageId: "m1",
+              role: "user",
+              parts: [
+                {
+                  kind: "data",
+                  data: {
+                    skill: "tx_verdict",
+                    chain: "base",
+                    from: "0x1111111111111111111111111111111111111111",
+                    to: "0x2222222222222222222222222222222222222222",
+                    value: "0x0",
+                    data: "0x",
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      assert.equal(j.jsonrpc, "2.0");
+      assert.equal(j.id, "req-1");
+      assert.equal(j.result.kind, "task");
+      assert.equal(j.result.status.state, "completed");
+      const out = j.result.artifacts[0].parts[0].data;
+      assert.equal(out.verdict, "ALLOW");
+      assert.ok(out.attestation?.signature);
+  });
+
+  it("POST /a2a SendMessage alias executes wallet_guard with strict policy preset", async () => {
+    mockFetch((_u, { bodyJson }) => {
+      const m = bodyJson?.method;
+      if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      if (m === "eth_simulateV1") {
+        return { jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      }
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+    const r = await callWorker("/a2a", {
+        method: "POST",
+        body: {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "SendMessage",
+          params: {
+            message: {
+              role: "user",
+              parts: [
+                {
+                  kind: "data",
+                  data: {
+                    chain: "base",
+                    preset: "strict",
+                    tx: {
+                      from: "0x1111111111111111111111111111111111111111",
+                      to: "0x2222222222222222222222222222222222222222",
+                      value: "60000000000000000",
+                      data: "0x",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      assert.equal(j.result.status.state, "completed");
+      const out = j.result.artifacts[0].parts[0].data;
+      assert.equal(out.verdict, "BLOCK");
+      assert.ok((out.reasonCodes || []).includes("POLICY_MAX_VALUE_EXCEEDED"));
+  });
+
+  it("POST /a2a message/send handles natural-language discovery probe cleanly", async () => {
+    const r = await callWorker("/a2a", {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "message/send",
+        params: {
+          message: {
+            role: "user",
+            parts: [{ kind: "text", text: "What skills does TxGuard support?" }],
+          },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.kind, "task");
+    assert.equal(j.result.status.state, "completed");
+    assert.equal(j.result.artifacts[0].name, "txguard_help");
+    assert.ok(j.result.artifacts[0].parts[0].data.skills.includes("wallet_guard"));
+  });
+
+  it("POST /a2a returns JSON-RPC -32601 for unknown method and -32602 for missing message", async () => {
+    const r1 = await callWorker("/a2a", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 4, method: "unknown/method", params: {} },
+    });
+    const j1 = await r1.json();
+    assert.equal(j1.error.code, -32601);
+
+    const r2 = await callWorker("/a2a", {
+      method: "POST",
+      body: { jsonrpc: "2.0", id: 5, method: "message/send", params: {} },
+    });
+    const j2 = await r2.json();
+    assert.equal(j2.error.code, -32602);
   });
 });

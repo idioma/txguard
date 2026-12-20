@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -1955,12 +1955,200 @@ async function mcp(env, req, origin, ctx) {
   return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32601, message: "method not found" } });
 }
 
+
+function a2aTask(id, skillName, summary, data, contextId) {
+  const tid = "task_" + crypto.randomUUID();
+  const cid = contextId || ("ctx_" + crypto.randomUUID());
+  const mid = "msg_" + crypto.randomUUID();
+  return J({
+    jsonrpc: "2.0",
+    id: id ?? null,
+    result: {
+      kind: "task",
+      id: tid,
+      contextId: cid,
+      status: {
+        state: "completed",
+        timestamp: new Date().toISOString(),
+        message: {
+          kind: "message",
+          messageId: mid,
+          role: "agent",
+          parts: [
+            { kind: "text", text: summary },
+            { kind: "data", data },
+          ],
+        },
+      },
+      artifacts: [
+        {
+          artifactId: "txguard-result",
+          name: skillName,
+          parts: [{ kind: "data", data }],
+        },
+      ],
+    },
+  });
+}
+
+async function a2a(env, req, origin, ctx) {
+  let m;
+  try { m = await req.json(); } catch { return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 200); }
+  if (!m || typeof m !== "object" || m.jsonrpc !== "2.0" || typeof m.method !== "string") {
+    return J({ jsonrpc: "2.0", id: m?.id ?? null, error: { code: -32600, message: "invalid request" } }, 200);
+  }
+  const method = m.method;
+  if (method === "agent/authenticatedExtendedCard" || method === "GetExtendedAgentCard") {
+    const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json"));
+    const card = await r.json();
+    return J({ jsonrpc: "2.0", id: m.id ?? null, result: card });
+  }
+  if (method !== "message/send" && method !== "SendMessage") {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32601, message: "method not found: " + method } }, 200);
+  }
+  const params = m.params || {};
+  const msg = params.message;
+  if (!msg || typeof msg !== "object" || !Array.isArray(msg.parts) || msg.parts.length === 0) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "params.message with non-empty parts array is required" } }, 200);
+  }
+  const contextId = msg.contextId || params.contextId || undefined;
+  let dataPart = null;
+  let textParts = [];
+  for (const part of msg.parts) {
+    if (!part || typeof part !== "object") continue;
+    const kind = part.kind || part.type;
+    if ((kind === "data" || part.data !== undefined) && part.data && typeof part.data === "object") {
+      dataPart = part.data;
+    } else if ((kind === "text" || typeof part.text === "string") && typeof part.text === "string") {
+      textParts.push(part.text.trim());
+    }
+  }
+  const fullText = textParts.filter(Boolean).join("\n").trim();
+  if (!dataPart && fullText.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(fullText);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) dataPart = parsed;
+    } catch {}
+  }
+
+  // Natural-language discovery / help probe when no structured payload is supplied
+  if (!dataPart) {
+    const evmAddr = fullText.match(/0x[0-9a-fA-F]{40}/);
+    if (evmAddr) {
+      const chainMatch = fullText.toLowerCase().match(/\b(ethereum|base|arbitrum|optimism|polygon|bsc|bnb)\b/);
+      const chain = chainMatch ? (chainMatch[1] === "bnb" ? "bsc" : chainMatch[1]) : "base";
+      const input = { chain, address: evmAddr[0] };
+      try {
+        const out = await addressCheck(input);
+        await signReport(env, origin, "address-check", input, out);
+        const summary = `TxGuard address_check (${chain} ${evmAddr[0]}): ${out.verdict} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
+        return a2aTask(m.id, "address_check", summary, out, contextId);
+      } catch (e) {
+        return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: String(e.message || e) } }, 200);
+      }
+    }
+    const help = {
+      service: "TxGuard",
+      version: VERSION,
+      protocol: "A2A JSON-RPC 2.0",
+      endpoint: origin + "/a2a",
+      agentCard: origin + "/.well-known/agent-card.json",
+      skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"],
+      usage: "Send a JSON-RPC 2.0 message/send (or SendMessage) request with a data part (or JSON text part) containing your check payload and optional skill field.",
+      exampleDataPart: { skill: "tx_verdict", chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x2222222222222222222222222222222222222222", value: "0x0", data: "0x" },
+      docs: origin + "/docs",
+    };
+    return a2aTask(m.id, "txguard_help", "TxGuard A2A firewall is online. Send a structured JSON data part (tx_verdict, wallet_guard, batch_wallet_guard, token_check, typed_data_check, x402_check, or address_check) to receive an EIP-191 signed verdict.", help, contextId);
+  }
+
+  const rawSkill = String(dataPart.skill || dataPart.tool || dataPart.action || "").trim().toLowerCase().replace(/-/g, "_");
+  const payload = (({ skill, tool, action, ...rest }) => rest)(dataPart);
+  let skill = rawSkill;
+  if (!skill) {
+    if (Array.isArray(payload.txs)) skill = "batch_wallet_guard";
+    else if (payload.policy || payload.preset || payload.policyPreset) skill = "wallet_guard";
+    else if (payload.typedData || (payload.domain && payload.types && payload.message)) skill = "typed_data_check";
+    else if (payload.paymentHeader || payload.paymentPayload || payload.authorization) skill = "x402_check";
+    else if (payload.token && !payload.to && !payload.data) skill = "token_check";
+    else if (payload.address && !payload.to && !payload.data && !payload.token) skill = "address_check";
+    else if (payload.to || payload.data || payload.serializedTx || payload.tx) skill = "tx_verdict";
+    else return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "could not infer TxGuard skill from data part; pass skill (e.g. tx_verdict, wallet_guard, token_check, typed_data_check, x402_check, address_check, batch_wallet_guard)" } }, 200);
+  }
+
+  try {
+    let out;
+    if (skill === "tx_verdict" || skill === "verdict") {
+      out = await preflight(payload, false);
+      await signReport(env, origin, "tx-verdict", payload, out);
+      bg(ctx, countCheck(env, req, "tx", out.verdict, false));
+    } else if (skill === "wallet_guard" || skill === "guard") {
+      out = await walletGuard(payload, false);
+      await signReport(env, origin, "guard", payload, out);
+    } else if (skill === "batch_wallet_guard" || skill === "batch_guard") {
+      out = await batchWalletGuard(payload);
+      await signReport(env, origin, "batch-guard", payload, out);
+    } else if (skill === "token_check") {
+      out = await tokenCheck(payload, false);
+      await signReport(env, origin, "token-check", payload, out);
+      bg(ctx, countCheck(env, req, "token", out.verdict, false));
+    } else if (skill === "typed_data_check") {
+      out = await typedDataCheck(payload);
+      await signReport(env, origin, "typed-data-check", payload, out);
+    } else if (skill === "x402_check") {
+      out = await x402Check(payload);
+      await signReport(env, origin, "x402-check", payload, out);
+    } else if (skill === "address_check") {
+      out = await addressCheck(payload);
+      await signReport(env, origin, "address-check", payload, out);
+    } else if (["tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"].includes(skill)) {
+      const map = {
+        tx_preflight: RES.preflight,
+        token_verdict: RES.token,
+        batch_token_verdict: RES.batchToken,
+        typed_data_report: RES.typedDataReport,
+        guard_report: RES.guardReport,
+        batch_guard_report: RES.batchGuardReport,
+      };
+      const R = map[skill];
+      const s2 = payload.x402_payment || req.headers.get("payment-signature");
+      const s1 = req.headers.get("x-payment");
+      const clean = (({ x402_payment, ...r }) => r)(payload);
+      if (!s2 && !s1) {
+        out = {
+          payment_required: true,
+          url: origin + R.path,
+          method: "POST",
+          price_usdc: R.price === "30000" ? "0.03" : "0.01",
+          network: "base (eip155:8453)",
+          asset: USDC_BASE,
+          payTo: env.PAY_TO,
+          body: clean,
+          how: "POST body to url with any x402 client, or retry via A2A with x402_payment in data part.",
+        };
+      } else {
+        const r = await paid(env, origin, clean, s2, s1, R, req);
+        out = await r.json();
+      }
+    } else {
+      return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "unknown skill: " + skill } }, 200);
+    }
+    const summary = out.payment_required
+      ? `TxGuard ${skill} requires x402 payment (${out.price_usdc} USDC on Base) at ${out.url}.`
+      : `TxGuard ${skill}: ${out.verdict || out.worstVerdict || "OK"} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
+    return a2aTask(m.id, skill, summary, out, contextId);
+  } catch (e) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: e instanceof Bad ? -32602 : -32603, message: String(e.message || e) } }, 200);
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url); const origin = url.origin; const p = url.pathname;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
+      if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
+      if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
@@ -2026,7 +2214,7 @@ export default {
         });
       }
       if (p === "/openapi.json") return J(openapi(origin));
-      if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
+      if (p === "/v1/info") return J({ name: "TxGuard", version: VERSION, description: DESCR, chains: Object.keys(CHAINS), endpoints: { free: "POST /v1/verdict", paid: "POST /v1/preflight (0.01 USDC, x402 v1/v2, Base)", mcp: origin + "/mcp", a2a: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json" }, resources: [origin + "/v1/preflight"], payTo: env.PAY_TO, facilitator: FACILITATOR, example_body: EXAMPLE });
     } catch (e) { return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
     return env.ASSETS.fetch(req);
   },

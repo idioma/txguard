@@ -1,18 +1,22 @@
 {
   "name": "TxGuard",
-  "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 146ms median (/benchmark). Source: https://github.com/idioma/txguard",
-  "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
-  "version": "1.5.0",
+  "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 109ms median (/benchmark). Source: https://github.com/idioma/txguard",
+  "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
+  "version": "1.6.0",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {
-    "streaming": false
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
   },
   "defaultInputModes": [
-    "application/json"
+    "application/json",
+    "text/plain"
   ],
   "defaultOutputModes": [
-    "application/json"
+    "application/json",
+    "text/plain"
   ],
   "provider": {
     "organization": "TxGuard",
@@ -146,5 +150,12 @@
       ]
     }
   ],
-  "documentationUrl": "https://txguard.aiutino-sfida.workers.dev/llms.txt"
+  "documentationUrl": "https://txguard.aiutino-sfida.workers.dev/llms.txt",
+  "supportedInterfaces": [
+    {
+      "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "0.3.0"
+    }
+  ]
 }
