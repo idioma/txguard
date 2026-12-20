@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.5";
+const VERSION = "1.6.6";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -600,28 +600,6 @@ async function solTokenCheck(nt, full) {
   out.buy = { quotedTokens: buy.out.toString(), route: buy.hops, priceImpactPct: buy.impactPct };
   if (buy.slot) out.simulatedAtBlock = buy.slot;
   const sell = await jupQuote(token, WSOL, buy.out);
-  if (sell === undefined && cfg.v2) {
-    const dr = await directRoundTrip(chain, token, amt, ov, prefix).catch(() => null);
-    if (dr && dr.sellOk) {
-      const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "aggregator sell unavailable; sold directly on the V2 pool" }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
-      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
-      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
-      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
-      return done();
-    }
-    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on the direct V2 pool (honeypot or sell restriction)"); return done(); }
-  }
-  if (sell === undefined && cfg.v3) {
-    const v3 = await v3RoundTrip(chain, token, amt, ov).catch(() => null);
-    if (v3 && v3.funded && v3.buyOk && v3.got > 0n) {
-      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on its V3 pool (honeypot or sell restriction)"); return done(); }
-      const rt = pct(v3.back, v3.inAmt); out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString(), note: "aggregator sell unavailable; verified via direct V3 pool" }; out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
-      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
-      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
-      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
-      return done();
-    }
-  }
   if (sell === undefined) throw new Error("routing service unavailable, try again");
   if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "a buy is quoted but Jupiter finds no route to sell the tokens back to SOL: you may be unable to exit"); return tokenFinish(out, level, reasons, codes, full); }
   const rt = pct(sell.out, amt);
@@ -859,6 +837,28 @@ async function tokenCheck(p, full) {
   if (out.buy.buyLossVsQuotePct != null && out.buy.buyLossVsQuotePct > 10) bump(out.buy.buyLossVsQuotePct > 30 ? 2 : 1, out.buy.buyLossVsQuotePct > 30 ? "HIDDEN_BUY_TAX_HIGH" : "HIDDEN_BUY_TAX", "buy received " + out.buy.buyLossVsQuotePct + "% fewer tokens than quoted (buy tax or fee on transfer)");
   const sellAmt = bal > 0n && bal < got ? bal : got;
   const sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE);
+  if (sell === undefined && cfg.v2) {
+    const dr = await directRoundTrip(chain, token, amt, ov, prefix).catch(() => null);
+    if (dr && dr.sellOk) {
+      const rt = pct(dr.back, amt); out.sell = { result: "sellable", simulatedOutWei: dr.back.toString(), note: "aggregator sell unavailable; sold directly on the V2 pool" }; out.roundTrip = { spentWei: amt.toString(), receivedBackWei: dr.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    }
+    if (dr && dr.buyOk && dr.sellOk === false) { out.sell = { result: "sell_reverts", confirmedBy: "direct V2 router" }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on the direct V2 pool (honeypot or sell restriction)"); return done(); }
+  }
+  if (sell === undefined && cfg.v3) {
+    const v3 = await v3RoundTrip(chain, token, amt, ov).catch(() => null);
+    if (v3 && v3.funded && v3.buyOk && v3.got > 0n) {
+      if (!v3.sellOk) { out.sell = { result: "sell_reverts", error: v3.err }; bump(2, "HONEYPOT_SELL_REVERTS", "selling the token back reverts on its V3 pool (honeypot or sell restriction)"); return done(); }
+      const rt = pct(v3.back, v3.inAmt); out.sell = { result: "sellable", simulatedOutQuoteUnits: v3.back.toString(), note: "aggregator sell unavailable; verified via direct V3 pool" }; out.roundTrip = { spentQuoteUnits: v3.inAmt.toString(), receivedBackQuoteUnits: v3.back.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell round trip loses " + rt + "% (extreme tax, or liquidity too thin to exit)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
+      return done();
+    }
+  }
   if (sell === undefined) throw new Error("routing service unavailable, try again");
   if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return done(); }
   const approve = { from: PROBE, to: token, data: "0x095ea7b3" + pad(sell.router) + sellAmt.toString(16).padStart(64, "0") };

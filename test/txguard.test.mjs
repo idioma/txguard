@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.5"));
+    assert.ok(body.includes("TxGuard 1.6.6"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.5", async () => {
+  it("GET /health reports version 1.6.6", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.5");
+    assert.equal(j.version, "1.6.6");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.5");
+    assert.equal(card.version, "1.6.6");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.6.5");
+    assert.equal(j.serverInfo.version, "1.6.6");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2306,5 +2306,26 @@ describe("v1.6.4/1.6.5 burn-address protection & deduplicated reasonCodes", () =
     const j = await r.json();
     assert.equal(j.reasonCodes.length, new Set(j.reasonCodes).size);
     assert.equal(j.reasonCodes.filter((c) => c === "PERMIT_LONG_DEADLINE").length, 1);
+  });
+});
+
+describe("v1.6.6 Solana/EVM sell-fallback reliability", () => {
+  it("Solana token-check returns clean routing error (no ReferenceError: cfg) when Jupiter sell quote fails", async () => {
+    const mint = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+    mockFetch((u, { bodyJson }) => {
+      if (u.includes("lite-api.jup.ag")) {
+        if (u.includes("outputMint=" + mint)) return { outAmount: "1000000", contextSlot: 12345, priceImpactPct: "0.01", routePlan: [] };
+        return new Response("service unavailable", { status: 503 });
+      }
+      if (bodyJson?.method === "getAccountInfo") {
+        return { jsonrpc: "2.0", id: 1, result: { context: { slot: 12345 }, value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", data: { parsed: { type: "mint", info: { decimals: 5, mintAuthority: null, freezeAuthority: null } } } } } };
+      }
+      return { jsonrpc: "2.0", id: 1, result: null };
+    });
+    const r = await callWorker("/v1/token-check", { method: "POST", body: { chain: "solana", token: mint } });
+    assert.equal(r.status, 500);
+    const j = await r.json();
+    assert.match(j.error, /routing service unavailable/i);
+    assert.ok(!j.error.includes("cfg is not defined"));
   });
 });
