@@ -5,7 +5,8 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.3";
+const VERSION = "1.6.4";
+const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -323,7 +324,14 @@ async function preflight(p, full) {
     else if (x.kind === "erc20" && x.amount !== "0" && isEoa) bump(1, "approves bounded " + (x.symbol || "token") + " spending to a plain wallet " + x.spender);
   }
   const outs = out.assetChanges.filter((x) => x.raw.startsWith("-")), ins = out.assetChanges.filter((x) => !x.raw.startsWith("-"));
-  if (outs.length && !ins.length && !a.nfts.some((n) => n.direction === "in")) bump(0, "assets leave the wallet and nothing comes back (normal for a payment or transfer; check the recipient: " + a.outflowTo.slice(0, 3).join(", ") + ")");
+  const noReturn = !ins.length && !a.nfts.some((n) => n.direction === "in");
+  const burnTo = (tx.value > 0n && BURN_ADDRS.has(tx.to)) ? tx.to : (outs.length && noReturn ? a.outflowTo.find((r) => BURN_ADDRS.has(lc(r))) : null);
+  if (burnTo && noReturn) {
+    bump(2, "permanently burns funds by sending assets to zero/burn address " + burnTo);
+    extraCodes.push("BURN_ADDRESS_TARGET");
+  } else if (outs.length && noReturn) {
+    bump(0, "assets leave the wallet and nothing comes back (normal for a payment or transfer; check the recipient: " + a.outflowTo.slice(0, 3).join(", ") + ")");
+  }
   // round-trip sell test on received ERC-20s (skip native / wrapped native)
   const recv = Object.entries(a.deltas).filter(([t, v]) => v > 0n && t !== NATIVE && t !== lc(CHAINS[chain].weth)).slice(0, 3);
   const sells = await Promise.all(recv.map(([t, v]) => sellTest(chain, tx, t, v).catch((e) => ({ token: t, result: "test_failed", note: String(e.message || e).slice(0, 120) }))));
@@ -343,6 +351,7 @@ async function preflight(p, full) {
 function codeOf(r) {
   const t = r.toLowerCase();
   if (t.includes("reverts on the current chain state")) return "TX_REVERTS";
+  if (t.includes("permanently burns funds")) return "BURN_ADDRESS_TARGET";
   if (t.includes("all nfts")) return t.includes("plain wallet") ? "NFT_APPROVAL_FOR_ALL_TO_EOA" : "NFT_APPROVAL_FOR_ALL";
   if (t.includes("unlimited") && t.includes("approval")) return t.includes("plain wallet") ? "UNLIMITED_APPROVAL_TO_EOA" : "UNLIMITED_APPROVAL";
   if (t.includes("bounded") && t.includes("plain wallet")) return "APPROVAL_TO_EOA_BOUNDED";
@@ -1279,7 +1288,7 @@ async function typedDataCheck(b) {
     verdict,
     findings: reasons.filter((r) => !r.startsWith("INFO:")).length,
     reasons,
-    reasonCodes: codes,
+    reasonCodes: [...new Set(codes)],
     chain: chainName,
     chainId: domChainId ?? reqChainId,
     primaryType: pt,
@@ -1361,6 +1370,10 @@ async function addressCheck(b) {
   const knownProto = lookupKnownProtocol(addr);
   const known = KNOWN_ISSUERS[chain + ":" + addr] || KNOWN_GLOBAL_CONTRACTS[addr] || knownProto?.name || null;
 
+  if (BURN_ADDRS.has(addr)) {
+    bump(1, "BURN_ADDRESS", "known zero or burn address — any funds sent here are permanently lost");
+    return { verdict: "WARN", findings: 1, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract, bytecodeSize, knownLabel: "Burn / Zero Address", proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };
+  }
   if (!isContract) {
     bump(0, "ADDRESS_EOA", "address is an externally owned account (EOA) with no deployed bytecode");
     return { verdict: "ALLOW", findings: 0, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: false, bytecodeSize: 0, knownLabel: known, proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };

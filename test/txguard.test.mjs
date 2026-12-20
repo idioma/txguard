@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.3"));
+    assert.ok(body.includes("TxGuard 1.6.4"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.3", async () => {
+  it("GET /health reports version 1.6.4", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.3");
+    assert.equal(j.version, "1.6.4");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.3");
+    assert.equal(card.version, "1.6.4");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.6.3");
+    assert.equal(j.serverInfo.version, "1.6.4");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2255,5 +2255,60 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(j.resources.length, 6);
     assert.equal(j.endpoints.paid.length, 6);
     assert.equal(j.endpoints.free.length, 7);
+  });
+});
+
+describe("v1.6.4 burn-address protection & deduplicated reasonCodes", () => {
+  it("POST /v1/address-check warns on zero and 0x...dEaD burn addresses", async () => {
+    mockFetch((u, o) => {
+      const b = JSON.parse(o?.body || "{}");
+      if (b.method === "eth_getCode") return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x" });
+      return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x0" });
+    });
+          for (const addr of ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dEaD"]) {
+        const r = await callWorker("/v1/address-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", address: addr }) });
+        assert.equal(r.status, 200);
+        const j = await r.json();
+        assert.equal(j.verdict, "WARN");
+        assert.ok(j.reasonCodes.includes("BURN_ADDRESS"));
+      }
+  });
+
+  it("POST /v1/verdict blocks native ETH transfer to zero burn address", async () => {
+    mockFetch((u, o) => {
+      const b = JSON.parse(o?.body || "{}");
+      if (b.method === "eth_simulateV1") return jsonRes({ jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] });
+      if (b.method === "eth_getCode") return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x" });
+      return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x0" });
+    });
+          const r = await callWorker("/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x0000000000000000000000000000000000000000", value: "100000000000000000", data: "0x" }) });
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("BURN_ADDRESS_TARGET"));
+  });
+
+  it("POST /v1/typed-data-check deduplicates repeated reasonCodes (PermitSingle long sigDeadline + expiration)", async () => {
+    mockFetch((u, o) => {
+      const b = JSON.parse(o?.body || "{}");
+      if (b.method === "eth_getCode") return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x" });
+      return jsonRes({ jsonrpc: "2.0", id: 1, result: "0x0" });
+    });
+          const r = await callWorker("/v1/typed-data-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chain: "base",
+          typedData: {
+            primaryType: "PermitSingle",
+            domain: { name: "Permit2", chainId: 8453, verifyingContract: "0x000000000022D473030F116dDEE9F6B43aC78BA3" },
+            message: { details: { token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", amount: "1461501637330902918203684832716283019655932542975", expiration: 2000000000, nonce: 0 }, spender: "0x9999999999999999999999999999999999999999", sigDeadline: 2000000000 }
+          }
+        })
+      });
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      assert.equal(j.reasonCodes.length, new Set(j.reasonCodes).size);
+      assert.equal(j.reasonCodes.filter((c) => c === "PERMIT_LONG_DEADLINE").length, 1);
   });
 });
