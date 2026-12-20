@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.0"));
+    assert.ok(body.includes("TxGuard 1.6.1"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.0", async () => {
+  it("GET /health reports version 1.6.1", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.0");
+    assert.equal(j.version, "1.6.1");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.0");
+    assert.equal(card.version, "1.6.1");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2120,5 +2120,61 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     });
     const j2 = await r2.json();
     assert.equal(j2.error.code, -32602);
+  });
+});
+
+describe("v1.6.1 resilience & A2A ergonomics", () => {
+  it("GET /a2a returns 200 JSON discovery descriptor", async () => {
+    const r = await callWorker("/a2a");
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.protocol, "A2A JSON-RPC 2.0");
+    assert.ok(j.endpoint.endsWith("/a2a"));
+    assert.ok(Array.isArray(j.methods) && j.methods.includes("message/send"));
+  });
+
+  it("POST /a2a accepts sig_check alias for typed_data_check", async () => {
+    const r = await callWorker("/a2a", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "alias-1",
+        method: "message/send",
+        params: {
+          message: {
+            role: "user",
+            parts: [{
+              kind: "data",
+              data: {
+                action: "sig_check",
+                chain: "ethereum",
+                typedData: {
+                  primaryType: "Permit",
+                  domain: { name: "USD Coin", verifyingContract: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", chainId: 1 },
+                  message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x000000000000000000000000000000000000dEaD", value: "115792089237316195423570985008687907853269984665640564039457584007913129639935", nonce: 0, deadline: 1999999999 }
+                }
+              }
+            }]
+          }
+        }
+      })
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.result, "expected result, got: " + JSON.stringify(j));
+    assert.equal(j.result.status.state, "completed");
+  });
+
+  it("POST /v1/verdict returns 400 on malformed JSON instead of 500", async () => {
+    const r = await callWorker("/v1/verdict", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{bad json"
+    });
+    assert.equal(r.status, 400);
+    const j = await r.json();
+    assert.equal(j.charged, false);
+    assert.match(j.error, /JSON/i);
   });
 });

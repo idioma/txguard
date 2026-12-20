@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const CHAINS = {
   base: { id: 8453, rpc: ["https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base-rpc.publicnode.com", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
@@ -531,8 +531,9 @@ const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "Toke
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
 const isSolAddr = (a) => typeof a === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 async function solRpc(method, params) {
-  for (const u of [SOL_RPC[0], SOL_RPC[1], SOL_RPC[0], SOL_RPC[0]]) {
-    try { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(6000) }); const j = await r.json(); if (j.error || !("result" in j)) throw new Error("rpc error"); return j.result; } catch (e) { await new Promise((ok) => setTimeout(ok, 250)); }
+  const endpoints = [SOL_RPC[0], SOL_RPC[1], SOL_RPC[0], SOL_RPC[1]];
+  for (let i = 0; i < endpoints.length; i++) {
+    try { const r = await fetch(endpoints[i], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(6000) }); const j = await r.json(); if (j.error || !("result" in j)) throw new Error("rpc error"); return j.result; } catch (e) { if (i < endpoints.length - 1) await new Promise((ok) => setTimeout(ok, 250 * (i + 1))); }
   }
   throw new Error("Solana RPC unavailable, try again");
 }
@@ -2077,7 +2078,7 @@ async function a2a(env, req, origin, ctx) {
 
   try {
     let out;
-    if (skill === "tx_verdict" || skill === "verdict") {
+    if (skill === "tx_verdict" || skill === "verdict" || skill === "tx_check" || skill === "preflight") {
       out = await preflight(payload, false);
       await signReport(env, origin, "tx-verdict", payload, out);
       bg(ctx, countCheck(env, req, "tx", out.verdict, false));
@@ -2087,17 +2088,17 @@ async function a2a(env, req, origin, ctx) {
     } else if (skill === "batch_wallet_guard" || skill === "batch_guard") {
       out = await batchWalletGuard(payload);
       await signReport(env, origin, "batch-guard", payload, out);
-    } else if (skill === "token_check") {
+    } else if (skill === "token_check" || skill === "token") {
       out = await tokenCheck(payload, false);
       await signReport(env, origin, "token-check", payload, out);
       bg(ctx, countCheck(env, req, "token", out.verdict, false));
-    } else if (skill === "typed_data_check") {
+    } else if (skill === "typed_data_check" || skill === "sig_check" || skill === "signature_check" || skill === "eip712_check") {
       out = await typedDataCheck(payload);
       await signReport(env, origin, "typed-data-check", payload, out);
     } else if (skill === "x402_check") {
       out = await x402Check(payload);
       await signReport(env, origin, "x402-check", payload, out);
-    } else if (skill === "address_check") {
+    } else if (skill === "address_check" || skill === "address") {
       out = await addressCheck(payload);
       await signReport(env, origin, "address-check", payload, out);
     } else if (["tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"].includes(skill)) {
@@ -2148,8 +2149,9 @@ export default {
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
+      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
-      if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
+      if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
       if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }

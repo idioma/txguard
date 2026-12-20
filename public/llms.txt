@@ -42,3 +42,4 @@
 - Interactive Integration & API Hub: https://txguard.aiutino-sfida.workers.dev/docs
 - Calibrated riskScore (0-100), riskLevel (LOW|MEDIUM|HIGH|CRITICAL), recommendedAction (PROCEED|REVIEW_BEFORE_SIGNING|REJECT_DO_NOT_SIGN) on every signed verdict.
 - Built-in /v1/guard presets: strict | balanced | defi-trader.
+- A2A JSON-RPC 2.0 endpoint: POST https://txguard.aiutino-sfida.workers.dev/a2a (supports message/send, SendMessage; Agent Card at /.well-known/agent-card.json)
