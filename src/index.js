@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.4";
+const VERSION = "1.8.5";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -333,9 +333,36 @@ async function preflight(p, full) {
   const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest", ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
   const extraCodes = [];
   for (const f of selInfo.findings) { bump(f.lv, f.msg); extraCodes.push(f.code); }
+  const applyStaticChecks = async () => {
+  Object.assign(out, await inspectP);
+  if (out.decodedCall?.function === 'execTransaction' && Number(Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[3] : out.decodedCall?.args?.operation) === 1) {
+    const safeTo = lc((Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[0] : out.decodedCall?.args?.to) || '');
+    if (!safeTo || !lookupKnownProtocol(safeTo)) {
+      bump(2, 'Safe execTransaction uses DELEGATECALL (operation=1) to unverified target ' + (safeTo || 'unknown'));
+      extraCodes.push('SAFE_DELEGATECALL');
+    }
+  }
+  if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
+    const auths = [];
+    for (const au of p.authorizationList.slice(0, 10)) {
+      const del = isAddr(au?.address) ? lc(au.address) : null;
+      const cid = au?.chainId !== undefined && au?.chainId !== null ? Number(au.chainId) : null;
+      auths.push({ address: del, chainId: cid });
+      if (!del) continue;
+      if (del === '0x0000000000000000000000000000000000000000') { bump(0, 'EIP-7702 delegation revocation (zero address)'); extraCodes.push('EIP7702_REVOKE_DELEGATION'); continue; }
+      if (BURN_ADDRS.has(del)) { bump(2, 'EIP-7702 delegates EOA code to burn address ' + del); extraCodes.push('EIP7702_BURN_DELEGATION'); continue; }
+      const knownDel = lookupKnownProtocol(del) || KNOWN_GLOBAL_CONTRACTS[del];
+      if (!knownDel) {
+        if (cid === 0) { bump(2, 'EIP-7702 cross-chain (chainId=0) wallet delegation to unverified contract ' + del + ' (classic 7702 drainer)'); extraCodes.push('EIP7702_CROSS_CHAIN_DELEGATION'); }
+        else { bump(1, 'EIP-7702 delegates EOA execution to unverified contract ' + del); extraCodes.push('EIP7702_UNVERIFIED_DELEGATION'); }
+      }
+    }
+    out.eip7702Authorizations = auths;
+  }
+  };
   if (c.status !== "0x1") {
     bump(2, "the transaction REVERTS on the current chain state" + (c.error && c.error.message ? " (" + c.error.message.slice(0, 160) + ")" : "") + "; signing it would only burn gas.");
-    Object.assign(out, await inspectP);
+    await applyStaticChecks();
     return finish(out, level, reasons, full, { reverted: true }, extraCodes);
   }
   out.gasUsed = Number(BigInt(c.gasUsed || 0));
@@ -378,31 +405,7 @@ async function preflight(p, full) {
     else if (s.result === "sellable" && s.hiddenSellLossPct != null && s.hiddenSellLossPct > 3) bump(1, sym + " loses " + s.hiddenSellLossPct + "% vs quote when sold (hidden sell tax)");
   }
   if (tx.value > 0n && out.toIsContract === false && !outs.length) bump(0, "plain native transfer to a wallet");
-  Object.assign(out, await inspectP);
-  if (out.decodedCall?.function === 'execTransaction' && Number(Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[3] : out.decodedCall?.args?.operation) === 1) {
-    const safeTo = lc((Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[0] : out.decodedCall?.args?.to) || '');
-    if (!safeTo || !lookupKnownProtocol(safeTo)) {
-      bump(2, 'Safe execTransaction uses DELEGATECALL (operation=1) to unverified target ' + (safeTo || 'unknown'));
-      extraCodes.push('SAFE_DELEGATECALL');
-    }
-  }
-  if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
-    const auths = [];
-    for (const au of p.authorizationList.slice(0, 10)) {
-      const del = isAddr(au?.address) ? lc(au.address) : null;
-      const cid = au?.chainId !== undefined && au?.chainId !== null ? Number(au.chainId) : null;
-      auths.push({ address: del, chainId: cid });
-      if (!del) continue;
-      if (del === '0x0000000000000000000000000000000000000000') { bump(0, 'EIP-7702 delegation revocation (zero address)'); extraCodes.push('EIP7702_REVOKE_DELEGATION'); continue; }
-      if (BURN_ADDRS.has(del)) { bump(2, 'EIP-7702 delegates EOA code to burn address ' + del); extraCodes.push('EIP7702_BURN_DELEGATION'); continue; }
-      const knownDel = lookupKnownProtocol(del) || KNOWN_GLOBAL_CONTRACTS[del];
-      if (!knownDel) {
-        if (cid === 0) { bump(2, 'EIP-7702 cross-chain (chainId=0) wallet delegation to unverified contract ' + del + ' (classic 7702 drainer)'); extraCodes.push('EIP7702_CROSS_CHAIN_DELEGATION'); }
-        else { bump(1, 'EIP-7702 delegates EOA execution to unverified contract ' + del); extraCodes.push('EIP7702_UNVERIFIED_DELEGATION'); }
-      }
-    }
-    out.eip7702Authorizations = auths;
-  }
+  await applyStaticChecks();
   return finish(out, level, reasons, full, {}, extraCodes);
 }
 // machine-readable reason codes (stable identifiers for agents)
@@ -1307,6 +1310,7 @@ async function typedDataCheck(b) {
   };
   const checkSpenderEoa = async (sp, isUnlimited, isZeroAmt) => {
     if (!sp || sp === ZERO_ADDR || isZeroAmt) return;
+    if (BURN_ADDRS.has(sp)) { summary.spenderIsContract = false; bump(isUnlimited ? 2 : 1, isUnlimited ? "PERMIT_UNLIMITED_TO_EOA" : "PERMIT_TO_EOA", "Permit spender " + sp + " is a known burn/non-contract address"); return; }
     const kp = lookupKnownProtocol(sp);
     if (kp) { summary.knownProtocol = kp; summary.spenderIsContract = true; return; }
     if (!chainName || !CHAINS[chainName]) return;
