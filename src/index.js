@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.2";
+const VERSION = "1.7.3";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -238,7 +238,7 @@ function lookupKnownProtocol(addr) {
   return KNOWN_PROTOCOLS[addr.toLowerCase()] || null;
 }
 
-const ADMIN_SELECTORS = new Set(["0xf2fde38b", "0x3659cfe6", "0x4f1ef286"]);
+const ADMIN_SELECTORS = new Set(["0xf2fde38b", "0x3659cfe6", "0x4f1ef286", "0x715018a6", "0x2f2ff15d"]);
 const MULTICALL_SELECTORS = new Set(["0xac9650d8", "0x5ae401dc", "0x252dba42"]);
 
 async function inspectDrainerAndAdminSelectors(chain, tx) {
@@ -288,7 +288,7 @@ async function inspectDrainerAndAdminSelectors(chain, tx) {
 
   // 3. Admin / takeover selectors
   if (ADMIN_SELECTORS.has(sel)) {
-    const fn = sel === "0xf2fde38b" ? "transferOwnership" : sel === "0x3659cfe6" ? "upgradeTo" : "upgradeToAndCall";
+    const fn = sel === "0xf2fde38b" ? "transferOwnership" : sel === "0x3659cfe6" ? "upgradeTo" : sel === "0x4f1ef286" ? "upgradeToAndCall" : sel === "0x715018a6" ? "renounceOwnership" : "grantRole";
     findings.push({ lv: 1, code: "ADMIN_PRIVILEGE_CALL", msg: "admin privilege call " + fn + "() detected — verify contract authority before signing" });
   }
 
@@ -1704,8 +1704,9 @@ const GUARD_REPORT_DESCR = "One-shot Agent Wallet Policy Guard forensic report: 
 
 function normGuard(b) {
   if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
-  if (!b.tx || typeof b.tx !== "object") throw new Bad("'tx' object is required");
-  const txInput = { ...b.tx, chain: b.chain ?? b.tx.chain ?? "base" };
+  const rawTx = (b.tx && typeof b.tx === "object") ? b.tx : ((b.from || b.to || b.transaction) ? { from: b.from, to: b.to, data: b.data, value: b.value, transaction: b.transaction } : null);
+  if (!rawTx) throw new Bad("'tx' object is required");
+  const txInput = { ...rawTx, chain: b.chain ?? rawTx.chain ?? "base" };
   const normTx = norm(txInput);
   const chain = normTx.chain;
   const tokenInput = b.token ? normToken({ chain, token: b.token }) : null;

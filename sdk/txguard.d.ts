@@ -42,8 +42,8 @@ export class TxGuardClient {
   checkTypedData(input: { chain?: string; typedData: Record<string, unknown>; signer?: string; expectedSpender?: string; expectedAmount?: string }): Promise<TxGuardResult>;
   checkX402(payload: Record<string, unknown>): Promise<TxGuardResult>;
   checkAddress(input: { chain?: string; address: string }): Promise<TxGuardResult>;
-  guardWallet(input: { chain?: string; from: string; to: string; data?: string; value?: string; policy?: "strict" | "balanced" | "permissive" | WalletPolicy }): Promise<TxGuardResult>;
-  batchGuardWallet(input: { txs: Array<{ chain?: string; from: string; to: string; data?: string; value?: string }>; policy?: "strict" | "balanced" | "permissive" | WalletPolicy }): Promise<TxGuardResult>;
+  guardWallet(input: { chain?: string; tx?: { from: string; to: string; data?: string; value?: string; transaction?: string }; from?: string; to?: string; data?: string; value?: string; token?: string; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
+  batchGuardWallet(input: { txs: Array<{ chain?: string; from: string; to: string; data?: string; value?: string }>; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
   guardOrThrow<T extends TxGuardResult>(checkPromise: Promise<T>, options?: { blockOnWarn?: boolean }): Promise<T>;
 }
 

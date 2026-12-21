@@ -74,12 +74,23 @@ export class TxGuardClient {
     return this._post("/v1/address-check", { chain, address });
   }
 
-  guardWallet({ chain = "base", from, to, data = "0x", value = "0", policy }) {
-    return this._post("/v1/guard", { chain, from, to, data, value, ...(policy !== undefined ? { policy } : {}) });
+  guardWallet({ chain = "base", tx, from, to, data = "0x", value = "0", token, preset, policy }) {
+    const txObj = tx || { from, to, data, value };
+    return this._post("/v1/guard", {
+      chain,
+      tx: txObj,
+      ...(token ? { token } : {}),
+      ...(preset ? { preset } : {}),
+      ...(policy !== undefined ? { policy } : {}),
+    });
   }
 
-  batchGuardWallet({ txs, policy }) {
-    return this._post("/v1/batch-guard", { txs, ...(policy !== undefined ? { policy } : {}) });
+  batchGuardWallet({ txs, preset, policy }) {
+    return this._post("/v1/batch-guard", {
+      txs,
+      ...(preset ? { preset } : {}),
+      ...(policy !== undefined ? { policy } : {}),
+    });
   }
 
   async guardOrThrow(checkPromise, { blockOnWarn = false } = {}) {

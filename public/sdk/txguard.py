@@ -30,7 +30,7 @@ class TxGuardClient:
         self.timeout = timeout
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"accept": "application/json", "user-agent": "txguard-py/1.7.2"}
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/1.7.3"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")
@@ -46,7 +46,7 @@ class TxGuardClient:
             raise RuntimeError(f"TxGuard HTTP {exc.code}: {data.get('error', raw)}") from exc
 
     def _post(self, path: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/1.7.2"}
+        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/1.7.3"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(
@@ -113,9 +113,15 @@ class TxGuardClient:
         chain: str = "base",
         data: str = "0x",
         value: str = "0",
-        policy: Optional[Union[str, Dict[str, Any]]] = None,
+        token: Optional[str] = None,
+        preset: Optional[str] = None,
+        policy: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {"chain": chain, "from": from_addr, "to": to, "data": data, "value": str(value)}
+        payload: Dict[str, Any] = {"chain": chain, "tx": {"from": from_addr, "to": to, "data": data, "value": str(value)}}
+        if token is not None:
+            payload["token"] = token
+        if preset is not None:
+            payload["preset"] = preset
         if policy is not None:
             payload["policy"] = policy
         return self._post("/v1/guard", payload)
@@ -123,9 +129,12 @@ class TxGuardClient:
     def batch_guard_wallet(
         self,
         txs: List[Dict[str, Any]],
-        policy: Optional[Union[str, Dict[str, Any]]] = None,
+        preset: Optional[str] = None,
+        policy: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"txs": txs}
+        if preset is not None:
+            payload["preset"] = preset
         if policy is not None:
             payload["policy"] = policy
         return self._post("/v1/batch-guard", payload)
