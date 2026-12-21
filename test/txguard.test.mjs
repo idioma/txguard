@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.0"));
+    assert.ok(body.includes("TxGuard 1.8.1"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.0");
+    assert.equal(j.version, "1.8.1");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.0");
+    assert.equal(card.version, "1.8.1");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.0");
+    assert.equal(j.serverInfo.version, "1.8.1");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.0");
+    assert.equal(h.version, "1.8.1");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.0");
+    assert.equal(info.version, "1.8.1");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2911,5 +2911,24 @@ describe("v1.8.0 machine-readable x402 upgrade hints", () => {
     const j = await r.json();
     assert.ok(j.result.instructions.includes("13 pre-sign"));
     assert.ok(j.result.instructions.includes("upgrade object"));
+  });
+});
+
+describe("v1.8.1 agent framework adapters & install docs", () => {
+  it("examples/vercel-ai-sdk-tools.mjs executes against worker.fetch and exposes escalateToPaidReport", async () => {
+    const { createTxGuardTools, escalateToPaidReport } = await import("../examples/vercel-ai-sdk-tools.mjs");
+    const fetchImpl = (url, init) => worker.fetch(new Request(url, init), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    const tools = createTxGuardTools({ baseUrl: "https://txguard.test", fetchImpl });
+    const res = await tools.txguard_check_signature.execute({ chain: "base", typedData: { domain: { name: "USDC", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", message: { owner: WALLET, spender: EOA_SPENDER, value: "100", nonce: "0", deadline: "1900000000" } } });
+    assert.equal(res.upgrade?.endpoint, "https://txguard.test/v1/typed-data-report");
+    let calledUrl = null;
+    await escalateToPaidReport(res, { chain: "base" }, async (u) => { calledUrl = u; return new Response(JSON.stringify({ ok: true }), { status: 200 }); });
+    assert.equal(calledUrl, "https://txguard.test/v1/typed-data-report");
+  });
+  it("public/llms-install.md and public/docs.html are aligned on 13 MCP tools and framework adapters", () => {
+    const inst = readFileSync("public/llms-install.md", "utf8");
+    assert.ok(inst.includes("13 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
+    const docs = readFileSync("public/docs.html", "utf8");
+    assert.ok(docs.includes("Vercel AI SDK") && docs.includes("OpenAI Agents SDK"));
   });
 });

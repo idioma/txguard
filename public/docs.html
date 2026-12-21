@@ -126,8 +126,21 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>defi-trader</code></td><td>5 ETH (<code>5000000000000000000</code>)</td><td><code>false</code></td><td><code>true</code></td><td><code>false</code></td></tr>
   </table>
   <p class="sub" style="margin-top:8px">Any explicit <code>policy</code> fields passed by the caller override preset defaults; every response includes <code>policyPreset</code> and <code>effectivePolicy</code> for auditability.</p>
+  <h2>6. Agent Framework Integrations &amp; Automatic x402 Escalation</h2>
+  <div class="card">
+    <h3>Vercel AI SDK (<code>examples/vercel-ai-sdk-tools.mjs</code>)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { createTxGuardTools } from "./examples/vercel-ai-sdk-tools.mjs";
+const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWarn: true });
+// Pass `tools` directly into generateText() / streamText()</pre></div>
+    <h3>OpenAI Agents SDK (<code>examples/openai-agents-tool.py</code>)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>from examples.openai_agents_tool import TXGUARD_OPENAI_TOOLS
+# Pass TXGUARD_OPENAI_TOOLS into Agent(name="wallet-agent", tools=TXGUARD_OPENAI_TOOLS)</pre></div>
+    <h3>Claude Code CLI / OpenAI Responses Remote MCP</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp</pre></div>
+    <p class="sub">More adapters in <a href="https://github.com/idioma/txguard/tree/main/examples">examples/</a>: Coinbase AgentKit, LangChain, ElizaOS, viem, and x402-paid-client. Every free response includes a machine-readable <code>upgrade</code> object pointing to its paid x402 forensic endpoint.</p>
+  </div>
 </div></main>
-<footer><div class="wrap">TxGuard 1.7.5 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 1.8.1 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;
