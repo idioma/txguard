@@ -2,7 +2,7 @@
   "name": "TxGuard",
   "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). Simulates the exact unsigned EVM tx before signing; detects honeypots, sell restrictions, hidden taxes, drainer approvals, and phishing EIP-712 signatures (Permit/Permit2/Seaport/EIP-3009). Free signed verdicts; full signed reports 0.01 USDC via x402 (charged only after result). Benchmark: 14/14 pass, 109ms median (/benchmark). Source: https://github.com/idioma/txguard",
   "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {

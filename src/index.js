@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.2";
+const VERSION = "1.8.3";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -182,7 +182,21 @@ async function sellTest(chain, tx, token, amount) {
   return { token, result: "sellable", quotedOut: quoted.toString(), simulatedOut: got.toString(), hiddenSellLossPct: loss, quotedOutUsd: rj.data.routeSummary.amountOutUsd };
 }
 
+function inspectSolanaWire(txB64) {
+  try {
+    const raw = Uint8Array.from(atob(txB64), (c) => c.charCodeAt(0));
+    if (raw.length < 4) return { version: 'unknown', numSignatures: 0 };
+    let pos = 0, sigCount = 0, shift = 0;
+    while (pos < raw.length && shift < 21) { const b = raw[pos++]; sigCount |= (b & 0x7f) << shift; if ((b & 0x80) === 0) break; shift += 7; }
+    const msgOff = pos + sigCount * 64;
+    if (msgOff >= raw.length) return { version: 'unknown', numSignatures: sigCount };
+    const first = raw[msgOff];
+    const isV0 = (first & 0x80) !== 0;
+    return { version: isV0 ? 'v' + (first & 0x7f) : 'legacy', isVersioned: isV0, numSignatures: sigCount };
+  } catch { return { version: 'unknown', numSignatures: 0 }; }
+}
 async function solPreflight(txB64, full) {
+  const wire = inspectSolanaWire(txB64);
   const r = await solRpc("simulateTransaction", [txB64, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "processed" }]);
   const val = r?.value ?? r;
   const slot = r?.context?.slot ?? null;
@@ -203,9 +217,10 @@ async function solPreflight(txB64, full) {
   if (/Program BPFLoaderUpgradeab1e11111111111111111111111 invoke/.test(joined)) bump(2, "SOLANA_PROGRAM_UPGRADE", "BPF Upgradeable Loader invoked: modifies or upgrades on-chain program authority/bytecode");
   if (/Instruction:\s*FreezeAccount\b/.test(joined)) bump(1, "SOLANA_FREEZE_ACCOUNT", "FreezeAccount instruction detected: freezes an SPL token account");
   if (/Instruction:\s*Burn(Checked)?\b/.test(joined)) bump(1, "SOLANA_TOKEN_BURN", "SPL Token Burn instruction detected: permanently destroys tokens");
+  if (wire.isVersioned) bump(1, "SOLANA_V0_VERSIONED_TX", "Solana VersionedTransaction (" + wire.version + ") may load dynamic Address Lookup Table (ALT) accounts — verify resolved counterparties");
   if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  const simulation = { unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
+  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
   const base = { verdict, findings: reasons.filter((x) => !x.startsWith("INFO:")).length, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, simulation, service: "TxGuard " + VERSION };
   if (!full) return { ...base, note: "Free verdict only. The full signed report costs 0.01 USDC on Base via x402 at POST /v1/preflight (same body)." };
   return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };
@@ -553,17 +568,31 @@ async function v3RoundTrip(chain, token, amt, ov) {
 }
 
 // ---------- Solana token check (SPL Token / Token-2022): mint authorities, Token-2022 extensions, and a Jupiter buy+sell round-trip quote ----------
-const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"];
+const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana.drpc.org"];
 const WSOL = "So11111111111111111111111111111111111111112";
 const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
 const isSolAddr = (a) => typeof a === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
+async function solRpcOnce(u, method, params) {
+  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(4500) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  if (j.error || !("result" in j)) throw new Error("rpc error");
+  return j.result;
+}
 async function solRpc(method, params) {
-  const endpoints = [SOL_RPC[0], SOL_RPC[1], SOL_RPC[0], SOL_RPC[1]];
-  for (let i = 0; i < endpoints.length; i++) {
-    try { const r = await fetch(endpoints[i], { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(6000) }); const j = await r.json(); if (j.error || !("result" in j)) throw new Error("rpc error"); return j.result; } catch (e) { if (i < endpoints.length - 1) await new Promise((ok) => setTimeout(ok, 250 * (i + 1))); }
-  }
-  throw new Error("Solana RPC unavailable, try again");
+  return new Promise((resolve, reject) => {
+    let started = 0, pending = 0, done = false, last, timer;
+    const fail = (e) => { pending--; last = e; if (!done && started >= SOL_RPC.length && pending === 0) { done = true; reject(new Error("Solana RPC unavailable, try again")); } else if (!done && pending === 0) next(); };
+    const next = () => {
+      if (done || started >= SOL_RPC.length) return;
+      clearTimeout(timer);
+      const u = SOL_RPC[started++]; pending++;
+      solRpcOnce(u, method, params).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
+      if (!done && started < SOL_RPC.length) timer = setTimeout(next, 900);
+    };
+    next();
+  });
 }
 async function jupQuote(inputMint, outputMint, amount) {
   for (let i = 0; i < 3; i++) {

@@ -100,6 +100,14 @@ export class TxGuardClient {
     }
     return result;
   }
+  async escalate(freeResult, body, paidFetch) {
+    const ep = freeResult?.upgrade?.endpoint;
+    if (!ep) throw new Error("No upgrade.endpoint present on TxGuard response");
+    const f = paidFetch || this.fetchImpl;
+    const r = await f(ep, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("TxGuard paid escalation HTTP " + r.status);
+    return r.json();
+  }
 }
 
 export function createTxGuard(opts) { return new TxGuardClient(opts); }

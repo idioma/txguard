@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.2"));
+    assert.ok(body.includes("TxGuard 1.8.3"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.2");
+    assert.equal(j.version, "1.8.3");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.2");
+    assert.equal(card.version, "1.8.3");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.2");
+    assert.equal(j.serverInfo.version, "1.8.3");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.2");
+    assert.equal(h.version, "1.8.3");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.2");
+    assert.equal(info.version, "1.8.3");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2959,5 +2959,29 @@ describe("v1.8.2 ERC-4337 UserOp & Blur/LooksRare NFT drainer defense", () => {
     const j = await r.json();
     assert.equal(j.verdict, "BLOCK");
     assert.ok(j.reasonCodes.includes("NFT_ORDER_ZERO_PRICE"));
+  });
+});
+
+describe("v1.8.3 Solana v0 wire detection & SDK escalate()", () => {
+  it("flags Solana VersionedTransaction v0 with SOLANA_V0_VERSIONED_TX", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { context: { slot: 300000000 }, value: { err: null, logs: ["Program 11111111111111111111111111111111 success"], unitsConsumed: 150 } } }), { status: 200 });
+    try {
+      const raw = new Uint8Array(1 + 64 + 4); raw[0] = 1; raw[65] = 0x80; // 1 sig + v0 header byte
+      const b64 = Buffer.from(raw).toString("base64");
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "solana", transaction: b64 }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      const j = await r.json();
+      assert.equal(j.verdict, "WARN");
+      assert.ok(j.reasonCodes.includes("SOLANA_V0_VERSIONED_TX"));
+      assert.equal(j.simulation?.txVersion, "v0");
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("TxGuardClient.escalate() calls freeResult.upgrade.endpoint via paidFetch", async () => {
+    const { TxGuardClient } = await import("../sdk/txguard.mjs");
+    const tg = new TxGuardClient();
+    let hit = null;
+    const res = await tg.escalate({ upgrade: { endpoint: "https://txguard.test/v1/preflight" } }, { chain: "base" }, async (u) => { hit = u; return new Response(JSON.stringify({ ok: true }), { status: 200 }); });
+    assert.equal(hit, "https://txguard.test/v1/preflight");
+    assert.equal(res.ok, true);
   });
 });
