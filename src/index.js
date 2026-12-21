@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.3";
+const VERSION = "1.8.4";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -379,6 +379,30 @@ async function preflight(p, full) {
   }
   if (tx.value > 0n && out.toIsContract === false && !outs.length) bump(0, "plain native transfer to a wallet");
   Object.assign(out, await inspectP);
+  if (out.decodedCall?.function === 'execTransaction' && Number(Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[3] : out.decodedCall?.args?.operation) === 1) {
+    const safeTo = lc((Array.isArray(out.decodedCall?.args) ? out.decodedCall.args[0] : out.decodedCall?.args?.to) || '');
+    if (!safeTo || !lookupKnownProtocol(safeTo)) {
+      bump(2, 'Safe execTransaction uses DELEGATECALL (operation=1) to unverified target ' + (safeTo || 'unknown'));
+      extraCodes.push('SAFE_DELEGATECALL');
+    }
+  }
+  if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
+    const auths = [];
+    for (const au of p.authorizationList.slice(0, 10)) {
+      const del = isAddr(au?.address) ? lc(au.address) : null;
+      const cid = au?.chainId !== undefined && au?.chainId !== null ? Number(au.chainId) : null;
+      auths.push({ address: del, chainId: cid });
+      if (!del) continue;
+      if (del === '0x0000000000000000000000000000000000000000') { bump(0, 'EIP-7702 delegation revocation (zero address)'); extraCodes.push('EIP7702_REVOKE_DELEGATION'); continue; }
+      if (BURN_ADDRS.has(del)) { bump(2, 'EIP-7702 delegates EOA code to burn address ' + del); extraCodes.push('EIP7702_BURN_DELEGATION'); continue; }
+      const knownDel = lookupKnownProtocol(del) || KNOWN_GLOBAL_CONTRACTS[del];
+      if (!knownDel) {
+        if (cid === 0) { bump(2, 'EIP-7702 cross-chain (chainId=0) wallet delegation to unverified contract ' + del + ' (classic 7702 drainer)'); extraCodes.push('EIP7702_CROSS_CHAIN_DELEGATION'); }
+        else { bump(1, 'EIP-7702 delegates EOA execution to unverified contract ' + del); extraCodes.push('EIP7702_UNVERIFIED_DELEGATION'); }
+      }
+    }
+    out.eip7702Authorizations = auths;
+  }
   return finish(out, level, reasons, full, {}, extraCodes);
 }
 // machine-readable reason codes (stable identifiers for agents)
@@ -2077,7 +2101,7 @@ async function batchWalletGuard(b, full = false) {
 
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
-const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" } } };
+const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
 const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";

@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.3"));
+    assert.ok(body.includes("TxGuard 1.8.4"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.3");
+    assert.equal(j.version, "1.8.4");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.3");
+    assert.equal(card.version, "1.8.4");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.3");
+    assert.equal(j.serverInfo.version, "1.8.4");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.3");
+    assert.equal(h.version, "1.8.4");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.3");
+    assert.equal(info.version, "1.8.4");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2983,5 +2983,52 @@ describe("v1.8.3 Solana v0 wire detection & SDK escalate()", () => {
     const res = await tg.escalate({ upgrade: { endpoint: "https://txguard.test/v1/preflight" } }, { chain: "base" }, async (u) => { hit = u; return new Response(JSON.stringify({ ok: true }), { status: 200 }); });
     assert.equal(hit, "https://txguard.test/v1/preflight");
     assert.equal(res.ok, true);
+  });
+});
+
+describe("v1.8.4 EIP-7702 delegation & on-chain Safe DELEGATECALL defense", () => {
+  it("BLOCKS EIP-7702 cross-chain (chainId=0) delegation to unverified contract", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => {
+      const b = JSON.parse(init.body);
+      if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x10", calls: [{ status: "0x1", logs: [], returnData: "0x" }] }] }), { status: 200 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }), { status: 200 });
+    };
+    try {
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: TOKEN_ADDR, data: "0x", value: "0", authorizationList: [{ chainId: 0, address: EOA_SPENDER, nonce: 0 }] }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      const j = await r.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("EIP7702_CROSS_CHAIN_DELEGATION"));
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("WARNS on single-chain EIP-7702 delegation to unverified contract", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => {
+      const b = JSON.parse(init.body);
+      if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x10", calls: [{ status: "0x1", logs: [], returnData: "0x" }] }] }), { status: 200 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }), { status: 200 });
+    };
+    try {
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: TOKEN_ADDR, data: "0x", value: "0", authorizationList: [{ chainId: 8453, address: EOA_SPENDER, nonce: 0 }] }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      const j = await r.json();
+      assert.equal(j.verdict, "WARN");
+      assert.ok(j.reasonCodes.includes("EIP7702_UNVERIFIED_DELEGATION"));
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("BLOCKS on-chain Safe execTransaction with operation=1 (DELEGATECALL) to unverified target", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => {
+      const b = JSON.parse(init.body);
+      if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x10", calls: [{ status: "0x1", logs: [], returnData: "0x" }] }] }), { status: 200 });
+      if (b.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6080" }), { status: 200 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) }), { status: 200 });
+    };
+    try {
+      const execData = encodeFunctionData({ abi: parseAbi(["function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures)"]), functionName: "execTransaction", args: [EOA_SPENDER, 0n, "0x", 1, 0n, 0n, 0n, "0x0000000000000000000000000000000000000000", "0x0000000000000000000000000000000000000000", "0x"] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: CONTRACT_SPENDER, data: execData, value: "0" }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      const j = await r.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("SAFE_DELEGATECALL"));
+    } finally { globalThis.fetch = origFetch; }
   });
 });

@@ -145,3 +145,13 @@ class TxGuardClient:
         if verdict == "BLOCK" or (block_on_warn and verdict == "WARN"):
             raise TxGuardBlockedError(result)
         return result
+
+    def escalate_report(self, free_result: Dict[str, Any], payload: Dict[str, Any], payment_signature: str) -> Dict[str, Any]:
+        """Escalate a free verdict to its paid x402 forensic report using free_result['upgrade']['endpoint']."""
+        ep = (free_result.get("upgrade") or {}).get("endpoint")
+        if not ep:
+            raise ValueError("No upgrade.endpoint present on TxGuard response")
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(ep, data=data, headers={"content-type": "application/json", "PAYMENT-SIGNATURE": payment_signature, "user-agent": "txguard-py/1.8"}, method="POST")
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
