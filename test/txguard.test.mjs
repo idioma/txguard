@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.7"));
+    assert.ok(body.includes("TxGuard 1.8.8"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.7");
+    assert.equal(j.version, "1.8.8");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.7");
+    assert.equal(card.version, "1.8.8");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.7");
+    assert.equal(j.serverInfo.version, "1.8.8");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.7");
+    assert.equal(h.version, "1.8.8");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.7");
+    assert.equal(info.version, "1.8.8");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3083,5 +3083,28 @@ describe("v1.8.7 PermitWitnessTransferFrom & /try AA/7702 presets", () => {
   it("public/try.html exposes ERC-4337 UserOp & EIP-7702 presets and x402 upgrade banner", () => {
     const html = readFileSync("public/try.html", "utf8");
     assert.ok(html.includes("ERC-4337 UserOp Takeover") && html.includes("EIP-7702 Drainer") && html.includes("j.upgrade"));
+  });
+});
+
+describe("v1.8.8 full-spec MCP resources & prompts", () => {
+  const ENV_T = { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO };
+  const mcpReq = (method, params = {}) => worker.fetch(new Request("https://txguard.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }), ENV_T).then(r => r.json());
+  it("initialize advertises tools, resources, and prompts capabilities", async () => {
+    const j = await mcpReq("initialize");
+    assert.ok(j.result.capabilities.tools && j.result.capabilities.resources && j.result.capabilities.prompts);
+  });
+  it("resources/list & resources/read serve txguard://pricing, policies, and chains", async () => {
+    const list = await mcpReq("resources/list");
+    assert.equal(list.result.resources.length, 3);
+    const pr = await mcpReq("resources/read", { uri: "txguard://pricing" });
+    const parsed = JSON.parse(pr.result.contents[0].text);
+    assert.equal(parsed.protocol, "x402");
+    assert.ok(parsed.paidEndpoints.length >= 6);
+  });
+  it("prompts/list & prompts/get serve pre_sign_audit and token_due_diligence", async () => {
+    const list = await mcpReq("prompts/list");
+    assert.equal(list.result.prompts.length, 2);
+    const p = await mcpReq("prompts/get", { name: "token_due_diligence", arguments: { chain: "base", token: USDC_BASE } });
+    assert.ok(p.result.messages[0].content.text.includes(USDC_BASE));
   });
 });

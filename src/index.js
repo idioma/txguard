@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.7";
+const VERSION = "1.8.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1807,6 +1807,7 @@ function attachRiskScore(report) {
   return report;
 }
 const X402_UPGRADES = {
+  "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt"] },
   "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt"] },
   "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt"] },
   "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "eip191_signed_receipt"] },
@@ -2220,10 +2221,41 @@ async function mcp(env, req, origin, ctx) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
-  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 13 pre-sign Web3 security tools: 7 free verdicts (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard) and 6 paid x402 forensic reports (tx_preflight, token_verdict, address_report, typed_data_report, guard_report at 0.01 USDC; batch_guard_report at 0.03 USDC on Base). Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 13 pre-sign Web3 security tools: 7 free verdicts (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard) and 6 paid x402 forensic reports (tx_preflight, token_verdict, address_report, typed_data_report, guard_report at 0.01 USDC; batch_guard_report at 0.03 USDC on Base). Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
   if (m.method && m.method.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
+  if (m.method === "resources/list") return ok({ resources: [
+    { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 6 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
+    { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", description: "Built-in policy presets (strict, balanced, defi-trader) and calibrated 0-100 riskScore bands.", mimeType: "application/json" },
+    { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "6 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC) + Solana capabilities.", mimeType: "application/json" },
+  ] });
+  if (m.method === "resources/read") {
+    const uri = m.params?.uri;
+    if (uri === "txguard://pricing") {
+      const data = { service: "TxGuard " + VERSION, protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO || null, paidEndpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: (Number(R.price) / 1e6).toFixed(2), description: R.descr })) };
+      return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
+    }
+    if (uri === "txguard://policies") {
+      const data = { presets: POLICY_PRESETS, riskBands: { LOW: "0-24 (ALLOW -> PROCEED)", MEDIUM: "25-54 (WARN -> REVIEW_BEFORE_SIGNING)", HIGH: "55-79 (WARN/BLOCK)", CRITICAL: "80-100 (BLOCK -> REJECT_DO_NOT_SIGN)" } };
+      return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
+    }
+    if (uri === "txguard://chains") {
+      const data = { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id, hasDirectV2: !!v.v2, hasDirectV3: !!v.v3 })), solana: { chain: "solana", txPreflight: true, tokenCheck: true, addressCheck: true, v0AltWarning: true } };
+      return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
+    }
+    return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown resource uri: " + String(uri) } });
+  }
+  if (m.method === "prompts/list") return ok({ prompts: [
+    { name: "pre_sign_audit", description: "Audit an unsigned EVM/Solana transaction or EIP-712 signature with TxGuard before signing.", arguments: [{ name: "chain", description: "Target chain (base, ethereum, arbitrum, optimism, polygon, bsc, solana)", required: false }, { name: "payload", description: "Unsigned tx JSON or EIP-712 typedData JSON", required: true }] },
+    { name: "token_due_diligence", description: "Run full honeypot, sell-tax, proxy, and address due diligence on a token before buying.", arguments: [{ name: "chain", description: "Target chain (default: base)", required: false }, { name: "token", description: "Token contract address or Solana mint", required: true }] },
+  ] });
+  if (m.method === "prompts/get") {
+    const pn = m.params?.name, pa = m.params?.arguments || {};
+    if (pn === "pre_sign_audit") return ok({ description: "Pre-sign transaction / signature audit workflow", messages: [{ role: "user", content: { type: "text", text: "Audit this unsigned Web3 payload on chain " + (pa.chain || "base") + " BEFORE signing:\n1. Call wallet_guard (preset: strict) for transactions, or typed_data_check for EIP-712 signatures.\n2. If verdict is BLOCK (REJECT_DO_NOT_SIGN), refuse to sign and list every reasonCode.\n3. If you need full forensic asset deltas, approval details, or audit receipts, escalate via the response upgrade.mcpTool (x402 USDC on Base).\nPayload: " + (pa.payload || "{}") } }] });
+    if (pn === "token_due_diligence") return ok({ description: "Token honeypot & contract risk due diligence workflow", messages: [{ role: "user", content: { type: "text", text: "Run due diligence on token " + (pa.token || "<address>") + " on chain " + (pa.chain || "base") + ":\n1. Call token_check (free) for same-block buy+sell honeypot/tax simulation and contract risk.\n2. Call address_check (free) to inspect proxy/SELFDESTRUCT/burn/known-protocol status.\n3. If verdict is BLOCK, do not buy. If full buy/sell amounts & signed forensics are required, escalate via upgrade.mcpTool (token_verdict, 0.01 USDC x402)." } }] });
+    return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown prompt: " + String(pn) } });
+  }
   if (m.method === "tools/call") {
     const a = m.params?.arguments || {}; const name = m.params?.name;
     try {
