@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.9"));
+    assert.ok(body.includes("TxGuard 1.8.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.9", async () => {
+  it("GET /health reports version 1.8.0", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.9");
+    assert.equal(j.version, "1.8.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.9");
+    assert.equal(card.version, "1.8.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.9");
+    assert.equal(j.serverInfo.version, "1.8.0");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.7.9");
+    assert.equal(h.version, "1.8.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.7.9");
+    assert.equal(info.version, "1.8.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2889,5 +2889,27 @@ describe("v1.7.9 Solana drainer intelligence v2 & canonical Solana program direc
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe("v1.8.0 machine-readable x402 upgrade hints", () => {
+  it("free /v1/typed-data-check includes machine-readable x402 upgrade hint", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", typedData: { domain: { name: "USDC", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", types: { Permit: [{ name: "owner", type: "address" }, { name: "spender", type: "address" }, { name: "value", type: "uint256" }, { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" }] }, message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2222222222222222222222222222222222222222", value: "100", nonce: "0", deadline: "1900000000" } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.upgrade?.protocol, "x402");
+    assert.equal(j.upgrade?.endpoint, "https://txguard.test/v1/typed-data-report");
+    assert.equal(j.upgrade?.mcpTool, "typed_data_report");
+    assert.equal(j.upgrade?.priceUsdc, "0.01");
+    assert.equal(j.upgrade?.network, "eip155:8453");
+    assert.equal(j.upgrade?.header, "PAYMENT-SIGNATURE");
+    assert.ok(Array.isArray(j.upgrade?.includes) && j.upgrade.includes.length >= 2);
+  });
+  it("MCP initialize instructions document all 13 tools and x402 upgrade object", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.result.instructions.includes("13 pre-sign"));
+    assert.ok(j.result.instructions.includes("upgrade object"));
   });
 });

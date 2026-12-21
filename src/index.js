@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.9";
+const VERSION = "1.8.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1682,8 +1682,24 @@ function attachRiskScore(report) {
   report.recommendedAction = r.recommendedAction;
   return report;
 }
+const X402_UPGRADES = {
+  "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt"] },
+  "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt"] },
+  "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "eip191_signed_receipt"] },
+  "typed-data-check": { path: "/v1/typed-data-report", mcpTool: "typed_data_report", priceUsdc: "0.01", includes: ["spender_bytecode_and_proxy", "verifying_contract_proxy_and_token_metadata", "eip191_signed_receipt"] },
+  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt"] },
+  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt"] },
+};
+function attachUpgradeHint(origin, kind, report) {
+  if (!report || typeof report !== "object" || report.upgrade) return report;
+  const u = X402_UPGRADES[kind];
+  if (!u) return report;
+  report.upgrade = { protocol: "x402", method: "POST", endpoint: origin + u.path, mcpTool: u.mcpTool, priceUsdc: u.priceUsdc, network: "eip155:8453", asset: USDC_BASE, header: "PAYMENT-SIGNATURE", guarantee: "Charged only after the report is produced; failures are not charged.", includes: u.includes };
+  return report;
+}
 async function signReport(env, origin, kind, input, report) {
   attachRiskScore(report);
+  attachUpgradeHint(origin, kind, report);
   if (!env.TXGUARD_SIGNER_KEY) return report;
   try {
     const acct = privateKeyToAccount(env.TXGUARD_SIGNER_KEY.trim());
@@ -2080,7 +2096,7 @@ async function mcp(env, req, origin, ctx) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
-  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "Call tx_verdict (free) before signing any transaction your agent did not construct itself; call tx_preflight (0.01 USDC) for the full report. For a token-only question use token_check (free) or token_verdict (0.01 USDC). All results are signed; verify at /verify." });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 13 pre-sign Web3 security tools: 7 free verdicts (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard) and 6 paid x402 forensic reports (tx_preflight, token_verdict, address_report, typed_data_report, guard_report at 0.01 USDC; batch_guard_report at 0.03 USDC on Base). Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
   if (m.method && m.method.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
