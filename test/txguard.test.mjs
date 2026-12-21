@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.8"));
+    assert.ok(body.includes("TxGuard 1.8.9"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.8");
+    assert.equal(j.version, "1.8.9");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.8");
+    assert.equal(card.version, "1.8.9");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.8");
+    assert.equal(j.serverInfo.version, "1.8.9");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.8");
+    assert.equal(h.version, "1.8.9");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.8");
+    assert.equal(info.version, "1.8.9");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3106,5 +3106,30 @@ describe("v1.8.8 full-spec MCP resources & prompts", () => {
     assert.equal(list.result.prompts.length, 2);
     const p = await mcpReq("prompts/get", { name: "token_due_diligence", arguments: { chain: "base", token: USDC_BASE } });
     assert.ok(p.result.messages[0].content.text.includes(USDC_BASE));
+  });
+});
+
+describe("v1.8.9 SEP-1649 server-card resources/prompts & AA executeBatch decode", () => {
+  it("/.well-known/mcp/server-card.json advertises tools, resources (3), and prompts (2)", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/.well-known/mcp/server-card.json"), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    const j = await r.json();
+    assert.equal(j.resources?.length, 3);
+    assert.equal(j.prompts?.length, 2);
+    assert.ok(j.capabilities.resources && j.capabilities.prompts);
+  });
+  it("decodes ERC-4337 smart account executeBatch(address[],bytes[]) calldata", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => {
+      const b = JSON.parse(init.body);
+      if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x10", calls: [{ status: "0x1", logs: [], returnData: "0x" }] }] }), { status: 200 });
+      if (b.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6080" }), { status: 200 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) }), { status: 200 });
+    };
+    try {
+      const cd = encodeFunctionData({ abi: parseAbi(["function executeBatch(address[] dest, bytes[] func)"]), functionName: "executeBatch", args: [[TOKEN_ADDR], ["0x"]] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: CONTRACT_SPENDER, data: cd, value: "0" }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      const j = await r.json();
+      assert.equal(j.decodedCall?.function, "executeBatch");
+    } finally { globalThis.fetch = origFetch; }
   });
 });

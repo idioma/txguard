@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.8";
+const VERSION = "1.8.9";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1702,6 +1702,8 @@ const DEC_ABI = parseAbi([
   "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params)",
   "function exactInput((bytes path, address recipient, uint256 amountIn, uint256 amountOutMinimum) params)",
   "function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures)",
+  "function executeBatch(address[] dest, bytes[] func)",
+  "function handleOps((address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData,bytes signature)[] ops, address beneficiary)",
   "function transferOwnership(address newOwner)", "function renounceOwnership()",
   "function upgradeTo(address newImplementation)", "function upgradeToAndCall(address newImplementation, bytes data)",
   "function grantRole(bytes32 role, address account)", "function revokeRole(bytes32 role, address account)",
@@ -2584,8 +2586,17 @@ export default {
           serverInfo: { name: "txguard", version: VERSION, title: "TxGuard Pre-Sign Security Firewall", websiteUrl: origin },
           description: DESCR,
           transport: { type: "streamable-http", endpoint: origin + "/mcp" },
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {}, prompts: {} },
           tools: TOOLS,
+          resources: [
+            { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", mimeType: "application/json" },
+            { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", mimeType: "application/json" },
+            { uri: "txguard://chains", name: "Supported Chains & Capabilities", mimeType: "application/json" },
+          ],
+          prompts: [
+            { name: "pre_sign_audit", description: "Audit an unsigned EVM/Solana transaction or EIP-712 signature before signing." },
+            { name: "token_due_diligence", description: "Run full honeypot, sell-tax, proxy, and address due diligence on a token." },
+          ],
           authentication: { required: false, optionalPayment: { protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, discovery: origin + "/.well-known/x402.json" } },
           links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", source: "https://github.com/idioma/txguard" },
         });
