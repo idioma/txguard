@@ -102,4 +102,6 @@ export class TxGuardClient {
   }
 }
 
+export function createTxGuard(opts) { return new TxGuardClient(opts); }
+
 export default TxGuardClient;

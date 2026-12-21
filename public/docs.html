@@ -65,8 +65,8 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   -d '{"chain":"base","preset":"strict","tx":{"from":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","value":"0"}}'</pre></div>
 
     <h3>Transaction Bundle Policy Guard (1–5 txs in parallel)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/batch-guard \\
-  -H "content-type: application/json" \\
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/batch-guard \
+  -H "content-type: application/json" \
   -d '{"chain":"base","preset":"strict","txs":[{"from":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x","value":"0"}]}'</pre></div>
 
     <h3>Token Honeypot &amp; Sell-Tax Check (EVM or Solana)</h3>
@@ -88,14 +88,14 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   <h2>3. Zero-Dependency SDKs (JS/TS &amp; Python)</h2>
   <div class="card">
     <h3>JavaScript / TypeScript (<code>/sdk/txguard.mjs</code> + <code>/sdk/txguard.d.ts</code>)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { createTxGuard } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
-const tg = createTxGuard();
-const res = await tg.guard({ chain: "base", preset: "strict", tx: { from, to, data, value } });
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { TxGuardClient } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+const tg = new TxGuardClient();
+const res = await tg.guardWallet({ chain: "base", preset: "strict", tx: { from, to, data, value } });
 if (res.recommendedAction === "REJECT_DO_NOT_SIGN") throw new Error(res.reasonCodes.join(", "));</pre></div>
     <h3>Python (<code>/sdk/txguard.py</code> — stdlib only)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>from txguard import TxGuard
-tg = TxGuard()
-res = tg.guard({"chain": "base", "preset": "balanced", "tx": {"from": wallet, "to": target, "data": "0x", "value": "0"}})
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>from txguard import TxGuardClient
+tg = TxGuardClient()
+res = tg.guard_wallet(from_addr=wallet, to=target, chain="base", preset="balanced")
 assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre></div>
   </div>
 
@@ -109,7 +109,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
     <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
   </table>
-  <p class="sub" style="margin-top:8px">Discovery: <a href="/.well-known/x402">/.well-known/x402</a> · <a href="/openapi.json">/openapi.json</a> · <a href="/llms.txt">/llms.txt</a>. Unpaid calls return HTTP <code>402</code> with x402 v1/v2 payment terms; settlement happens only after computation succeeds.</p>
+  <p class="sub" style="margin-top:8px">Discovery: <a href="/.well-known/x402.json">/.well-known/x402.json</a> · <a href="/.well-known/agent-card.json">/.well-known/agent-card.json</a> · <a href="/.well-known/mcp/server-card.json">/.well-known/mcp/server-card.json</a> · <a href="/openapi.json">/openapi.json</a> · <a href="/llms.txt">/llms.txt</a>. Unpaid calls return HTTP <code>402</code> with x402 v1/v2 payment terms; settlement happens only after computation succeeds.</p>
 
   <h2>5. Calibrated <code>riskScore</code> &amp; Built-in Policy Presets</h2>
   <table>
@@ -127,7 +127,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
   </table>
   <p class="sub" style="margin-top:8px">Any explicit <code>policy</code> fields passed by the caller override preset defaults; every response includes <code>policyPreset</code> and <code>effectivePolicy</code> for auditability.</p>
 </div></main>
-<footer><div class="wrap">TxGuard 1.5.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 1.7.5 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

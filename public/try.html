@@ -36,6 +36,8 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
   <button type="button" onclick="loadPreset('usdc')">Base USDC (ALLOW)</button>
   <button type="button" onclick="loadPreset('skyai')">BSC Honeypot SKYAI (BLOCK)</button>
   <button type="button" onclick="loadPreset('seaport')">Seaport Zero-Consideration Drain (BLOCK)</button>
+  <button type="button" onclick="loadPreset('safetx')">SafeTx DELEGATECALL (BLOCK)</button>
+  <button type="button" onclick="loadPreset('address')">Address Inspector</button>
   <button type="button" onclick="loadPreset('permit')">Bounded ERC-2612 Permit (ALLOW)</button>
 </div>
 <div class="row">
@@ -45,6 +47,8 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
     <option value="/v1/typed-data-check">POST /v1/typed-data-check</option>
     <option value="/v1/x402-check">POST /v1/x402-check</option>
     <option value="/v1/guard">POST /v1/guard (Agent Wallet Policy Guard)</option>
+  <option value="/v1/address-check">POST /v1/address-check (Address &amp; Contract Inspector)</option>
+  <option value="/v1/batch-guard">POST /v1/batch-guard (Transaction Bundle Guard)</option>
   <option value="/v1/verdict">POST /v1/verdict</option>
   </select>
   <button type="button" class="primary" id="runBtn" onclick="runCheck()">Run Live Check</button>
@@ -59,6 +63,8 @@ const PRESETS = {
   usdc: { ep: "/v1/token-check", body: { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } },
   skyai: { ep: "/v1/token-check", body: { chain: "bsc", token: "0x8b402ea374923e497435a4a110abb2d8820e7143" } },
   seaport: { ep: "/v1/typed-data-check", body: { chain: "ethereum", signer: "0x1111111111111111111111111111111111111111", typedData: { domain: { name: "Seaport", version: "1.6", chainId: 1, verifyingContract: "0x0000000000000068F116a894984e2DB1123eB395" }, primaryType: "OrderComponents", message: { offerer: "0x1111111111111111111111111111111111111111", offer: [{ itemType: 2, token: "0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d", identifierOrCriteria: "1", startAmount: "1", endAmount: "1" }], consideration: [], endTime: FUTURE } } } },
+  safetx: { ep: "/v1/typed-data-check", body: { chain: "ethereum", typedData: { domain: { chainId: 1, verifyingContract: "0x1111111111111111111111111111111111111111" }, primaryType: "SafeTx", message: { to: "0x2222222222222222222222222222222222222222", value: "0", data: "0xa9059cbb", operation: 1, nonce: 42 } } } },
+  address: { ep: "/v1/address-check", body: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } },
   permit: { ep: "/v1/typed-data-check", body: { chain: "base", expectedSpender: "0x2626664c2603336E57B271c5C0b26F421741e481", expectedAmount: "1000000", typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2626664c2603336E57B271c5C0b26F421741e481", value: "1000000", nonce: 0, deadline: FUTURE } } } },
 };
 let lastResp = null;

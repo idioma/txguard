@@ -47,4 +47,6 @@ export class TxGuardClient {
   guardOrThrow<T extends TxGuardResult>(checkPromise: Promise<T>, options?: { blockOnWarn?: boolean }): Promise<T>;
 }
 
+export function createTxGuard(options?: { baseUrl?: string; fetchImpl?: typeof fetch }): TxGuardClient;
+
 export default TxGuardClient;
