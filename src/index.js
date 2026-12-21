@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.7";
+const VERSION = "1.7.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1747,6 +1747,9 @@ const GUARD_INPUT = {
         allowedTargets: { type: "array", items: { type: "string" } },
         blockedTargets: { type: "array", items: { type: "string" } },
         requireContractTarget: { type: "boolean", default: false },
+        requireKnownProtocol: { type: "boolean", default: false },
+        allowedSelectors: { type: "array", items: { type: "string" } },
+        blockedSelectors: { type: "array", items: { type: "string" } },
       },
     },
   },
@@ -1871,6 +1874,21 @@ async function walletGuard(b, full = false) {
   const txSel = isEvm && typeof normTx.data === "string" && normTx.data.length >= 10 ? normTx.data.slice(0, 10).toLowerCase() : "";
   if ((policyPreset === "strict" || policy.blockAdminCalls === true) && ADMIN_SELECTORS.has(txSel)) {
     addViol("POLICY_ADMIN_CALL_BLOCKED", "admin privilege selector (" + txSel + ") blocked by strict policy");
+  }
+
+  // 4c. allowedSelectors / blockedSelectors (4-byte function selector policy)
+  if (isEvm && Array.isArray(policy.blockedSelectors) && policy.blockedSelectors.length > 0 && txSel) {
+    const blocked = new Set(policy.blockedSelectors.map((x) => String(x).toLowerCase().slice(0, 10)));
+    if (blocked.has(txSel)) addViol("POLICY_SELECTOR_BLOCKED", "function selector " + txSel + " is in policy.blockedSelectors");
+  }
+  if (isEvm && Array.isArray(policy.allowedSelectors) && policy.allowedSelectors.length > 0) {
+    const allowed = new Set(policy.allowedSelectors.map((x) => String(x).toLowerCase().slice(0, 10)));
+    if (!txSel || !allowed.has(txSel)) addViol("POLICY_SELECTOR_NOT_ALLOWED", "function selector " + (txSel || "(plain transfer)") + " is not in policy.allowedSelectors");
+  }
+
+  // 4d. requireKnownProtocol
+  if (isEvm && policy.requireKnownProtocol === true && !txRes.knownProtocol && !lookupKnownProtocol(normTx.to)) {
+    addViol("POLICY_UNKNOWN_PROTOCOL_BLOCKED", "target " + normTx.to + " is not in TxGuard's verified protocol directory and policy.requireKnownProtocol is true");
   }
 
   // 5. requireContractTarget

@@ -29,6 +29,9 @@ export interface WalletPolicy {
   allowUnverifiedTarget?: boolean;
   allowedTargets?: string[];
   blockedTargets?: string[];
+  requireKnownProtocol?: boolean;
+  allowedSelectors?: string[];
+  blockedSelectors?: string[];
   [key: string]: unknown;
 }
 

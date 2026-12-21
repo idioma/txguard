@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.7"));
+    assert.ok(body.includes("TxGuard 1.7.8"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.7", async () => {
+  it("GET /health reports version 1.7.8", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.7");
+    assert.equal(j.version, "1.7.8");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.7");
+    assert.equal(card.version, "1.7.8");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.7");
+    assert.equal(j.serverInfo.version, "1.7.8");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.7.7");
+    assert.equal(h.version, "1.7.8");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.7.7");
+    assert.equal(info.version, "1.7.8");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2805,5 +2805,50 @@ describe("v1.7.7 EIP-712 ForwardRequest (ERC-2771 meta-tx) & CoW Swap Order defe
     assert.equal(j.verdict, "BLOCK");
     assert.ok(j.reasonCodes.includes("ORDER_ZERO_BUY_AMOUNT"));
     assert.ok(j.reasonCodes.includes("ORDER_THIRD_PARTY_RECEIVER"));
+  });
+});
+
+describe("v1.7.8 Wallet Policy Guard v2: allowedSelectors, blockedSelectors & requireKnownProtocol", () => {
+  it("POST /v1/guard enforces allowedSelectors, blockedSelectors, and requireKnownProtocol", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (Array.isArray(body)) return new Response(JSON.stringify(body.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) }))), { status: 200 });
+      if (body.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x60806040" }), { status: 200 });
+      if (body.method === "eth_simulateV1") {
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [], returnData: "0x" }] }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) }), { status: 200 });
+    };
+    try {
+      const env = { PAY_TO: "0x0000000000000000000000000000000000000001" };
+      const req = new Request("https://txguard.test/v1/guard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chain: "base",
+          tx: {
+            from: "0x1111111111111111111111111111111111111111",
+            to: "0x9999999999999999999999999999999999999999",
+            data: "0xa9059cbb" + "0".repeat(128),
+            value: "0",
+          },
+          policy: {
+            allowedSelectors: ["0x095ea7b3"],
+            blockedSelectors: ["0xa9059cbb"],
+            requireKnownProtocol: true,
+          },
+        }),
+      });
+      const res = await worker.fetch(req, env, { waitUntil() {} });
+      assert.equal(res.status, 200);
+      const j = await res.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("POLICY_SELECTOR_NOT_ALLOWED"));
+      assert.ok(j.reasonCodes.includes("POLICY_SELECTOR_BLOCKED"));
+      assert.ok(j.reasonCodes.includes("POLICY_UNKNOWN_PROTOCOL_BLOCKED"));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
