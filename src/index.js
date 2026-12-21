@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.8";
+const VERSION = "1.7.9";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -199,6 +199,10 @@ async function solPreflight(txB64, full) {
   if (/Instruction:\s*SetAuthority\b/.test(joined)) bump(1, "SOLANA_SET_AUTHORITY", "SPL Token SetAuthority instruction detected: changes token account or mint authority");
   if (/Instruction:\s*CloseAccount\b/.test(joined)) bump(1, "SOLANA_CLOSE_ACCOUNT", "CloseAccount instruction detected: closes account and sweeps remaining lamports");
   if (/Instruction:\s*Approve(Checked)?\b/.test(joined)) bump(1, "SOLANA_TOKEN_DELEGATE", "SPL Token Approve instruction detected: grants delegate spending authority");
+  if (/Instruction:\s*AuthorizeNonceAccount\b/.test(joined)) bump(2, "SOLANA_NONCE_TAKEOVER", "AuthorizeNonceAccount instruction detected: transfers durable nonce authority (classic offline-signing drainer)");
+  if (/Program BPFLoaderUpgradeab1e11111111111111111111111 invoke/.test(joined)) bump(2, "SOLANA_PROGRAM_UPGRADE", "BPF Upgradeable Loader invoked: modifies or upgrades on-chain program authority/bytecode");
+  if (/Instruction:\s*FreezeAccount\b/.test(joined)) bump(1, "SOLANA_FREEZE_ACCOUNT", "FreezeAccount instruction detected: freezes an SPL token account");
+  if (/Instruction:\s*Burn(Checked)?\b/.test(joined)) bump(1, "SOLANA_TOKEN_BURN", "SPL Token Burn instruction detected: permanently destroys tokens");
   if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   const simulation = { unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
@@ -1472,7 +1476,8 @@ async function addressCheck(b) {
     const info = await solRpc("getAccountInfo", [addrRaw, { encoding: "jsonParsed" }]);
     const val = info?.value || null;
     const slot = info?.context?.slot ?? null;
-    const known = SOL_KNOWN[addrRaw] || (addrRaw === SPL_PROG ? "SPL Token Program" : addrRaw === T22_PROG ? "SPL Token-2022 Program" : addrRaw === "11111111111111111111111111111111" ? "Solana System Program" : null);
+    const SOL_PROGRAMS = { [SPL_PROG]: "SPL Token Program", [T22_PROG]: "SPL Token-2022 Program", "11111111111111111111111111111111": "Solana System Program", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": "Associated Token Program", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6", "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium Liquidity Pool V4", [WSOL]: "Wrapped SOL (wSOL)" };
+    const known = SOL_KNOWN[addrRaw] || SOL_PROGRAMS[addrRaw] || null;
     const account = val ? { exists: true, executable: !!val.executable, owner: val.owner || null, lamports: val.lamports ?? null, dataType: val.data?.parsed?.type || (val.executable ? "program" : "raw") } : { exists: false, executable: false, owner: null, lamports: 0, dataType: null };
     if (known) bump(0, "KNOWN_PROTOCOL_OR_TOKEN", "known Solana protocol or canonical token: " + known);
     else if (!account.exists) bump(0, "SOLANA_ACCOUNT_UNFUNDED", "account has no on-chain state (unfunded or never initialized)");

@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.8"));
+    assert.ok(body.includes("TxGuard 1.7.9"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.8", async () => {
+  it("GET /health reports version 1.7.9", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.8");
+    assert.equal(j.version, "1.7.9");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.8");
+    assert.equal(card.version, "1.7.9");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.8");
+    assert.equal(j.serverInfo.version, "1.7.9");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.7.8");
+    assert.equal(h.version, "1.7.9");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.7.8");
+    assert.equal(info.version, "1.7.9");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2847,6 +2847,45 @@ describe("v1.7.8 Wallet Policy Guard v2: allowedSelectors, blockedSelectors & re
       assert.ok(j.reasonCodes.includes("POLICY_SELECTOR_NOT_ALLOWED"));
       assert.ok(j.reasonCodes.includes("POLICY_SELECTOR_BLOCKED"));
       assert.ok(j.reasonCodes.includes("POLICY_UNKNOWN_PROTOCOL_BLOCKED"));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
+describe("v1.7.9 Solana drainer intelligence v2 & canonical Solana program directory", () => {
+  it("POST /v1/verdict on Solana BLOCKS AuthorizeNonceAccount and BPFLoaderUpgradeable invocations", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        context: { slot: 350000000 },
+        value: {
+          err: null,
+          unitsConsumed: 5000,
+          logs: [
+            "Program 11111111111111111111111111111111 invoke [1]",
+            "Instruction: AuthorizeNonceAccount",
+            "Program BPFLoaderUpgradeab1e11111111111111111111111 invoke [1]",
+            "Instruction: BurnChecked",
+          ],
+        },
+      },
+    }), { status: 200 });
+    try {
+      const req = new Request("https://txguard.test/v1/verdict", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chain: "solana", transaction: "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAA==" }),
+      });
+      const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+      assert.equal(res.status, 200);
+      const j = await res.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("SOLANA_NONCE_TAKEOVER"));
+      assert.ok(j.reasonCodes.includes("SOLANA_PROGRAM_UPGRADE"));
+      assert.ok(j.reasonCodes.includes("SOLANA_TOKEN_BURN"));
     } finally {
       globalThis.fetch = origFetch;
     }
