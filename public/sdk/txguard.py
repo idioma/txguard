@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
 
@@ -29,8 +29,24 @@ class TxGuardClient:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
+    def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/1.7.2"}
+        if headers:
+            req_headers.update(headers)
+        req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", errors="replace")
+            try:
+                data = json.loads(raw)
+            except Exception:
+                data = {"error": raw or f"HTTP {exc.code}"}
+            raise RuntimeError(f"TxGuard HTTP {exc.code}: {data.get('error', raw)}") from exc
+
     def _post(self, path: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/0.8.0"}
+        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/1.7.2"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(
@@ -49,6 +65,12 @@ class TxGuardClient:
             except Exception:
                 data = {"error": raw or f"HTTP {exc.code}"}
             raise RuntimeError(f"TxGuard HTTP {exc.code}: {data.get('error', raw)}") from exc
+
+    def get_health(self) -> Dict[str, Any]:
+        return self._get("/health")
+
+    def get_info(self) -> Dict[str, Any]:
+        return self._get("/v1/info")
 
     def check_token(self, token: str, chain: str = "base", amount_native: Optional[str] = None) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"chain": chain, "token": token}
@@ -80,6 +102,33 @@ class TxGuardClient:
 
     def check_x402(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         return self._post("/v1/x402-check", payload)
+
+    def check_address(self, address: str, chain: str = "base") -> Dict[str, Any]:
+        return self._post("/v1/address-check", {"chain": chain, "address": address})
+
+    def guard_wallet(
+        self,
+        from_addr: str,
+        to: str,
+        chain: str = "base",
+        data: str = "0x",
+        value: str = "0",
+        policy: Optional[Union[str, Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"chain": chain, "from": from_addr, "to": to, "data": data, "value": str(value)}
+        if policy is not None:
+            payload["policy"] = policy
+        return self._post("/v1/guard", payload)
+
+    def batch_guard_wallet(
+        self,
+        txs: List[Dict[str, Any]],
+        policy: Optional[Union[str, Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"txs": txs}
+        if policy is not None:
+            payload["policy"] = policy
+        return self._post("/v1/batch-guard", payload)
 
     @staticmethod
     def guard_or_raise(result: Dict[str, Any], block_on_warn: bool = False) -> Dict[str, Any]:

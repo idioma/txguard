@@ -1,59 +1,49 @@
-// TypeScript definitions for TxGuard zero-dependency JS SDK (sdk/txguard.mjs)
-export declare const DEFAULT_BASE_URL: "https://txguard.aiutino-sfida.workers.dev";
+export const DEFAULT_BASE_URL: string;
 
 export type Verdict = "ALLOW" | "WARN" | "BLOCK";
-
-export interface TxGuardAttestation {
-  issuer: string;
-  kind: string;
-  chain: string | null;
-  chainId: number | null;
-  blockNumber: number | null;
-  verdict: Verdict;
-  reasonCodes: string[];
-  inputHash: string;
-  reportHash: string;
-  issuedAt: string;
-  scheme: "EIP-191 personal_sign";
-  message: string;
-  signature: string;
-  signer: string;
-  verify: string;
-}
 
 export interface TxGuardResult {
   verdict: Verdict;
   findings?: number;
-  reasonCodes: string[];
+  reasonCodes?: string[];
   reasons?: string[];
+  riskScore?: number;
   chain?: string | null;
   chainId?: number | null;
-  simulatedAtBlock?: number | null;
-  service: string;
-  attestation?: TxGuardAttestation;
+  service?: string;
+  signature?: Record<string, unknown>;
   [key: string]: unknown;
 }
 
-export declare class TxGuardBlockedError extends Error {
+export class TxGuardBlockedError extends Error {
   verdict: Verdict;
   reasonCodes: string[];
   result: TxGuardResult;
   constructor(result: TxGuardResult);
 }
 
-export interface TxGuardClientOptions {
-  baseUrl?: string;
-  fetchImpl?: typeof globalThis.fetch;
+export interface WalletPolicy {
+  maxValueWei?: string;
+  maxApprovalWei?: string;
+  allowUnlimitedApproval?: boolean;
+  allowUnverifiedTarget?: boolean;
+  allowedTargets?: string[];
+  blockedTargets?: string[];
+  [key: string]: unknown;
 }
 
-export declare class TxGuardClient {
+export class TxGuardClient {
   baseUrl: string;
-  fetch: typeof globalThis.fetch;
-  constructor(options?: TxGuardClientOptions);
+  constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch });
+  getHealth(): Promise<{ ok: boolean; version: string }>;
+  getInfo(): Promise<Record<string, unknown>>;
   checkToken(input: { chain?: string; token: string; amountNative?: string }): Promise<TxGuardResult>;
   checkTx(input: { chain?: string; from: string; to: string; data?: string; value?: string }): Promise<TxGuardResult>;
   checkTypedData(input: { chain?: string; typedData: Record<string, unknown>; signer?: string; expectedSpender?: string; expectedAmount?: string }): Promise<TxGuardResult>;
   checkX402(payload: Record<string, unknown>): Promise<TxGuardResult>;
+  checkAddress(input: { chain?: string; address: string }): Promise<TxGuardResult>;
+  guardWallet(input: { chain?: string; from: string; to: string; data?: string; value?: string; policy?: "strict" | "balanced" | "permissive" | WalletPolicy }): Promise<TxGuardResult>;
+  batchGuardWallet(input: { txs: Array<{ chain?: string; from: string; to: string; data?: string; value?: string }>; policy?: "strict" | "balanced" | "permissive" | WalletPolicy }): Promise<TxGuardResult>;
   guardOrThrow<T extends TxGuardResult>(checkPromise: Promise<T>, options?: { blockOnWarn?: boolean }): Promise<T>;
 }
 

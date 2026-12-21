@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.1"));
+    assert.ok(body.includes("TxGuard 1.7.2"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.1", async () => {
+  it("GET /health reports version 1.7.2", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.1");
+    assert.equal(j.version, "1.7.2");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.1");
+    assert.equal(card.version, "1.7.2");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.1");
+    assert.equal(j.serverInfo.version, "1.7.2");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2582,5 +2582,31 @@ describe("v1.7.1 EIP-712 SafeTx, PermitBatchTransferFrom & burn-recipient defens
     const j = await res.json();
     assert.equal(j.verdict, "BLOCK");
     assert.ok(j.reasonCodes.includes("EIP3009_BURN_RECIPIENT"));
+  });
+});
+
+describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
+  it("TxGuardClient supports getHealth, getInfo, checkAddress, guardWallet, batchGuardWallet", async () => {
+    const { TxGuardClient } = await import("../sdk/txguard.mjs");
+    const env = { PAY_TO: "0x0000000000000000000000000000000000000001" };
+    const client = new TxGuardClient({
+      baseUrl: "https://txguard.test",
+      fetchImpl: (url, init) => worker.fetch(new Request(url, init), env, { waitUntil() {} }),
+    });
+    const h = await client.getHealth();
+    assert.equal(h.ok, true);
+    assert.equal(h.version, "1.7.2");
+    const info = await client.getInfo();
+    assert.equal(info.version, "1.7.2");
+    const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
+    assert.equal(addr.verdict, "WARN");
+    assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
+  });
+
+  it("public/sdk/* mirrors sdk/* byte-for-byte", async () => {
+    const fs = await import("node:fs");
+    for (const f of ["txguard.mjs", "txguard.d.ts", "txguard.py"]) {
+      assert.equal(fs.readFileSync("public/sdk/" + f, "utf8"), fs.readFileSync("sdk/" + f, "utf8"), f + " drifted");
+    }
   });
 });

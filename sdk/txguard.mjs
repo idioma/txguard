@@ -4,7 +4,7 @@ export const DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev";
 
 export class TxGuardBlockedError extends Error {
   constructor(result) {
-    super("TxGuard BLOCK: " + (result?.reasonCodes || []).join(", "));
+    super("TxGuard " + (result?.verdict || "BLOCK") + ": " + (result?.reasonCodes || []).join(", "));
     this.name = "TxGuardBlockedError";
     this.verdict = result?.verdict || "BLOCK";
     this.reasonCodes = result?.reasonCodes || [];
@@ -16,6 +16,18 @@ export class TxGuardClient {
   constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch } = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.fetch = fetchImpl;
+  }
+
+  async _get(path, headers = {}) {
+    const res = await this.fetch(this.baseUrl + path, { method: "GET", headers });
+    const data = await res.json().catch(() => ({ error: "HTTP " + res.status }));
+    if (!res.ok) {
+      const err = new Error(data.error || "TxGuard HTTP " + res.status);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
   }
 
   async _post(path, body, headers = {}) {
@@ -34,6 +46,14 @@ export class TxGuardClient {
     return data;
   }
 
+  getHealth() {
+    return this._get("/health");
+  }
+
+  getInfo() {
+    return this._get("/v1/info");
+  }
+
   checkToken({ chain = "base", token, amountNative }) {
     return this._post("/v1/token-check", { chain, token, ...(amountNative ? { amountNative } : {}) });
   }
@@ -48,6 +68,18 @@ export class TxGuardClient {
 
   checkX402(payload) {
     return this._post("/v1/x402-check", payload);
+  }
+
+  checkAddress({ chain = "base", address }) {
+    return this._post("/v1/address-check", { chain, address });
+  }
+
+  guardWallet({ chain = "base", from, to, data = "0x", value = "0", policy }) {
+    return this._post("/v1/guard", { chain, from, to, data, value, ...(policy !== undefined ? { policy } : {}) });
+  }
+
+  batchGuardWallet({ txs, policy }) {
+    return this._post("/v1/batch-guard", { txs, ...(policy !== undefined ? { policy } : {}) });
   }
 
   async guardOrThrow(checkPromise, { blockOnWarn = false } = {}) {
