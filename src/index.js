@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1245,7 +1245,10 @@ async function typedDataCheck(b) {
     else if (dl > now + THIRTY_DAYS_SEC) bump(1, "PERMIT_LONG_DEADLINE", label + " is valid for more than 30 days");
   };
   const checkSpenderEoa = async (sp, isUnlimited, isZeroAmt) => {
-    if (!sp || sp === ZERO_ADDR || isZeroAmt || !chainName || !CHAINS[chainName]) return;
+    if (!sp || sp === ZERO_ADDR || isZeroAmt) return;
+    const kp = lookupKnownProtocol(sp);
+    if (kp) { summary.knownProtocol = kp; summary.spenderIsContract = true; return; }
+    if (!chainName || !CHAINS[chainName]) return;
     const sc = await Promise.race([
       rpc(chainName, "eth_getCode", [sp, "latest"]).catch(() => null),
       new Promise((r) => setTimeout(() => r(null), 800)),
@@ -1314,10 +1317,11 @@ async function typedDataCheck(b) {
     const vb = toBigOpt(msg.validBefore);
     summary.recipient = to; summary.amount = val !== null ? val.toString() : null; summary.validBefore = vb !== null ? vb.toString() : null;
     if (!to || to === ZERO_ADDR) bump(2, "EIP3009_ZERO_RECIPIENT", pt + " recipient 'to' is missing or zero address");
+    else if (BURN_ADDRS.has(to)) bump(2, "EIP3009_BURN_RECIPIENT", pt + " sends funds to a burn address (" + to + ")");
     else if (expSpender && to !== expSpender) bump(2, "EIP3009_RECIPIENT_MISMATCH", pt + " recipient " + to + " does not match expectedSpender " + expSpender);
     if (val !== null && expAmount !== null && val > expAmount) bump(2, "EIP3009_AMOUNT_EXCEEDS_EXPECTED", pt + " value (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
     if (vb !== null && vb <= now) bump(2, "EIP3009_EXPIRED", pt + " validBefore (" + vb.toString() + ") is already expired");
-  } else if (pt === "PermitTransferFrom" || pt === "PermitWitnessTransferFrom") {
+  } else if (pt === "PermitTransferFrom" || pt === "PermitWitnessTransferFrom" || pt === "PermitBatchTransferFrom" || pt === "PermitBatchWitnessTransferFrom") {
     const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
     const dl = toBigOpt(msg.deadline);
     const perm = Array.isArray(msg.permitted) ? msg.permitted : (msg.permitted ? [msg.permitted] : []);
@@ -1329,7 +1333,23 @@ async function typedDataCheck(b) {
       if (a !== null && expAmount !== null && a > expAmount) { bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", pt + " amount exceeds expectedAmount"); break; }
     }
     checkDeadline(dl, pt + " deadline");
-    if (pt === "PermitTransferFrom") bump(1, "PERMIT2_UNBOUND_RECIPIENT", "PermitTransferFrom binds spender but not final recipient; prefer PermitWitnessTransferFrom");
+    if (pt === "PermitTransferFrom" || pt === "PermitBatchTransferFrom") bump(1, "PERMIT2_UNBOUND_RECIPIENT", pt + " binds spender but not final recipient; prefer the Witness variant");
+  } else if (pt === "SafeTx") {
+    const to = isAddr(msg.to) ? lc(msg.to) : null;
+    const val = toBigOpt(msg.value);
+    const op = Number(msg.operation ?? 0);
+    const gasPrice = toBigOpt(msg.gasPrice);
+    const refund = isAddr(msg.refundReceiver) ? lc(msg.refundReceiver) : null;
+    const dataHex = typeof msg.data === "string" ? msg.data : "0x";
+    summary.to = to; summary.value = val !== null ? val.toString() : "0"; summary.operation = op === 1 ? "DELEGATECALL" : "CALL"; summary.dataBytes = dataHex.startsWith("0x") ? Math.max(0, (dataHex.length - 2) / 2) : 0;
+    if (msg.nonce !== undefined) summary.nonce = String(msg.nonce);
+    const kp = to ? lookupKnownProtocol(to) : null;
+    if (kp) summary.knownProtocol = kp;
+    if (!to || BURN_ADDRS.has(to)) bump(2, "SAFE_ZERO_OR_BURN_TARGET", "SafeTx targets missing, zero, or burn address (" + (to || "missing") + ")");
+    else if (expSpender && to !== expSpender) bump(2, "SAFE_TARGET_MISMATCH", "SafeTx target " + to + " does not match expectedSpender " + expSpender);
+    if (op === 1 && (!expSpender || to !== expSpender)) bump(2, "SAFE_DELEGATECALL", "SafeTx uses DELEGATECALL (operation=1) to an unverified target (" + (to || "unknown") + "); DELEGATECALL can overwrite Safe storage and drain the multisig");
+    if (val !== null && expAmount !== null && val > expAmount) bump(2, "SAFE_VALUE_EXCEEDS_EXPECTED", "SafeTx value (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
+    if (gasPrice !== null && gasPrice > 0n && refund && refund !== ZERO_ADDR && (!expSpender || refund !== expSpender)) bump(1, "SAFE_NONZERO_REFUND_RECEIVER", "SafeTx sets non-zero gasPrice with refundReceiver " + refund + " (verify gas refund target)");
   } else {
     bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized EIP-712 primaryType '" + pt + "'; only domain sanity checks were applied");
   }

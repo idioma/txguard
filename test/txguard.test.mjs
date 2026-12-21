@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.0"));
+    assert.ok(body.includes("TxGuard 1.7.1"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.0", async () => {
+  it("GET /health reports version 1.7.1", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.0");
+    assert.equal(j.version, "1.7.1");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.0");
+    assert.equal(card.version, "1.7.1");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.0");
+    assert.equal(j.serverInfo.version, "1.7.1");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2494,5 +2494,93 @@ describe("v1.7.0 multi-chain direct V2/V3 fast-path on Arbitrum, Optimism & Poly
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe("v1.7.1 EIP-712 SafeTx, PermitBatchTransferFrom & burn-recipient defense", () => {
+  it("POST /v1/typed-data-check BLOCKS SafeTx DELEGATECALL (operation=1) to unverified target", async () => {
+    const req = new Request("https://txguard.test/v1/typed-data-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chain: "ethereum",
+        typedData: {
+          domain: { chainId: 1, verifyingContract: "0x1111111111111111111111111111111111111111" },
+          primaryType: "SafeTx",
+          message: {
+            to: "0x2222222222222222222222222222222222222222",
+            value: "0",
+            data: "0xa9059cbb",
+            operation: 1,
+            safeTxGas: "0",
+            baseGas: "0",
+            gasPrice: "0",
+            gasToken: "0x0000000000000000000000000000000000000000",
+            refundReceiver: "0x0000000000000000000000000000000000000000",
+            nonce: 42,
+          },
+        },
+      }),
+    });
+    const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    const j = await res.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SAFE_DELEGATECALL"));
+    assert.equal(j.summary.operation, "DELEGATECALL");
+  });
+
+  it("POST /v1/typed-data-check handles PermitBatchTransferFrom and blocks amount exceeding expectedAmount", async () => {
+    const req = new Request("https://txguard.test/v1/typed-data-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chain: "base",
+        expectedAmount: "1000000",
+        typedData: {
+          domain: { name: "Permit2", chainId: 8453, verifyingContract: "0x000000000022d473030f116ddee9f6b43ac78ba3" },
+          primaryType: "PermitBatchTransferFrom",
+          message: {
+            spender: "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad",
+            nonce: "1",
+            deadline: String(Math.floor(Date.now() / 1000) + 3600),
+            permitted: [{ token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", amount: "5000000" }],
+          },
+        },
+      }),
+    });
+    const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    const j = await res.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT_AMOUNT_EXCEEDS_EXPECTED"));
+    assert.ok(j.reasonCodes.includes("PERMIT2_UNBOUND_RECIPIENT"));
+  });
+
+  it("POST /v1/typed-data-check BLOCKS EIP-3009 TransferWithAuthorization to burn address 0x...dEaD", async () => {
+    const req = new Request("https://txguard.test/v1/typed-data-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chain: "base",
+        typedData: {
+          domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+          primaryType: "TransferWithAuthorization",
+          message: {
+            from: "0x1111111111111111111111111111111111111111",
+            to: "0x000000000000000000000000000000000000dEaD",
+            value: "1000000",
+            validAfter: "0",
+            validBefore: String(Math.floor(Date.now() / 1000) + 3600),
+            nonce: "0x" + "11".repeat(32),
+          },
+        },
+      }),
+    });
+    const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    const j = await res.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("EIP3009_BURN_RECIPIENT"));
   });
 });
