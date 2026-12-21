@@ -5,14 +5,14 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.6.9";
+const VERSION = "1.7.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
-  arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1" },
-  optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006" },
-  polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270" },
+  arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", v2: "0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9"] },
+  optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58"] },
+  polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", v2: "0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "0xc2132D05D31c914a87C6611C10748AEb04B58e8F"] },
   bsc: { id: 56, rpc: ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com", "https://bsc.drpc.org", "https://1rpc.io/bnb"], weth: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", v2: "0x10ED43C718714eb63d5aA57B78B54704E256024E", v3: { factory: "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865", router: "0x1b81D678ffb9C0263b24A97847620C99d213eB14", deadline: true }, stables: ["0x55d398326f99059fF775485246999027B3197955", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"] },
 };
 const BYID = Object.fromEntries(Object.entries(CHAINS).map(([k, v]) => [String(v.id), k]));
@@ -222,6 +222,16 @@ const KNOWN_PROTOCOLS = {
   "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": { name: "USD Coin (Ethereum USDC)", category: "stablecoin" },
   "0xdac17f958d2ee523a2206206994597c13d831ec7": { name: "Tether USD (Ethereum USDT)", category: "stablecoin" },
   "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": { name: "Wrapped Ether (Ethereum WETH)", category: "wrapped-native" },
+  "0x0000000000000068f116a894984e2db1123eb395": { name: "OpenSea Seaport 1.6", category: "nft-marketplace" },
+  "0xe592427a0aece92de3edee1f18e0157c05861564": { name: "Uniswap V3 SwapRouter", category: "dex-router" },
+  "0x10ed43c718714eb63d5aa57b78b54704e256024e": { name: "PancakeSwap V2 Router (BSC)", category: "dex-router" },
+  "0x1b81d678ffb9c0263b24a97847620c99d213eb14": { name: "PancakeSwap V3 Router (BSC)", category: "dex-router" },
+  "0xa5e0829caced8ffdd4de3c43696c57f7d7a678ff": { name: "QuickSwap V2 Router (Polygon)", category: "dex-router" },
+  "0x1b02da8cb0d097eb8d57a175b88c7d8b47997506": { name: "SushiSwap V2 Router (Arbitrum)", category: "dex-router" },
+  "0xaf88d065e77c8cc2239327c5edb3a432268e5831": { name: "USD Coin (Arbitrum USDC)", category: "stablecoin" },
+  "0x0b2c639c533813f4aa9d7837caf62653d097ff85": { name: "USD Coin (Optimism USDC)", category: "stablecoin" },
+  "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": { name: "USD Coin (Polygon USDC)", category: "stablecoin" },
+  "0xca11bde05977b3631167028862be2a173976ca11": { name: "Multicall3", category: "utility" },
 };
 function lookupKnownProtocol(addr) {
   if (!addr || typeof addr !== "string") return null;

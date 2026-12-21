@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.6.9"));
+    assert.ok(body.includes("TxGuard 1.7.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.6.9", async () => {
+  it("GET /health reports version 1.7.0", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.6.9");
+    assert.equal(j.version, "1.7.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.6.9");
+    assert.equal(card.version, "1.7.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.6.9");
+    assert.equal(j.serverInfo.version, "1.7.0");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2369,5 +2369,130 @@ describe("v1.6.9 public benchmark & comparison consistency", () => {
     const idx = readFileSync("public/index.html", "utf8");
     assert.ok(!idx.includes("MCP (4 tools)"), "index.html must not report stale 4 tools");
     assert.ok(idx.includes("13 tools"), "index.html should report 13 tools");
+  });
+});
+
+describe("v1.7.0 multi-chain direct V2/V3 fast-path on Arbitrum, Optimism & Polygon", () => {
+  it("token-check on Arbitrum succeeds via direct V2/V3 fast-path even when KyberSwap is unavailable", async () => {
+    const ARB = "0x912ce59144191c1204e64559fe8253a0e49e6548";
+    const WETH_ARB = "0x82af49447d8a07e3bd95bd0d56f35241523fbab1";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (u.includes("kyberswap.com")) {
+        return new Response("service unavailable", { status: 503 });
+      }
+      const body = JSON.parse(opts.body);
+      if (Array.isArray(body)) {
+        return new Response(JSON.stringify(body.map((q) => ({ jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) }))), { status: 200 });
+      }
+      if (body.method === "eth_getCode") {
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x60806040" }), { status: 200 });
+      }
+      if (body.method === "eth_simulateV1") {
+        const calls = body.params[0].blockStateCalls[0].calls;
+        if (calls.length === 2) {
+          return new Response(JSON.stringify({
+            jsonrpc: "2.0", id: 1,
+            result: [{ number: "0x100", calls: [
+              { status: "0x1", logs: [], returnData: "0x" },
+              { status: "0x1", logs: [], returnData: "0x" + (1000000000000000000n).toString(16).padStart(64, "0") },
+            ] }],
+          }), { status: 200 });
+        }
+        const probeTopic = "0x" + "0".repeat(24) + "00000000000000000000000000000000deadbeef";
+        const retVal = "0x" + (1980000000000000n).toString(16).padStart(64, "0");
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0", id: 1,
+          result: [{ number: "0x100", calls: [
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [{ address: WETH_ARB, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", "0x" + "0".repeat(64), probeTopic], data: retVal }], returnData: "0x" },
+          ] }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) }), { status: 200 });
+    };
+    try {
+      const req = new Request("https://txguard.test/v1/token-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chain: "arbitrum", token: ARB }),
+      });
+      const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+      assert.equal(res.status, 200);
+      const j = await res.json();
+      assert.equal(j.verdict, "ALLOW");
+      assert.equal(j.chain, "arbitrum");
+      assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("token-check on Optimism falls back cleanly to direct V3 when KyberSwap is unavailable", async () => {
+    const OP = "0x4200000000000000000000000000000000000042";
+    const POOL = "0x1111111111111111111111111111111111111111";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (u.includes("kyberswap.com")) return new Response("503", { status: 503 });
+      const body = JSON.parse(opts.body);
+      if (Array.isArray(body)) {
+        return new Response(JSON.stringify(body.map((q, idx) => {
+          const data = q.params?.[0]?.data || "";
+          if (data.startsWith("0x1698ee82")) {
+            return { jsonrpc: "2.0", id: q.id, result: idx === 1 ? "0x" + "0".repeat(24) + POOL.slice(2) : "0x" + "0".repeat(64) };
+          }
+          if (data.startsWith("0x70a08231")) {
+            return { jsonrpc: "2.0", id: q.id, result: "0x" + (5000000000000000000n).toString(16).padStart(64, "0") };
+          }
+          return { jsonrpc: "2.0", id: q.id, result: "0x" + "0".repeat(64) };
+        })), { status: 200 });
+      }
+      if (body.method === "eth_getCode") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x60806040" }), { status: 200 });
+      if (body.method === "eth_simulateV1") {
+        const calls = body.params[0].blockStateCalls[0].calls;
+        if (calls.length === 4) {
+          return new Response(JSON.stringify({
+            jsonrpc: "2.0", id: 1,
+            result: [{ number: "0x200", calls: [
+              { status: "0x1", logs: [], returnData: "0x" },
+              { status: "0x1", logs: [], returnData: "0x" },
+              { status: "0x1", logs: [], returnData: "0x" },
+              { status: "0x1", logs: [], returnData: "0x" + (5000000000000000000n).toString(16).padStart(64, "0") },
+            ] }],
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0", id: 1,
+          result: [{ number: "0x200", calls: [
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" + "0".repeat(64) },
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" },
+            { status: "0x1", logs: [], returnData: "0x" + (1970000000000000n).toString(16).padStart(64, "0") },
+          ] }],
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) }), { status: 200 });
+    };
+    try {
+      const req = new Request("https://txguard.test/v1/token-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chain: "optimism", token: OP }),
+      });
+      const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+      assert.equal(res.status, 200);
+      const j = await res.json();
+      assert.equal(j.verdict, "ALLOW");
+      assert.equal(j.chain, "optimism");
+      assert.ok(j.reasonCodes.includes("ROUND_TRIP_OK"));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });
