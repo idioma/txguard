@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.9"));
+    assert.ok(body.includes("TxGuard 1.9.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.9");
+    assert.equal(j.version, "1.9.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.9");
+    assert.equal(card.version, "1.9.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.9");
+    assert.equal(j.serverInfo.version, "1.9.0");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.9");
+    assert.equal(h.version, "1.9.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.9");
+    assert.equal(info.version, "1.9.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3130,6 +3130,20 @@ describe("v1.8.9 SEP-1649 server-card resources/prompts & AA executeBatch decode
       const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: CONTRACT_SPENDER, data: cd, value: "0" }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       const j = await r.json();
       assert.equal(j.decodedCall?.function, "executeBatch");
+    } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v1.9.0 Solana known-address resilience & Agent Card parity", () => {
+  it("POST /v1/address-check ALLOWS canonical Solana USDC even if Solana RPC transiently fails", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("sol rpc down"); };
+    try {
+      const r = await worker.fetch(new Request("https://txguard.test/v1/address-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200);
+      const j = await r.json();
+      assert.equal(j.verdict, "ALLOW");
+      assert.ok(j.reasonCodes.includes("KNOWN_PROTOCOL_OR_TOKEN"));
     } finally { globalThis.fetch = origFetch; }
   });
 });

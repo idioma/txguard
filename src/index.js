@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.9";
+const VERSION = "1.9.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1597,11 +1597,12 @@ async function addressCheck(b) {
 
   if (chain === "solana" || chain === "sol" || chain.startsWith("solana:")) {
     if (!isSolAddr(addrRaw)) throw new Bad("'address' must be a valid base58 Solana address");
-    const info = await solRpc("getAccountInfo", [addrRaw, { encoding: "jsonParsed" }]);
-    const val = info?.value || null;
-    const slot = info?.context?.slot ?? null;
     const SOL_PROGRAMS = { [SPL_PROG]: "SPL Token Program", [T22_PROG]: "SPL Token-2022 Program", "11111111111111111111111111111111": "Solana System Program", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": "Associated Token Program", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6", "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium Liquidity Pool V4", [WSOL]: "Wrapped SOL (wSOL)" };
     const known = SOL_KNOWN[addrRaw] || SOL_PROGRAMS[addrRaw] || null;
+    let info = null;
+    try { info = await solRpc("getAccountInfo", [addrRaw, { encoding: "jsonParsed" }]); } catch (e) { if (!known) throw e; }
+    const val = info?.value || null;
+    const slot = info?.context?.slot ?? null;
     const account = val ? { exists: true, executable: !!val.executable, owner: val.owner || null, lamports: val.lamports ?? null, dataType: val.data?.parsed?.type || (val.executable ? "program" : "raw") } : { exists: false, executable: false, owner: null, lamports: 0, dataType: null };
     if (known) bump(0, "KNOWN_PROTOCOL_OR_TOKEN", "known Solana protocol or canonical token: " + known);
     else if (!account.exists) bump(0, "SOLANA_ACCOUNT_UNFUNDED", "account has no on-chain state (unfunded or never initialized)");
