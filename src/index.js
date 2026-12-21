@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.1";
+const VERSION = "1.8.2";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -236,6 +236,10 @@ const KNOWN_PROTOCOLS = {
   "0x0b2c639c533813f4aa9d7837caf62653d097ff85": { name: "USD Coin (Optimism USDC)", category: "stablecoin" },
   "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": { name: "USD Coin (Polygon USDC)", category: "stablecoin" },
   "0xca11bde05977b3631167028862be2a173976ca11": { name: "Multicall3", category: "utility" },
+  "0x5ff137d4b0fdcd49dca30c7cf57e578a026d2789": { name: "ERC-4337 EntryPoint v0.6", category: "account-abstraction" },
+  "0x0000000071727de22e5e9d8baf0edac6f37da032": { name: "ERC-4337 EntryPoint v0.7", category: "account-abstraction" },
+  "0x000000000000ad05ccc4f10045630fb830b95127": { name: "Blur Exchange", category: "nft-marketplace" },
+  "0x0000000000e655fae4d56241588680f86e3b2377": { name: "LooksRare v2", category: "nft-marketplace" },
 };
 function lookupKnownProtocol(addr) {
   if (!addr || typeof addr !== "string") return null;
@@ -1402,6 +1406,54 @@ async function typedDataCheck(b) {
     else if (rec && rec !== ZERO_ADDR && expSpender && rec !== expSpender) bump(2, "ORDER_RECEIVER_MISMATCH", "Swap Order receiver " + rec + " does not match expectedSpender " + expSpender);
     else if (rec && rec !== ZERO_ADDR && isAddr(b.signer) && rec !== lc(b.signer) && (!expSpender || rec !== expSpender)) bump(1, "ORDER_THIRD_PARTY_RECEIVER", "Swap Order routes proceeds to third-party receiver " + rec + " (different from signer)");
     if (vt !== null && vt > 0n && vt <= now) bump(2, "ORDER_EXPIRED", "Swap Order validTo (" + vt.toString() + ") is already expired");
+  } else if (pt === "UserOperation" || pt === "PackedUserOperation" || pt === "SafeOp") {
+    const sender = isAddr(msg.sender) ? lc(msg.sender) : null;
+    const cd = typeof msg.callData === "string" && msg.callData.startsWith("0x") ? lc(msg.callData) : "0x";
+    const sel = cd.length >= 10 ? cd.slice(0, 10) : null;
+    const pmRaw = typeof msg.paymasterAndData === "string" && msg.paymasterAndData.startsWith("0x") ? lc(msg.paymasterAndData) : (isAddr(msg.paymaster) ? lc(msg.paymaster) : "0x");
+    const paymaster = pmRaw.length >= 42 ? "0x" + pmRaw.slice(2, 42) : null;
+    summary.sender = sender; summary.callDataSelector = sel; summary.paymaster = paymaster;
+    if (!sender || BURN_ADDRS.has(sender)) bump(2, "USEROP_ZERO_OR_BURN_SENDER", pt + " sender is missing, zero, or a burn address");
+    const UPGRADE_OR_OWNER_SELS = new Set(["0x3659cfe6", "0x4f1ef286", "0xf2fde38b", "0x0d582f13", "0x610b5925", "0xe19a9dd9", "0xe318b52b"]);
+    if (sel && (UPGRADE_OR_OWNER_SELS.has(sel) || ADMIN_SELECTORS.has(sel))) {
+      bump(2, "USEROP_ADMIN_OR_UPGRADE_CALL", pt + " callData invokes privileged account-takeover or admin selector (" + sel + ")");
+    } else if (sel === "0xb61d27f6" && cd.length >= 10 + 192) {
+      const innerTarget = "0x" + cd.slice(10 + 24, 10 + 64);
+      summary.innerTarget = innerTarget;
+      if (BURN_ADDRS.has(innerTarget)) bump(2, "USEROP_BURN_TARGET", pt + " execute() targets burn address " + innerTarget);
+      const innerHex = cd.slice(10 + 192);
+      const innerSel = innerHex.length >= 8 ? "0x" + innerHex.slice(0, 8) : null;
+      summary.innerSelector = innerSel;
+      if (innerSel === "0x095ea7b3" && innerHex.length >= 8 + 128) {
+        const sp = "0x" + innerHex.slice(8 + 24, 8 + 64);
+        const amt = toBigOpt("0x" + innerHex.slice(8 + 64, 8 + 128));
+        summary.embeddedSpender = sp;
+        if (amt !== null && amt >= MAXISH && (!expSpender || sp !== expSpender) && !lookupKnownProtocol(sp)) bump(1, "USEROP_UNLIMITED_APPROVAL", pt + " execute() embeds an unlimited ERC-20 approval to " + sp);
+        await checkSpenderEoa(sp, amt !== null && amt >= MAXISH, false);
+      } else if (innerSel === "0xa22cb465" && innerHex.length >= 8 + 128) {
+        const op = "0x" + innerHex.slice(8 + 24, 8 + 64);
+        const approved = toBigOpt("0x" + innerHex.slice(8 + 64, 8 + 128)) !== 0n;
+        summary.embeddedOperator = op;
+        if (approved) { if (!lookupKnownProtocol(op)) bump(1, "USEROP_NFT_SET_APPROVAL_FOR_ALL", pt + " execute() embeds setApprovalForAll(true) to " + op); await checkSpenderEoa(op, true, false); }
+      } else if (innerSel && (UPGRADE_OR_OWNER_SELS.has(innerSel) || ADMIN_SELECTORS.has(innerSel))) {
+        bump(2, "USEROP_ADMIN_OR_UPGRADE_CALL", pt + " execute() embeds privileged admin/upgrade call (" + innerSel + ")");
+      }
+    }
+    if (paymaster && !BURN_ADDRS.has(paymaster) && (!expSpender || paymaster !== expSpender) && !lookupKnownProtocol(paymaster)) {
+      bump(1, "USEROP_UNVERIFIED_PAYMASTER", pt + " specifies an unverified paymaster (" + paymaster + "); verify gas sponsor trust");
+    }
+  } else if (pt === "Root" && typeof msg.root === "string") {
+    summary.root = msg.root;
+    bump(1, "BLUR_BLIND_BULK_ROOT", "Blur bulk Root signature authorizes off-chain Merkle-tree NFT listings whose individual prices and assets cannot be verified from the root alone");
+  } else if (pt === "MakerOrder" || pt === "Maker" || pt === "MakerAsk" || (pt === "Order" && (msg.collection !== undefined || msg.price !== undefined))) {
+    const col = isAddr(msg.collection) ? lc(msg.collection) : null;
+    const price = toBigOpt(msg.price ?? (Array.isArray(msg.amounts) ? msg.amounts[0] : null));
+    const side = msg.side ?? (pt === "MakerAsk" ? 1 : (msg.isOrderAsk === true ? 1 : null));
+    const expT = toBigOpt(msg.expirationTime ?? msg.endTime);
+    summary.collection = col; summary.price = price !== null ? price.toString() : null; summary.side = side; summary.expirationTime = expT !== null ? expT.toString() : null;
+    if (price !== null && price === 0n && side !== 0) bump(2, "NFT_ORDER_ZERO_PRICE", "NFT marketplace sell order (" + pt + ") has price=0 (zero-consideration drainer signature)");
+    if (expT !== null && expT > 0n && expT <= now) bump(2, "ORDER_EXPIRED", "NFT order expiration (" + expT.toString() + ") is already expired");
+    else if (expT !== null && expT > now + 2592000n) bump(1, "NFT_ORDER_LONG_EXPIRATION", "NFT order expiration is more than 30 days in the future");
   } else {
     bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized EIP-712 primaryType '" + pt + "'; only domain sanity checks were applied");
   }

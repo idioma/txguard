@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.1"));
+    assert.ok(body.includes("TxGuard 1.8.2"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.1");
+    assert.equal(j.version, "1.8.2");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.1");
+    assert.equal(card.version, "1.8.2");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.1");
+    assert.equal(j.serverInfo.version, "1.8.2");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.1");
+    assert.equal(h.version, "1.8.2");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.1");
+    assert.equal(info.version, "1.8.2");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2930,5 +2930,34 @@ describe("v1.8.1 agent framework adapters & install docs", () => {
     assert.ok(inst.includes("13 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
     const docs = readFileSync("public/docs.html", "utf8");
     assert.ok(docs.includes("Vercel AI SDK") && docs.includes("OpenAI Agents SDK"));
+  });
+});
+
+describe("v1.8.2 ERC-4337 UserOp & Blur/LooksRare NFT drainer defense", () => {
+  const ENV_T = { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO };
+  it("BLOCKS PackedUserOperation calling upgradeTo() smart-account takeover", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", typedData: { domain: { name: "ERC4337", version: "1", chainId: 8453, verifyingContract: "0x0000000071727De22E5E9d8BAf0edAc6f37da032" }, primaryType: "PackedUserOperation", message: { sender: WALLET, callData: "0x3659cfe6000000000000000000000000" + EOA_SPENDER.slice(2), paymasterAndData: "0x" } } }) }), ENV_T);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("USEROP_ADMIN_OR_UPGRADE_CALL"));
+  });
+  it("BLOCKS UserOperation execute() targeting burn address", async () => {
+    const burnExecute = "0xb61d27f6" + "000000000000000000000000000000000000000000000000000000000000dead" + "0".repeat(64) + "0000000000000000000000000000000000000000000000000000000000000060" + "0".repeat(64);
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", typedData: { domain: { name: "ERC4337", version: "1", chainId: 8453, verifyingContract: "0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789" }, primaryType: "UserOperation", message: { sender: WALLET, callData: burnExecute } } }) }), ENV_T);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("USEROP_BURN_TARGET"));
+  });
+  it("WARNS on Blur blind bulk Root signature", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "ethereum", typedData: { domain: { name: "Blur Exchange", version: "1.0", chainId: 1, verifyingContract: "0x000000000000Ad05Ccc4F10045630fb830B95127" }, primaryType: "Root", message: { root: "0x" + "ab".repeat(32) } } }) }), ENV_T);
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("BLUR_BLIND_BULK_ROOT"));
+  });
+  it("BLOCKS LooksRare MakerOrder with price=0 (zero-consideration NFT drainer)", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "ethereum", typedData: { domain: { name: "LooksRareExchange", version: "2", chainId: 1, verifyingContract: "0x0000000000E655fAe4d56241588680F86E3b2377" }, primaryType: "MakerOrder", message: { collection: TOKEN_ADDR, price: "0", isOrderAsk: true, endTime: "1999999999" } } }) }), ENV_T);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("NFT_ORDER_ZERO_PRICE"));
   });
 });
