@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.5";
+const VERSION = "1.7.6";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -2145,11 +2145,20 @@ async function a2a(env, req, origin, ctx) {
   // Natural-language discovery / help probe when no structured payload is supplied
   if (!dataPart) {
     const evmAddr = fullText.match(/0x[0-9a-fA-F]{40}/);
+    const wantsToken = /\b(token|honeypot|sell[- ]?tax|buy|swap|rug)\b/i.test(fullText);
     if (evmAddr) {
       const chainMatch = fullText.toLowerCase().match(/\b(ethereum|base|arbitrum|optimism|polygon|bsc|bnb)\b/);
       const chain = chainMatch ? (chainMatch[1] === "bnb" ? "bsc" : chainMatch[1]) : "base";
-      const input = { chain, address: evmAddr[0] };
       try {
+        if (wantsToken) {
+          const input = { chain, token: evmAddr[0] };
+          const out = await tokenCheck(input, false);
+          await signReport(env, origin, "token-check", input, out);
+          bg(ctx, countCheck(env, req, "token", out.verdict, false));
+          const summary = `TxGuard token_check (${chain} ${evmAddr[0]}): ${out.verdict} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasonCodes || []).join(", ")}`;
+          return a2aTask(m.id, "token_check", summary, out, contextId);
+        }
+        const input = { chain, address: evmAddr[0] };
         const out = await addressCheck(input);
         await signReport(env, origin, "address-check", input, out);
         const summary = `TxGuard address_check (${chain} ${evmAddr[0]}): ${out.verdict} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
@@ -2178,7 +2187,7 @@ async function a2a(env, req, origin, ctx) {
   if (!skill) {
     if (Array.isArray(payload.txs)) skill = "batch_wallet_guard";
     else if (payload.policy || payload.preset || payload.policyPreset) skill = "wallet_guard";
-    else if (payload.typedData || (payload.domain && payload.types && payload.message)) skill = "typed_data_check";
+    else if (payload.typedData || (payload.domain && payload.message)) skill = "typed_data_check";
     else if (payload.paymentHeader || payload.paymentPayload || payload.authorization) skill = "x402_check";
     else if (payload.token && !payload.to && !payload.data) skill = "token_check";
     else if (payload.address && !payload.to && !payload.data && !payload.token) skill = "address_check";

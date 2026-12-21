@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.5"));
+    assert.ok(body.includes("TxGuard 1.7.6"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.5", async () => {
+  it("GET /health reports version 1.7.6", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.5");
+    assert.equal(j.version, "1.7.6");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.5");
+    assert.equal(card.version, "1.7.6");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.5");
+    assert.equal(j.serverInfo.version, "1.7.6");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.7.5");
+    assert.equal(h.version, "1.7.6");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.7.5");
+    assert.equal(info.version, "1.7.6");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2696,5 +2696,40 @@ describe("v1.7.5 docs.html SDK snippet parity & try.html SafeTx/Address presets"
     assert.ok(tryHtml.includes("/v1/address-check"));
     assert.ok(tryHtml.includes("/v1/batch-guard"));
     assert.ok(tryHtml.includes("SafeTx"));
+  });
+});
+
+describe("v1.7.6 A2A typedData inference (without types) & SafeTx over A2A", () => {
+  it("POST /a2a infers typed_data_check for SafeTx payload without explicit skill or types field", async () => {
+    const env = { PAY_TO: "0x0000000000000000000000000000000000000001" };
+    const req = new Request("https://txguard.test/a2a", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 77,
+        method: "message/send",
+        params: {
+          message: {
+            role: "user",
+            parts: [{
+              kind: "data",
+              data: {
+                chain: "ethereum",
+                domain: { chainId: 1, verifyingContract: "0x1111111111111111111111111111111111111111" },
+                primaryType: "SafeTx",
+                message: { to: "0x2222222222222222222222222222222222222222", value: "0", data: "0x", operation: 1, nonce: 1 },
+              },
+            }],
+          },
+        },
+      }),
+    });
+    const res = await worker.fetch(req, env, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    const j = await res.json();
+    const out = j.result?.artifacts?.[0]?.parts?.[0]?.data;
+    assert.equal(out?.verdict, "BLOCK");
+    assert.ok(out?.reasonCodes?.includes("SAFE_DELEGATECALL"));
   });
 });
