@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 1.5.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
+[![TxGuard 1.7.4](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -24,7 +24,13 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
 | `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
 | `POST /v1/x402-check` | **free**, signed check of an x402 payment authorization (EIP-3009 or Permit2) against the expected quote (recipient, amount, asset, network, window, nonce, signature) |
-| `POST /mcp` | MCP (Streamable HTTP): `tx_verdict`, `token_check`, `x402_check` (free), `tx_preflight`, `token_verdict` (paid; pass `x402_payment` or the header) |
+| `POST /v1/typed-data-check` | **free**, EIP-712 Signature Firewall (Permit, Permit2, PermitBatch, Seaport, EIP-3009, Gnosis Safe `SafeTx`) |
+| `POST /v1/address-check` | **free**, EVM (6 chains) + Solana address/contract/proxy/burn/SELFDESTRUCT inspector |
+| `POST /v1/guard` | **free**, one-shot Wallet Policy Guard (`preset: strict \| balanced \| defi-trader` or custom policy) |
+| `POST /v1/batch-guard` | **free**, bundle policy guard for 1–5 transactions in parallel |
+| `POST /mcp` | **MCP (Streamable HTTP, 13 tools)** — 7 free + 6 paid x402; SEP-1649 Server Card at `/.well-known/mcp/server-card.json` |
+| `POST /a2a` | **A2A JSON-RPC 2.0** (`message/send`, `SendMessage`); Agent Card at `/.well-known/agent-card.json` |
+| `GET /.well-known/x402.json` | x402 Bazaar discovery manifest for all 6 paid endpoints |
 | `GET /benchmark` | public reproducible benchmark (JSON at `/benchmark.json`) |
 | `GET /status`, `GET /stats` | live RPC status; real usage counters |
 | `GET /verify` | how to verify signed results |
@@ -68,7 +74,7 @@ npm test
 
 ## Limits
 
-Simulation of current state; state can change before inclusion. Off-chain signatures (permit / Permit2 typed data) are not covered — submit the transaction that would use them. Not financial advice.
+Simulation of current state; state can change before inclusion. Off-chain EIP-712 signatures (Permit, Permit2, Seaport, EIP-3009, SafeTx) are checked statically plus live bytecode/EOA verification via `POST /v1/typed-data-check` and `POST /v1/typed-data-report`. Not financial advice.
 
 License: MIT
 
@@ -134,3 +140,9 @@ Combine transaction simulation, approval inspection, optional token safety check
 ```markdown
 [![Protected by TxGuard](https://txguard.aiutino-sfida.workers.dev/protected-badge.svg)](https://txguard.aiutino-sfida.workers.dev)
 ```
+
+## 1.6.x–1.7.x Highlights
+- **A2A JSON-RPC 2.0 (`POST /a2a`) & Full Discovery:** Agent Card (`/.well-known/agent-card.json` & `/.well-known/agent.json`), SEP-1649 MCP Server Card (`/.well-known/mcp/server-card.json`, 13 tools), and x402 discovery (`/.well-known/x402.json`, 6 paid resources).
+- **Multi-Chain Direct V2/V3 Fast-Path (All 6 EVM Chains):** parallel direct V2 + V3 pool round-trip checks with canonical stables across Base, Ethereum, Arbitrum, Optimism, Polygon, and BSC — resilient to aggregator outages and 14/14 on the public benchmark.
+- **EIP-712 `SafeTx` DELEGATECALL Defense & Burn Protection:** blocks unverified Gnosis Safe `DELEGATECALL` (`operation=1`), supports `PermitBatchTransferFrom` / `PermitBatchWitnessTransferFrom`, blocks zero/burn-address targets (`0x0`, `0x...dEaD`, `0x...0001`), and recognizes verified DeFi protocols.
+- **Expanded Calldata Decoder (`DEC_ABI`) & Full SDK Parity:** decodes Base SwapRouter02, Permit2 on-chain approvals, Gnosis Safe `execTransaction`, EIP-3009 `receiveWithAuthorization`, and admin takeover selectors (`transferOwnership`, `renounceOwnership`, `upgradeTo`, `upgradeToAndCall`, `grantRole`, `revokeRole`). Zero-dependency JS, TypeScript, and Python SDKs (`sdk/` & `/sdk/*`) cover all free endpoints.
