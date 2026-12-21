@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.0"));
+    assert.ok(body.includes("TxGuard 1.9.1"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.0");
+    assert.equal(j.version, "1.9.1");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.0");
+    assert.equal(card.version, "1.9.1");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.0");
+    assert.equal(j.serverInfo.version, "1.9.1");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.0");
+    assert.equal(h.version, "1.9.1");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.0");
+    assert.equal(info.version, "1.9.1");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3145,5 +3145,30 @@ describe("v1.9.0 Solana known-address resilience & Agent Card parity", () => {
       assert.equal(j.verdict, "ALLOW");
       assert.ok(j.reasonCodes.includes("KNOWN_PROTOCOL_OR_TOKEN"));
     } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v1.9.1 burn verifyingContract & /.well-known/x402.json payment metadata", () => {
+  it("BLOCKS EIP-712 typed data with zero or burn verifyingContract", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", typedData: { domain: { name: "Phish", version: "1", chainId: 8453, verifyingContract: "0x000000000000000000000000000000000000dEaD" }, primaryType: "Permit", message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2222222222222222222222222222222222222222", value: "100", nonce: "0", deadline: "2000000000" } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("TYPED_DATA_BURN_VERIFYING_CONTRACT"));
+  });
+  it("GET /.well-known/x402.json exposes payTo, asset, networkId, and pricingCatalog", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/.well-known/x402.json"), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.payTo, PAY_TO);
+    assert.equal(j.networkId, "eip155:8453");
+    assert.ok(j.pricingCatalog.endsWith("/v1/pricing"));
+    assert.equal(j.endpoints.length, 6);
+  });
+  it("AgentKit and LangChain adapters expose x402 escalation helpers", () => {
+    const akSrc = readFileSync(new URL("../examples/agentkit-policy-guard.mjs", import.meta.url), "utf8");
+    const lcSrc = readFileSync(new URL("../examples/langchain-tool.py", import.meta.url), "utf8");
+    assert.ok(akSrc.includes("escalateGuardReport"));
+    assert.ok(lcSrc.includes("txguard_escalate_report"));
   });
 });

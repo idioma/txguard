@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.0";
+const VERSION = "1.9.1";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1287,6 +1287,8 @@ async function typedDataCheck(b) {
   const vc = td.domain.verifyingContract;
   if (!isAddr(vc)) {
     bump(1, "TYPED_DATA_INVALID_VERIFYING_CONTRACT", "EIP-712 domain.verifyingContract is missing or not a valid 0x address");
+  } else if (lc(vc) === ZERO_ADDR || BURN_ADDRS.has(lc(vc))) {
+    bump(2, "TYPED_DATA_BURN_VERIFYING_CONTRACT", "EIP-712 domain.verifyingContract " + vc + " is a zero or burn address");
   } else if (chainName && CHAINS[chainName]) {
     // Fast best-effort bytecode check (never blocks on RPC error)
     const code = await Promise.race([
@@ -2565,6 +2567,11 @@ export default {
         const allRes = [RES.preflight, RES.token, RES.batchToken, RES.typedDataReport, RES.guardReport, RES.batchGuardReport];
         return J({
           version: 1,
+          payTo: env.PAY_TO,
+          asset: USDC_BASE,
+          network: "base",
+          networkId: "eip155:8453",
+          pricingCatalog: origin + "/v1/pricing",
           resources: allRes.map((R) => origin + R.path),
           endpoints: allRes.map((R) => ({
             resource: origin + R.path,

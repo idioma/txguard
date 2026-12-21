@@ -50,3 +50,14 @@ if (import.meta.url === "file://" + process.argv[1]) {
   });
   console.log(JSON.stringify(await r.json(), null, 2));
 }
+
+export async function escalateGuardReport(freeReceipt, originalBody, paymentHeader) {
+  const up = freeReceipt?.upgrade;
+  if (!up?.endpoint) throw new Error("No x402 upgrade hint on receipt");
+  const res = await fetch(TXGUARD_URL + up.endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(paymentHeader ? { [up.header || "X-PAYMENT"]: paymentHeader } : {}) },
+    body: JSON.stringify(originalBody),
+  });
+  return { status: res.status, body: await res.json() };
+}
