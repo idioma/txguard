@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.8.6";
+const VERSION = "1.8.7";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1359,6 +1359,21 @@ async function typedDataCheck(b) {
     await checkSpenderEoa(spender, anyUnlimited, items.length === 0);
     if (anyExp) bump(2, "PERMIT_EXPIRED", pt + " item expiration is already expired");
     else if (anyLong) bump(1, "PERMIT_LONG_DEADLINE", pt + " item expiration is longer than 30 days");
+  } else if (pt === "PermitWitnessTransferFrom" || pt === "PermitBatchWitnessTransferFrom") {
+    const spender = isAddr(msg.spender) ? lc(msg.spender) : null;
+    const dl = toBigOpt(msg.deadline);
+    const items = Array.isArray(msg.permitted) ? msg.permitted : (msg.permitted ? [msg.permitted] : []);
+    summary.spender = spender; summary.deadline = dl !== null ? dl.toString() : null; summary.itemCount = items.length;
+    if (!spender || spender === ZERO_ADDR) bump(2, "PERMIT_ZERO_SPENDER", pt + " spender is missing or zero address");
+    else if (expSpender && spender !== expSpender) bump(2, "PERMIT_SPENDER_MISMATCH", pt + " spender " + spender + " does not match expectedSpender " + expSpender);
+    checkDeadline(dl, pt + " deadline");
+    let anyUnl = false, anyExc = false;
+    for (const it of items) { const a = toBigOpt(it?.amount); if (a !== null && expAmount !== null && a > expAmount) anyExc = true; if (a !== null && a >= MAX_U255) anyUnl = true; }
+    if (anyExc) bump(2, "PERMIT_AMOUNT_EXCEEDS_EXPECTED", pt + " amount exceeds expectedAmount");
+    if (anyUnl && (!expSpender || spender !== expSpender)) bump(1, "PERMIT_UNLIMITED_APPROVAL", pt + " grants unlimited token transfer to an unverified spender");
+    await checkSpenderEoa(spender, anyUnl, items.length === 0);
+    const witTo = isAddr(msg.witness?.to) ? lc(msg.witness.to) : (isAddr(msg.witness?.recipient) ? lc(msg.witness.recipient) : null);
+    if (witTo) { summary.witnessRecipient = witTo; if (BURN_ADDRS.has(witTo)) bump(2, "PERMIT_WITNESS_BURN_RECIPIENT", pt + " witness routes funds to burn address " + witTo); }
   } else if (pt === "OrderComponents") {
     const offer = Array.isArray(msg.offer) ? msg.offer : [];
     const cons = Array.isArray(msg.consideration) ? msg.consideration : [];
