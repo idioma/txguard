@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.7.6"));
+    assert.ok(body.includes("TxGuard 1.7.7"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1971,11 +1971,11 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     assert.ok(j.paths["/v1/batch-guard-report"]);
   });
 
-  it("GET /health reports version 1.7.6", async () => {
+  it("GET /health reports version 1.7.7", async () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.7.6");
+    assert.equal(j.version, "1.7.7");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.7.6");
+    assert.equal(card.version, "1.7.7");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.7.6");
+    assert.equal(j.serverInfo.version, "1.7.7");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.7.6");
+    assert.equal(h.version, "1.7.7");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.7.6");
+    assert.equal(info.version, "1.7.7");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2731,5 +2731,79 @@ describe("v1.7.6 A2A typedData inference (without types) & SafeTx over A2A", () 
     const out = j.result?.artifacts?.[0]?.parts?.[0]?.data;
     assert.equal(out?.verdict, "BLOCK");
     assert.ok(out?.reasonCodes?.includes("SAFE_DELEGATECALL"));
+  });
+});
+
+describe("v1.7.7 EIP-712 ForwardRequest (ERC-2771 meta-tx) & CoW Swap Order defense", () => {
+  it("POST /v1/typed-data-check BLOCKS ForwardRequest embedding unlimited approve() to EOA", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.method === "eth_getCode") {
+        const target = body.params[0].toLowerCase();
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: target === "0x2222222222222222222222222222222222222222" ? "0x" : "0x60806040" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x" }), { status: 200 });
+    };
+    try {
+      const approveEoa = "0x095ea7b30000000000000000000000002222222222222222222222222222222222222222" + "f".repeat(64);
+      const req = new Request("https://txguard.test/v1/typed-data-check", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chain: "base",
+          typedData: {
+            domain: { name: "ERC2771Forwarder", version: "1", chainId: 8453, verifyingContract: "0x3333333333333333333333333333333333333333" },
+            primaryType: "ForwardRequest",
+            message: {
+              from: "0x1111111111111111111111111111111111111111",
+              to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              value: "0",
+              gas: "100000",
+              nonce: "0",
+              deadline: String(Math.floor(Date.now() / 1000) + 3600),
+              data: approveEoa,
+            },
+          },
+        }),
+      });
+      const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+      assert.equal(res.status, 200);
+      const j = await res.json();
+      assert.equal(j.verdict, "BLOCK");
+      assert.ok(j.reasonCodes.includes("PERMIT_TO_EOA"));
+      assert.ok(j.reasonCodes.includes("META_TX_UNLIMITED_APPROVAL"));
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("POST /v1/typed-data-check BLOCKS CoW Swap Order with buyAmount=0 (zero-output drain)", async () => {
+    const req = new Request("https://txguard.test/v1/typed-data-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chain: "ethereum",
+        signer: "0x1111111111111111111111111111111111111111",
+        typedData: {
+          domain: { name: "Gnosis Protocol", version: "v2", chainId: 1, verifyingContract: "0x9008D19f58AAbD9eD0D60971565AA8510560ab41" },
+          primaryType: "Order",
+          message: {
+            sellToken: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            buyToken: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+            receiver: "0x2222222222222222222222222222222222222222",
+            sellAmount: "10000000000",
+            buyAmount: "0",
+            validTo: Math.floor(Date.now() / 1000) + 3600,
+          },
+        },
+      }),
+    });
+    const res = await worker.fetch(req, { PAY_TO: "0x0000000000000000000000000000000000000001" }, { waitUntil() {} });
+    assert.equal(res.status, 200);
+    const j = await res.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ORDER_ZERO_BUY_AMOUNT"));
+    assert.ok(j.reasonCodes.includes("ORDER_THIRD_PARTY_RECEIVER"));
   });
 });

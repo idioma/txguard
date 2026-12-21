@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.7.6";
+const VERSION = "1.7.7";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1350,6 +1350,54 @@ async function typedDataCheck(b) {
     if (op === 1 && (!expSpender || to !== expSpender)) bump(2, "SAFE_DELEGATECALL", "SafeTx uses DELEGATECALL (operation=1) to an unverified target (" + (to || "unknown") + "); DELEGATECALL can overwrite Safe storage and drain the multisig");
     if (val !== null && expAmount !== null && val > expAmount) bump(2, "SAFE_VALUE_EXCEEDS_EXPECTED", "SafeTx value (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
     if (gasPrice !== null && gasPrice > 0n && refund && refund !== ZERO_ADDR && (!expSpender || refund !== expSpender)) bump(1, "SAFE_NONZERO_REFUND_RECEIVER", "SafeTx sets non-zero gasPrice with refundReceiver " + refund + " (verify gas refund target)");
+  } else if (pt === "ForwardRequest") {
+    const to = isAddr(msg.to) ? lc(msg.to) : null;
+    const val = toBigOpt(msg.value);
+    const dl = toBigOpt(msg.deadline);
+    const dataHex = typeof msg.data === "string" ? msg.data.toLowerCase() : "0x";
+    const sel = dataHex.length >= 10 ? dataHex.slice(0, 10) : null;
+    summary.to = to; summary.value = val !== null ? val.toString() : "0"; summary.dataBytes = dataHex.startsWith("0x") ? Math.max(0, (dataHex.length - 2) / 2) : 0;
+    if (sel) summary.selector = sel;
+    if (dl !== null) summary.deadline = dl.toString();
+    if (!to || BURN_ADDRS.has(to)) bump(2, "META_TX_ZERO_OR_BURN_TARGET", "ForwardRequest targets missing, zero, or burn address (" + (to || "missing") + ")");
+    else if (expSpender && to !== expSpender) bump(2, "META_TX_TARGET_MISMATCH", "ForwardRequest target " + to + " does not match expectedSpender " + expSpender);
+    if (val !== null && expAmount !== null && val > expAmount) bump(2, "META_TX_VALUE_EXCEEDS_EXPECTED", "ForwardRequest value (" + val.toString() + ") exceeds expectedAmount (" + expAmount.toString() + ")");
+    checkDeadline(dl, "ForwardRequest deadline");
+    if ((sel === "0x095ea7b3" || sel === "0x39509351") && dataHex.length >= 138) {
+      const sp = "0x" + dataHex.slice(34, 74);
+      const amt = BigInt("0x" + dataHex.slice(74, 138));
+      const isUnl = amt >= MAX_U255;
+      summary.embeddedSpender = sp; summary.embeddedAmount = amt.toString();
+      if (isUnl && (!expSpender || sp !== expSpender) && !lookupKnownProtocol(sp)) bump(1, "META_TX_UNLIMITED_APPROVAL", "ForwardRequest embeds an unlimited token approval to " + sp);
+      await checkSpenderEoa(sp, isUnl, amt === 0n);
+    } else if (sel === "0xa22cb465" && dataHex.length >= 138) {
+      const op = "0x" + dataHex.slice(34, 74);
+      const approved = BigInt("0x" + dataHex.slice(74, 138)) !== 0n;
+      summary.embeddedOperator = op;
+      if (approved) {
+        if (!lookupKnownProtocol(op)) bump(1, "META_TX_NFT_SET_APPROVAL_FOR_ALL", "ForwardRequest embeds setApprovalForAll(true) to " + op);
+        await checkSpenderEoa(op, true, false);
+      }
+    } else if (sel && ADMIN_SELECTORS.has(sel)) {
+      bump(1, "META_TX_ADMIN_CALL", "ForwardRequest embeds an admin privilege call (" + sel + ") — verify contract authority before signing");
+    }
+  } else if (pt === "Order" && (msg.sellToken !== undefined || msg.buyToken !== undefined)) {
+    const sellTok = isAddr(msg.sellToken) ? lc(msg.sellToken) : null;
+    const buyTok = isAddr(msg.buyToken) ? lc(msg.buyToken) : null;
+    const rec = isAddr(msg.receiver) ? lc(msg.receiver) : null;
+    const sellAmt = toBigOpt(msg.sellAmount);
+    const buyAmt = toBigOpt(msg.buyAmount);
+    const vt = toBigOpt(msg.validTo);
+    summary.sellToken = sellTok; summary.buyToken = buyTok; summary.receiver = rec;
+    summary.sellAmount = sellAmt !== null ? sellAmt.toString() : null;
+    summary.buyAmount = buyAmt !== null ? buyAmt.toString() : null;
+    summary.validTo = vt !== null ? vt.toString() : null;
+    if (buyAmt !== null && buyAmt === 0n) bump(2, "ORDER_ZERO_BUY_AMOUNT", "Swap Order has buyAmount=0 (zero-output drain signature)");
+    if (sellTok && buyTok && sellTok === buyTok) bump(1, "ORDER_SAME_TOKEN", "Swap Order has identical sellToken and buyToken");
+    if (rec && rec !== ZERO_ADDR && BURN_ADDRS.has(rec)) bump(2, "ORDER_BURN_RECEIVER", "Swap Order receiver is a burn address (" + rec + ")");
+    else if (rec && rec !== ZERO_ADDR && expSpender && rec !== expSpender) bump(2, "ORDER_RECEIVER_MISMATCH", "Swap Order receiver " + rec + " does not match expectedSpender " + expSpender);
+    else if (rec && rec !== ZERO_ADDR && isAddr(b.signer) && rec !== lc(b.signer) && (!expSpender || rec !== expSpender)) bump(1, "ORDER_THIRD_PARTY_RECEIVER", "Swap Order routes proceeds to third-party receiver " + rec + " (different from signer)");
+    if (vt !== null && vt > 0n && vt <= now) bump(2, "ORDER_EXPIRED", "Swap Order validTo (" + vt.toString() + ") is already expired");
   } else {
     bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized EIP-712 primaryType '" + pt + "'; only domain sanity checks were applied");
   }
