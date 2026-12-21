@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.1";
+const VERSION = "1.9.2";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -340,6 +340,18 @@ async function preflight(p, full) {
     if (!safeTo || !lookupKnownProtocol(safeTo)) {
       bump(2, 'Safe execTransaction uses DELEGATECALL (operation=1) to unverified target ' + (safeTo || 'unknown'));
       extraCodes.push('SAFE_DELEGATECALL');
+    }
+  }
+  if (out.decodedCall?.selector === '0x87517c45') {
+    const a = out.decodedCall.args || {};
+    const p2Spender = lc((Array.isArray(a) ? a[1] : a.spender) || '');
+    let p2Amt = 0n; try { p2Amt = BigInt(Array.isArray(a) ? a[2] : (a.amount ?? 0)); } catch {}
+    if (p2Spender && (p2Spender === ZERO_ADDR || BURN_ADDRS.has(p2Spender))) {
+      bump(2, 'Permit2 on-chain approve() grants allowance to zero/burn address ' + p2Spender);
+      extraCodes.push('PERMIT2_ONCHAIN_BURN_APPROVAL');
+    } else if (p2Spender && p2Amt >= ((1n << 160n) - 1n) / 2n && !lookupKnownProtocol(p2Spender)) {
+      bump(1, 'Permit2 on-chain approve() grants near-unlimited uint160 allowance to unverified spender ' + p2Spender);
+      extraCodes.push('PERMIT2_ONCHAIN_UNLIMITED_APPROVAL');
     }
   }
   if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
@@ -2153,7 +2165,7 @@ function bazaarSchema(body) {
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/favicon.ico" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(R.schema) } } };
-  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
