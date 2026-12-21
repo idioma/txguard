@@ -53,3 +53,8 @@
 - EIP-7702 Wallet Delegation Firewall (`authorizationList` cross-chain `chainId=0`, burn, and unverified delegation checks on `/v1/verdict` & `/v1/preflight`) + on-chain Safe `execTransaction` DELEGATECALL detection.
 - Hedged Solana RPC failover + Solana VersionedTransaction v0 ALT warning (`SOLANA_V0_VERSIONED_TX`).
 - Framework adapters in `examples/`: Vercel AI SDK (`vercel-ai-sdk-tools.mjs`), OpenAI Agents SDK (`openai-agents-tool.py`), Coinbase AgentKit, LangChain, ElizaOS, viem, and `TxGuardClient.escalate()` / `escalate_report()`.
+
+## Recent Security & x402 Upgrades (v1.9.x)
+- Full-spec MCP server: 13 tools, 3 resources (`txguard://pricing`, `txguard://policies`, `txguard://chains`), 2 prompts (`pre_sign_audit`, `token_due_diligence`), SEP-1649 Server Card.
+- Enriched `/.well-known/x402.json` (`payTo`, `asset`, `networkId: eip155:8453`, `pricingCatalog: /v1/pricing`) and self-documenting HTTP `402` responses with JS/Python SDK URLs.
+- Deterministic static firewall for EIP-7702 cross-chain/burn delegations, ERC-4337 `UserOperation`/`PackedUserOperation`/`SafeOp`, Permit2 `PermitWitnessTransferFrom` & on-chain `approve()` (`PERMIT2_ONCHAIN_BURN_APPROVAL`), Blur/LooksRare zero-price NFT orders, burn `verifyingContract` (`TYPED_DATA_BURN_VERIFYING_CONTRACT`), and Solana v0 ALT + resilient canonical Solana address inspection.
