@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.8.5"));
+    assert.ok(body.includes("TxGuard 1.8.6"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.8.5");
+    assert.equal(j.version, "1.8.6");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.8.5");
+    assert.equal(card.version, "1.8.6");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.8.5");
+    assert.equal(j.serverInfo.version, "1.8.6");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.8.5");
+    assert.equal(h.version, "1.8.6");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.8.5");
+    assert.equal(info.version, "1.8.6");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3055,7 +3055,19 @@ describe("v1.8.5 revert-path EIP-7702 & deterministic burn-address Permit blocki
       const r = await worker.fetch(new Request("https://txguard.test/v1/typed-data-check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE }, primaryType: "Permit", message: { owner: WALLET, spender: "0x000000000000000000000000000000000000dead", value: "115792089237316195423570985008687907853269984665640564039457584007913129639935", nonce: 0, deadline: "1999999999" } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       const j = await r.json();
       assert.equal(j.verdict, "BLOCK");
-      assert.ok(j.reasonCodes.includes("PERMIT_UNLIMITED_TO_EOA"));
+      assert.ok(j.reasonCodes.includes("PERMIT_TO_EOA"));
     } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v1.8.6 GET /v1/pricing x402 catalog", () => {
+  it("returns machine-readable free and paid x402 endpoint catalog", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/pricing"), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.protocol, "x402");
+    assert.equal(j.network, "eip155:8453");
+    assert.equal(j.freeEndpoints.length, 7);
+    assert.ok(j.paidEndpoints.length >= 6);
   });
 });

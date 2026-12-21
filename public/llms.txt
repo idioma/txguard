@@ -46,3 +46,10 @@
 
 - x402 discovery manifest (6 paid resources): https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json
 - EIP-712 supported primaryTypes: Permit (ERC-2612 & DAI), PermitSingle, PermitBatch, PermitTransferFrom, PermitWitnessTransferFrom, PermitBatchTransferFrom, PermitBatchWitnessTransferFrom, OrderComponents (Seaport), TransferWithAuthorization, ReceiveWithAuthorization (EIP-3009), SafeTx (Gnosis Safe DELEGATECALL defense).
+
+## v1.8.x Agent Firewall & x402 Upgrades
+- Machine-readable x402 `upgrade` object on all 6 free verdict endpoints (HTTP, MCP, A2A) + `GET /v1/pricing` catalog.
+- ERC-4337 Account Abstraction (`UserOperation`, `PackedUserOperation`, `SafeOp`) takeover & burn-target defense + Blur `Root` & LooksRare/Blur zero-price NFT drainer protection.
+- EIP-7702 Wallet Delegation Firewall (`authorizationList` cross-chain `chainId=0`, burn, and unverified delegation checks on `/v1/verdict` & `/v1/preflight`) + on-chain Safe `execTransaction` DELEGATECALL detection.
+- Hedged Solana RPC failover + Solana VersionedTransaction v0 ALT warning (`SOLANA_V0_VERSIONED_TX`).
+- Framework adapters in `examples/`: Vercel AI SDK (`vercel-ai-sdk-tools.mjs`), OpenAI Agents SDK (`openai-agents-tool.py`), Coinbase AgentKit, LangChain, ElizaOS, viem, and `TxGuardClient.escalate()` / `escalate_report()`.
