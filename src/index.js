@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.3";
+const VERSION = "1.9.4";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -354,6 +354,23 @@ async function preflight(p, full) {
       extraCodes.push('PERMIT2_ONCHAIN_UNLIMITED_APPROVAL');
     }
   }
+  const walkInner = (node, depth = 0) => {
+    if (!node || !Array.isArray(node.calls) || depth > 3) return;
+    for (const ic of node.calls) {
+      if (ic.function === "upgradeTo" || ic.function === "upgradeToAndCall" || ic.function === "transferOwnership") {
+        bump(2, "Nested batch call invokes " + ic.function + "() on " + (ic.to || "target") + " (hidden smart-account/proxy takeover)");
+        extraCodes.push("NESTED_ADMIN_OR_UPGRADE_CALL");
+      } else if (ic.function === "approve" && Array.isArray(ic.args) && ic.args.length === 2) {
+        const sp = lc(ic.args[0] || "");
+        if (sp && (sp === ZERO_ADDR || BURN_ADDRS.has(sp))) {
+          bump(2, "Nested batch call approves zero/burn spender " + sp);
+          extraCodes.push("NESTED_BURN_APPROVAL");
+        }
+      }
+      walkInner(ic, depth + 1);
+    }
+  };
+  walkInner(out.decodedCall);
   if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
     const auths = [];
     for (const au of p.authorizationList.slice(0, 10)) {
@@ -1745,6 +1762,8 @@ function decodeOne(to, data, depth, budget) {
   if (f.name === "multicall") { inner = a[a.length - 1]; }
   else if (f.name === "aggregate" || f.name === "tryAggregate") { const cs = f.name === "aggregate" ? a[0] : a[1]; inner = cs.map((c) => c.callData); innerTargets = cs.map((c) => c.target); }
   else if (f.name === "aggregate3" || f.name === "aggregate3Value") { inner = a[0].map((c) => c.callData); innerTargets = cs3(a[0]); }
+  else if (f.name === "executeBatch" && Array.isArray(a[0]) && Array.isArray(a[1])) { inner = a[1]; innerTargets = a[0]; }
+  else if (f.name === "handleOps" && Array.isArray(a[0])) { inner = a[0].map((op) => op.callData || "0x"); innerTargets = a[0].map((op) => op.sender || to); }
   if (f.name === "execute") { node.note = "Universal Router command bytes are not unwrapped; see the simulation result for actual asset changes"; }
   if (inner) {
     node.kind = "multicall";
