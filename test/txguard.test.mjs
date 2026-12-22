@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.0.3"));
+    assert.ok(body.includes("TxGuard 2.0.4"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.0.3");
+    assert.equal(j.version, "2.0.4");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.0.3");
+    assert.equal(card.version, "2.0.4");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.0.3");
+    assert.equal(j.serverInfo.version, "2.0.4");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.0.3");
+    assert.equal(h.version, "2.0.4");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.0.3");
+    assert.equal(info.version, "2.0.4");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.3", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.4", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -3641,5 +3641,24 @@ describe("v2.0.3 Permit2 4-arg transferFrom & increaseAllowance bypass defense",
       const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x3333333333333333333333333333333333333333", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("INCREASE_ALLOWANCE_UNLIMITED_UNKNOWN"));
     } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v2.0.4 Across V3 bridge drain defense, SDK guard escalation & /try presets", () => {
+  it("BLOCKS Across V3 depositV3() with burn recipient and zero outputAmount", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x0", error: { message: "reverted" } }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6000" })); };
+    try {
+      const { encodeFunctionData, parseAbi } = await import("viem");
+      const data = encodeFunctionData({ abi: parseAbi(["function depositV3(address,address,address,address,uint256,uint256,uint256,address,uint32,uint32,uint32,bytes)"]), functionName: "depositV3", args: ["0x1111111111111111111111111111111111111111", "0x000000000000000000000000000000000000dEaD", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 1000000n, 0n, 1n, "0x0000000000000000000000000000000000000000", 1700000000, 1700003600, 0, "0x"] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("BRIDGE_BURN_RECIPIENT")); assert.ok(j.reasonCodes.includes("BRIDGE_ZERO_OUTPUT_AMOUNT"));
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("public/try.html exposes Compound V3 & DEX 0-slippage presets and SDK supports kind=guard", () => {
+    const html = readFileSync("public/try.html", "utf8");
+    const sdkSrc = readFileSync("sdk/txguard.mjs", "utf8");
+    assert.ok(html.includes("loadPreset('comet')") && html.includes("loadPreset('swap0')"));
+    assert.ok(sdkSrc.includes('kind === "guard"'));
   });
 });

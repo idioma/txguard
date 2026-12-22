@@ -41,6 +41,8 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
   <button type="button" onclick="loadPreset('permit')">Bounded ERC-2612 Permit (ALLOW)</button>
   <button type="button" onclick="loadPreset('safems')">Safe MultiSend DELEGATECALL (BLOCK)</button>
   <button type="button" onclick="loadPreset('erc7579')">ERC-7579 Delegatecall (BLOCK)</button>
+  <button type="button" onclick="loadPreset('comet')">Compound V3 Takeover (BLOCK)</button>
+  <button type="button" onclick="loadPreset('swap0')">DEX 0-Slippage Burn Swap (BLOCK)</button>
   <button type="button" onclick="loadPreset('intent7683')">ERC-7683 Zero-Output Intent (BLOCK)</button>
   <button type="button" onclick="loadPreset('hlagent')">Hyperliquid ApproveAgent (BLOCK)</button>
   <button type="button" onclick="loadPreset('solv0t22')">Solana v0 Token-2022 SetAuthority (BLOCK)</button>
@@ -64,6 +66,8 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
 <script>
 const FUTURE = String(Math.floor(Date.now()/1000) + 3600);
 const PRESETS = {
+  comet: { ep: "/v1/verdict", body: { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0xb125E6687d4313864e53df431d5425969c15Eb2F", data: "0x69958ab900000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000000001", value: "0" } },
+  swap0: { ep: "/v1/verdict", body: { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24", data: "0x38ed173900000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000dead00000000000000000000000000000000000000000000000000000000773594000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000004200000000000000000000000000000000000006", value: "0" } },
   guard: { ep: "/v1/guard", body: { chain: "base", tx: { from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" }, policy: { maxValueWei: "50000000000000000", maxAllowanceWei: "1000000000", blockUnlimitedApproval: true, allowedChains: ["base", "arbitrum"] } } },
   usdc: { ep: "/v1/token-check", body: { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } },
   skyai: { ep: "/v1/token-check", body: { chain: "bsc", token: "0x8b402ea374923e497435a4a110abb2d8820e7143" } },
