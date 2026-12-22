@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.5";
+const VERSION = "2.0.6";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -491,7 +491,7 @@ async function preflight(p, full) {
       const del = lc(String(a[0] || "")); let amt = 0n; try { amt = /^unlimited/i.test(String(a[1])) ? (1n << 256n) - 1n : BigInt(String(a[1])); } catch {}
       if (isBurnA(del)) addCode(2, pre + "approveDelegation() delegates Aave credit (borrowing power) to zero/burn address " + del, "CREDIT_DELEGATION_BURN");
       else if (amt >= (1n << 128n) && !lookupKnownProtocol(del)) addCode(2, pre + "approveDelegation() grants UNLIMITED Aave credit delegation to unverified delegatee " + del + " (they can borrow against your collateral)", "CREDIT_DELEGATION_UNLIMITED");
-    } else if (((fn === "deposit" || fn === "mint") && a.length === 2) || ((fn === "withdraw" || fn === "redeem") && a.length === 3)) {
+    } else if (((fn === "deposit" || fn === "mint") && a.length === 2) || ((fn === "withdraw" || fn === "redeem") && a.length === 3 && !isAddr(String(a[0] || "")))) {
       const rcv = lc(String(a[1] || ""));
       if (isBurnA(rcv)) addCode(2, pre + "ERC-4626 " + fn + "() sends vault " + (fn === "deposit" || fn === "mint" ? "shares" : "assets") + " to zero/burn receiver " + rcv, "VAULT_BURN_RECEIVER");
       else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(1, pre + "ERC-4626 " + fn + "() receiver " + rcv + " differs from the signing wallet " + txFrom, "VAULT_THIRD_PARTY_RECEIVER");
@@ -549,6 +549,14 @@ async function preflight(p, full) {
       const newOwn = lc(String(fn === "swapOwner" ? a[2] : a[0] || ""));
       if (isBurnA(newOwn)) addCode(2, pre + "Safe " + fn + "() adds zero/burn owner " + newOwn, "SAFE_OWNER_TAKEOVER_BURN");
       else addCode(nested ? 2 : 1, pre + "Safe " + fn + "() modifies multisig ownership to " + newOwn, nested ? "NESTED_SAFE_OWNER_CHANGE" : "SAFE_OWNER_CHANGE");
+    
+    } else if (fn === "withdraw" && a.length === 3 && isAddr(String(a[0] || "")) && isAddr(String(a[2] || ""))) {
+      const toA = lc(String(a[2] || ""));
+      if (isBurnA(toA)) addCode(2, pre + "Aave V3 withdraw() sends withdrawn collateral to zero/burn address " + toA, "LENDING_WITHDRAW_BURN_RECIPIENT");
+      else if (txFrom && toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(nested ? 2 : 1, pre + "Aave V3 withdraw() routes collateral to third-party address " + toA + " instead of signer " + txFrom, "LENDING_WITHDRAW_THIRD_PARTY");
+    } else if (fn === "supply" && a.length === 4 && isAddr(String(a[2] || ""))) {
+      const ben = lc(String(a[2] || ""));
+      if (isBurnA(ben)) addCode(2, pre + "Aave V3 supply() credits collateral to zero/burn beneficiary " + ben, "LENDING_SUPPLY_BURN_BENEFICIARY");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2027,6 +2035,7 @@ const DEC_ABI = parseAbi([
   "function transferFrom(address from, address to, uint160 amount, address token)",
   "function depositV3(address depositor, address recipient, address inputToken, address outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, address exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityDeadline, bytes message)",
   "function enableModule(address module)", "function setGuard(address guard)", "function addOwnerWithThreshold(address owner, uint256 _threshold)", "function swapOwner(address prevOwner, address oldOwner, address newOwner)",
+  "function withdraw(address asset, uint256 amount, address to)", "function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
@@ -2630,11 +2639,13 @@ async function mcp(env, req, origin, ctx) {
   if (m.method === "prompts/list") return ok({ prompts: [
     { name: "pre_sign_audit", description: "Audit an unsigned EVM/Solana transaction or EIP-712 signature with TxGuard before signing.", arguments: [{ name: "chain", description: "Target chain (base, ethereum, arbitrum, optimism, polygon, bsc, solana)", required: false }, { name: "payload", description: "Unsigned tx JSON or EIP-712 typedData JSON", required: true }] },
     { name: "token_due_diligence", description: "Run full honeypot, sell-tax, proxy, and address due diligence on a token before buying.", arguments: [{ name: "chain", description: "Target chain (default: base)", required: false }, { name: "token", description: "Token contract address or Solana mint", required: true }] },
+        { name: "defi_lending_safety_check", description: "Audit a DeFi lending, swap, bridge, or Safe governance transaction before signing.", arguments: [{ name: "chain", description: "Target chain (default: base)", required: false }, { name: "from", description: "Signer wallet", required: true }, { name: "to", description: "Protocol contract", required: true }] },
   ] });
   if (m.method === "prompts/get") {
     const pn = m.params?.name, pa = m.params?.arguments || {};
     if (pn === "pre_sign_audit") return ok({ description: "Pre-sign transaction / signature audit workflow", messages: [{ role: "user", content: { type: "text", text: "Audit this unsigned Web3 payload on chain " + (pa.chain || "base") + " BEFORE signing:\n1. Call wallet_guard (preset: strict) for transactions, or typed_data_check for EIP-712 signatures.\n2. If verdict is BLOCK (REJECT_DO_NOT_SIGN), refuse to sign and list every reasonCode.\n3. If you need full forensic asset deltas, approval details, or audit receipts, escalate via the response upgrade.mcpTool (x402 USDC on Base).\nPayload: " + (pa.payload || "{}") } }] });
-    if (pn === "token_due_diligence") return ok({ description: "Token honeypot & contract risk due diligence workflow", messages: [{ role: "user", content: { type: "text", text: "Run due diligence on token " + (pa.token || "<address>") + " on chain " + (pa.chain || "base") + ":\n1. Call token_check (free) for same-block buy+sell honeypot/tax simulation and contract risk.\n2. Call address_check (free) to inspect proxy/SELFDESTRUCT/burn/known-protocol status.\n3. If verdict is BLOCK, do not buy. If full buy/sell amounts & signed forensics are required, escalate via upgrade.mcpTool (token_verdict, 0.01 USDC x402)." } }] });
+    if (pn === "defi_lending_safety_check") return ok({ description: "Pre-sign DeFi lending, swap, bridge, and Safe governance safety checklist", messages: [{ role: "user", content: { type: "text", text: "Audit this DeFi transaction on " + (pa.chain || "base") + " from " + (pa.from || "<wallet>") + " to " + (pa.to || "<protocol>") + " using TxGuard wallet_guard (preset: strict). Check for Aave/Compound/Morpho lending takeovers, zero-slippage swaps, bridge burn recipients, Safe module/owner changes, and escalate to guard_report via x402 if verdict != ALLOW." } }] });
+      if (pn === "token_due_diligence") return ok({ description: "Token honeypot & contract risk due diligence workflow", messages: [{ role: "user", content: { type: "text", text: "Run due diligence on token " + (pa.token || "<address>") + " on chain " + (pa.chain || "base") + ":\n1. Call token_check (free) for same-block buy+sell honeypot/tax simulation and contract risk.\n2. Call address_check (free) to inspect proxy/SELFDESTRUCT/burn/known-protocol status.\n3. If verdict is BLOCK, do not buy. If full buy/sell amounts & signed forensics are required, escalate via upgrade.mcpTool (token_verdict, 0.01 USDC x402)." } }] });
     return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown prompt: " + String(pn) } });
   }
   if (m.method === "tools/call") {
@@ -2980,6 +2991,7 @@ export default {
           prompts: [
             { name: "pre_sign_audit", description: "Audit an unsigned EVM/Solana transaction or EIP-712 signature before signing." },
             { name: "token_due_diligence", description: "Run full honeypot, sell-tax, proxy, and address due diligence on a token." },
+            { name: "defi_lending_safety_check", description: "Audit a DeFi lending, swap, bridge, or Safe governance transaction before signing." },
           ],
           authentication: { required: false, optionalPayment: { protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, discovery: origin + "/.well-known/x402.json" } },
           links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", source: "https://github.com/idioma/txguard" },
