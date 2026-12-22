@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.7";
+const VERSION = "2.0.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -565,6 +565,15 @@ async function preflight(p, full) {
     } else if (fn === "supply" && a.length === 4 && isAddr(String(a[2] || ""))) {
       const ben = lc(String(a[2] || ""));
       if (isBurnA(ben)) addCode(2, pre + "Aave V3 supply() credits collateral to zero/burn beneficiary " + ben, "LENDING_SUPPLY_BURN_BENEFICIARY");
+    
+    } else if (fn === "delegateTo" && a.length === 3) {
+      const op = lc(String(a[0] || ""));
+      if (isBurnA(op)) addCode(2, pre + "EigenLayer delegateTo() delegates restaked collateral to zero/burn operator " + op, "RESTAKING_DELEGATE_BURN_OPERATOR");
+      else if (op && !lookupKnownProtocol(op)) addCode(nested ? 2 : 1, pre + "EigenLayer delegateTo() delegates restaked collateral to unverified operator " + op, nested ? "NESTED_RESTAKING_DELEGATE" : "RESTAKING_DELEGATE_UNKNOWN_OPERATOR");
+    } else if (fn === "withdrawTo" && a.length === 2) {
+      const toA = lc(String(a[0] || ""));
+      if (isBurnA(toA)) addCode(2, pre + "withdrawTo() sends withdrawn funds to zero/burn address " + toA, "WITHDRAW_TO_BURN_RECIPIENT");
+      else if (txFrom && toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(nested ? 2 : 1, pre + "withdrawTo() redirects withdrawn funds to third-party address " + toA + " instead of signer " + txFrom, "WITHDRAW_TO_THIRD_PARTY");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2044,6 +2053,7 @@ const DEC_ABI = parseAbi([
   "function depositV3(address depositor, address recipient, address inputToken, address outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, address exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityDeadline, bytes message)",
   "function enableModule(address module)", "function setGuard(address guard)", "function addOwnerWithThreshold(address owner, uint256 _threshold)", "function swapOwner(address prevOwner, address oldOwner, address newOwner)",
   "function withdraw(address asset, uint256 amount, address to)", "function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)",
+  "function delegateTo(address operator, (bytes signature, uint256 expiry) approverSignatureAndExpiry, bytes32 approverSalt)", "function withdrawTo(address to, uint256 amount)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
@@ -3016,6 +3026,8 @@ export default {
           facilitator: FACILITATOR,
           supportedChains: { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id })), aliases: CHAIN_ALIASES, solana: true },
           guarantee: "Charged only after the report is produced; failures are not charged.",
+          upgradePolicy: "Call any free verdict endpoint first; escalate via response.upgrade.endpoint with PAYMENT-SIGNATURE (x402 v2) or X-PAYMENT (v1) on WARN/BLOCK or high-value transactions.",
+          sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py", mcp: origin + "/mcp", a2a: origin + "/a2a" },
           freeEndpoints: [
             { method: "POST", path: "/v1/verdict", url: origin + "/v1/verdict", mcpTool: "tx_verdict", upgradeTo: "/v1/preflight" },
             { method: "POST", path: "/v1/token-check", url: origin + "/v1/token-check", mcpTool: "token_check", upgradeTo: "/v1/token-verdict" },
