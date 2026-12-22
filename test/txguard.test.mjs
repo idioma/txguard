@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.6"));
+    assert.ok(body.includes("TxGuard 1.9.7"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.6");
+    assert.equal(j.version, "1.9.7");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.6");
+    assert.equal(card.version, "1.9.7");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.6");
+    assert.equal(j.serverInfo.version, "1.9.7");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.6");
+    assert.equal(h.version, "1.9.7");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.6");
+    assert.equal(info.version, "1.9.7");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3388,3 +3388,39 @@ function solTx({ v0 = false, keys, ixs, alts = 0 }) {
   });
 });
 
+
+describe("v1.9.7 ERC-7683 / Hyperliquid / Polymarket EIP-712 defense & agent adapters", () => {
+  const W = "0x1111111111111111111111111111111111111111";
+  function mockCode() { mockFetch((url, { bodyJson }) => ({ jsonrpc: "2.0", id: 1, result: bodyJson?.method === "eth_getCode" ? "0x6080" : "0x" })); }
+  async function td(typedData, chain = "base") { mockCode(); const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain, signer: W, typedData } }); assert.equal(r.status, 200); return r.json(); }
+  const dom = { name: "Across", version: "1", chainId: 8453, verifyingContract: "0x2222222222222222222222222222222222222222" };
+  it("ERC-7683 zero output -> BLOCK", async () => {
+    const j = await td({ domain: dom, primaryType: "GaslessCrossChainOrder", message: { user: W, recipient: W, minReceived: "0" } });
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("CROSSCHAIN_INTENT_ZERO_OUTPUT"));
+  });
+  it("ERC-7683 burn recipient in outputs -> BLOCK", async () => {
+    const j = await td({ domain: dom, primaryType: "CrossChainOrder", message: { user: W, outputs: [{ amount: "100", recipient: "0x000000000000000000000000000000000000dEaD" }] } });
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("CROSSCHAIN_INTENT_BURN_RECIPIENT"));
+  });
+  const hdom = { name: "HyperliquidSignTransaction", version: "1", chainId: 42161, verifyingContract: "0x0000000000000000000000000000000000000000" };
+  it("Hyperliquid ApproveAgent -> WARN, burn agent -> BLOCK", async () => {
+    let j = await td({ domain: hdom, primaryType: "HyperliquidTransaction:ApproveAgent", message: { agentAddress: W, agentName: "bot", nonce: 1 } }, "arbitrum");
+    assert.ok(j.reasonCodes.includes("HYPERLIQUID_APPROVE_AGENT")); assert.notEqual(j.verdict, "ALLOW");
+    j = await td({ domain: hdom, primaryType: "HyperliquidTransaction:ApproveAgent", message: { agentAddress: "0x0000000000000000000000000000000000000000", nonce: 1 } }, "arbitrum");
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("HYPERLIQUID_APPROVE_AGENT_BURN"));
+  });
+  it("Hyperliquid UsdSend to burn -> BLOCK", async () => {
+    const j = await td({ domain: hdom, primaryType: "HyperliquidTransaction:UsdSend", message: { destination: "0x000000000000000000000000000000000000dEaD", amount: "100", time: 1 } }, "arbitrum");
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("HYPERLIQUID_BURN_RECIPIENT"));
+  });
+  it("Polymarket zero-value order -> BLOCK", async () => {
+    const j = await td({ domain: { name: "Polymarket CTF Exchange", version: "1", chainId: 137, verifyingContract: "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E" }, primaryType: "Order", message: { maker: W, taker: "0x0000000000000000000000000000000000000000", tokenId: "1", makerAmount: "1000000", takerAmount: "0", side: 1 } }, "polygon");
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("POLYMARKET_ZERO_VALUE_ORDER"));
+  });
+  it("adapters import & crewai smoke test", async () => {
+    const e = await import("../examples/ethers-guard.mjs"); assert.equal(typeof e.createGuardedSigner, "function"); assert.equal(typeof e.guardEthersTx, "function");
+    const s = await import("../examples/solana-guard.mjs"); assert.equal(typeof s.guardSolanaTransaction, "function");
+    const { execFileSync } = await import("node:child_process");
+    assert.match(execFileSync("python3", ["examples/crewai-tool.py"]).toString(), /crewai-tool OK/);
+  });
+});

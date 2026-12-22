@@ -74,7 +74,8 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   -H "content-type: application/json" \
   -d '{"chain":"base","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
 
-    <h3>EIP-712 Signature Firewall (Permit / Permit2 / Seaport / EIP-3009)</h3>
+    <h3>EIP-712 Signature Firewall (Permit / Permit2 / Seaport / EIP-3009 / ERC-7683 / Hyperliquid / Polymarket)</h3>
+    <p>New in 1.9.7: ERC-7683 cross-chain intents (zero output / burn recipient BLOCK), Hyperliquid ApproveAgent &amp; UsdSend/Withdraw3/SpotSend, Polymarket CTF Exchange zero-value orders. Agent adapters: <code>examples/crewai-tool.py</code> (CrewAI), <code>examples/ethers-guard.mjs</code> (Ethers.js v6), <code>examples/solana-guard.mjs</code> (Solana Guard).</p>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check \
   -H "content-type: application/json" \
   -d '{"chain":"base","typedData":{"domain":{"name":"USD Coin","version":"2","chainId":8453,"verifyingContract":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"},"primaryType":"Permit","message":{"owner":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","spender":"0x000000000000000000000000000000000000dead","value":"115792089237316195423570985008687907853269984665640564039457584007913129639935","nonce":0,"deadline":1893456000}}}'</pre></div>
@@ -141,7 +142,7 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
   </div>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 1.9.6 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 1.9.7 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

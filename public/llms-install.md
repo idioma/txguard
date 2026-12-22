@@ -74,6 +74,10 @@ const full = await fetchWithPayment(free.upgrade.endpoint, {
   - `langchain-tool.py` (LangChain)
   - `elizaos-txguard-action.mjs` (ElizaOS)
   - `viem-guard.mjs` & `x402-paid-client.mjs`
+  - `crewai-tool.py` (CrewAI tools: TxGuardTxTool, TxGuardTokenTool, TxGuardTypedDataTool)
+  - `ethers-guard.mjs` (Ethers.js v6 `createGuardedSigner` / `guardEthersTx`)
+  - `solana-guard.mjs` (Solana `guardSolanaTransaction` pre-sign middleware)
+- EIP-712 coverage (1.9.7): ERC-7683 cross-chain intents, Hyperliquid L1 actions, Polymarket CTF Exchange orders
 
 ## Verification, Docs & Benchmarks
 - Interactive docs & configs: https://txguard.aiutino-sfida.workers.dev/docs

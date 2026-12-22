@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 1.9.6](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
+[![TxGuard 1.9.7](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -24,7 +24,7 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
 | `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
 | `POST /v1/x402-check` | **free**, signed check of an x402 payment authorization (EIP-3009 or Permit2) against the expected quote (recipient, amount, asset, network, window, nonce, signature) |
-| `POST /v1/typed-data-check` | **free**, EIP-712 Signature Firewall (Permit, Permit2, PermitBatch, Seaport, EIP-3009, Gnosis Safe `SafeTx`) |
+| `POST /v1/typed-data-check` | **free**, EIP-712 Signature Firewall (Permit, Permit2, PermitBatch, Seaport, EIP-3009, Gnosis Safe `SafeTx`, ERC-7683 intents, Hyperliquid, Polymarket) |
 | `POST /v1/address-check` | **free**, EVM (6 chains) + Solana address/contract/proxy/burn/SELFDESTRUCT inspector |
 | `POST /v1/guard` | **free**, one-shot Wallet Policy Guard (`preset: strict \| balanced \| defi-trader` or custom policy) |
 | `POST /v1/batch-guard` | **free**, bundle policy guard for 1–5 transactions in parallel |
@@ -84,6 +84,7 @@ License: MIT
 
 ## 0.6.0 Highlights
 - **EIP-712 Signature Firewall (`POST /v1/typed-data-check` + MCP `typed_data_check`, free & EIP-191 signed):** catches phishing/drainer off-chain signatures before signing — ERC-2612/DAI `Permit`, Permit2 `PermitSingle`/`PermitBatch`/`PermitTransferFrom`, Seaport `OrderComponents` zero-consideration drains, and EIP-3009 authorizations.
+- **v1.9.7 DeFi / Perps / Cross-chain EIP-712 coverage:** ERC-7683 cross-chain intents (`CROSSCHAIN_INTENT_ZERO_OUTPUT`, `CROSSCHAIN_INTENT_BURN_RECIPIENT`), Hyperliquid L1 actions (`ApproveAgent`, `UsdSend`, `Withdraw3`, `SpotSend`: `HYPERLIQUID_APPROVE_AGENT`, `HYPERLIQUID_BURN_RECIPIENT`, `HYPERLIQUID_OUTBOUND_TRANSFER`), Polymarket CTF Exchange orders (`POLYMARKET_ZERO_VALUE_ORDER`, `POLYMARKET_BURN_TAKER`), plus Uniswap Universal Router, 1inch v6 and Polymarket exchanges in the verified-protocol list.
 - **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.
 
 ## Quick Install
@@ -96,7 +97,7 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 
 ## 0.8.0 Highlights
 - **EOA Approval / Permit Phishing Guard:** live `eth_getCode` verification of spenders/operators on `/v1/verdict`, `/v1/preflight`, and `/v1/typed-data-check` — unlimited ERC-20 approve, NFT `setApprovalForAll`, and unlimited EIP-712 `Permit`/`Permit2` to non-contract EOAs return `BLOCK` (`APPROVAL_TO_EOA` / `PERMIT_TO_EOA`); bounded EOA approvals return `WARN` (`APPROVAL_TO_EOA_BOUNDED` / `PERMIT_TO_EOA_BOUNDED`).
-- **Python SDK & TypeScript types:** zero-dep `sdk/txguard.py` (`/sdk/txguard.py`), `sdk/txguard.d.ts` (`/sdk/txguard.d.ts`), and ready-to-run `examples/` (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`).
+- **Python SDK & TypeScript types:** zero-dep `sdk/txguard.py` (`/sdk/txguard.py`), `sdk/txguard.d.ts` (`/sdk/txguard.d.ts`), and ready-to-run `examples/` (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`, and new in 1.9.7: `crewai-tool.py` CrewAI tools, `ethers-guard.mjs` Ethers.js v6 guarded signer, `solana-guard.mjs` Solana pre-sign middleware).
 
 ## 0.9.0 Highlights
 - **Solana Transaction Preflight (`POST /v1/verdict`, `POST /v1/preflight`, MCP `tx_verdict`/`tx_preflight`):** pass `{ chain: "solana", transaction: "<base64>" }` (or `serializedTransaction`) to run live `simulateTransaction` and detect simulation errors (`SOLANA_SIMULATION_FAILED`), System Program `Assign` drainers (`SOLANA_SYSTEM_ASSIGN`), `SetAuthority` (`SOLANA_SET_AUTHORITY`), `CloseAccount` (`SOLANA_CLOSE_ACCOUNT`), and SPL `Approve` delegates (`SOLANA_TOKEN_DELEGATE`).

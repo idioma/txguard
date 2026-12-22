@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.6";
+const VERSION = "1.9.7";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -222,7 +222,7 @@ function inspectSolanaWire(txB64) {
     return { version: isV0 ? 'v' + (first & 0x7f) : 'legacy', isVersioned: isV0, numSignatures: sigCount, message: msg };
   } catch { return { version: 'unknown', numSignatures: 0 }; }
 }
-// Static instruction risk rules (1.9.6): apply to every instruction whose program id resolves to a static account key.
+// Static instruction risk rules (1.9.7): apply to every instruction whose program id resolves to a static account key.
 function solanaInstructionFindings(msg) {
   const f = [];
   for (const ix of msg?.instructions || []) {
@@ -312,6 +312,9 @@ const KNOWN_PROTOCOLS = {
   "0xa238cbeb142c10ef7ad8442c6d1f9e89e07e7761": { name: "Gnosis Safe MultiSend 1.3.0", category: "safe-batch" },
   "0x40a2accbd92bca938b02010e17a5b8929b49130d": { name: "Gnosis Safe MultiSendCallOnly 1.3.0", category: "safe-batch" },
   "0x9641d764fc13c8b624c04430c7356c1c7c8102e2": { name: "Safe MultiSendCallOnly 1.4.1", category: "safe-batch" },
+  "0x66a9893cc07d91d95644aedd05d03f95e1dba8af": { name: "Uniswap Universal Router v4", category: "dex-router" },
+  "0x4bfb41d5b3570defd03c39a9a4d8de6bd8b8982e": { name: "Polymarket CTF Exchange (Polygon)", category: "prediction-market" },
+  "0xc5d563a36ae78145c45a50134d48a1215220f80a": { name: "Polymarket NegRisk CTF Exchange (Polygon)", category: "prediction-market" },
 };
 // EIP-7702: delegated EOA code is exactly 0xef0100 || 20-byte delegate address (23 bytes)
 function parseEip7702Delegation(bytecode) {
@@ -1643,6 +1646,43 @@ async function typedDataCheck(b) {
   } else if (pt === "Root" && typeof msg.root === "string") {
     summary.root = msg.root;
     bump(1, "BLUR_BLIND_BULK_ROOT", "Blur bulk Root signature authorizes off-chain Merkle-tree NFT listings whose individual prices and assets cannot be verified from the root alone");
+  } else if (pt === "GaslessCrossChainOrder" || pt === "OnchainCrossChainOrder" || pt === "CrossChainOrder") {
+    // ERC-7683 cross-chain intents (1.9.7)
+    const od = (msg.orderData && typeof msg.orderData === "object") ? msg.orderData : {};
+    const pick = (...ks) => { for (const k of ks) { if (msg[k] !== undefined && msg[k] !== null) return msg[k]; if (od[k] !== undefined && od[k] !== null) return od[k]; } return undefined; };
+    const recips = [], amts = [];
+    const r0 = pick("recipient", "receiver"); if (r0 !== undefined) recips.push(r0);
+    const a0 = pick("minReceived", "outputAmount", "minAmountOut"); if (a0 !== undefined) amts.push(a0);
+    const outs = Array.isArray(msg.outputs) ? msg.outputs : (Array.isArray(od.outputs) ? od.outputs : (Array.isArray(msg.maxSpent) ? msg.maxSpent : []));
+    for (const o of outs) { if (!o || typeof o !== "object") continue; if (o.recipient !== undefined) recips.push(o.recipient); else if (o.receiver !== undefined) recips.push(o.receiver); const oa = o.amount ?? o.minReceived ?? o.outputAmount ?? o.minAmountOut; if (oa !== undefined) amts.push(oa); }
+    const toAddr20 = (v) => { if (typeof v !== "string") return null; if (isAddr(v)) return lc(v); if (/^0x[0-9a-fA-F]{64}$/.test(v)) return "0x" + v.slice(26).toLowerCase(); return null; };
+    const rs = recips.map(toAddr20).filter(Boolean);
+    summary.recipients = rs; summary.outputAmounts = amts.map((a) => String(a));
+    const burnR = rs.find((x) => BURN_ADDRS.has(x));
+    if (burnR) bump(2, "CROSSCHAIN_INTENT_BURN_RECIPIENT", "ERC-7683 " + pt + " routes the destination-chain output to burn/zero address " + burnR);
+    if (amts.some((a) => toBigOpt(a) === 0n)) bump(2, "CROSSCHAIN_INTENT_ZERO_OUTPUT", "ERC-7683 " + pt + " specifies a zero output/minimum received amount: input funds are given away for nothing (drainer intent)");
+    if (!burnR && !amts.some((a) => toBigOpt(a) === 0n)) bump(0, "CROSSCHAIN_INTENT", "ERC-7683 cross-chain intent: verify the filler, destination chain, output token and recipient before signing");
+  } else if (/^HyperliquidTransaction:/.test(pt)) {
+    // Hyperliquid L1 user-signed actions (1.9.7)
+    const act = pt.split(":")[1];
+    if (act === "ApproveAgent") {
+      const ag = isAddr(msg.agentAddress) ? lc(msg.agentAddress) : null;
+      summary.agentAddress = ag; summary.agentName = msg.agentName ?? null;
+      if (ag && BURN_ADDRS.has(ag)) bump(2, "HYPERLIQUID_APPROVE_AGENT_BURN", "Hyperliquid ApproveAgent authorizes zero/burn address " + ag + " as trading agent");
+      else bump(1, "HYPERLIQUID_APPROVE_AGENT", "Hyperliquid ApproveAgent authorizes an external trading key " + (ag || "(unknown)") + (msg.agentName ? " ('" + msg.agentName + "')" : "") + " to place orders on your account: only approve keys you control");
+    } else if (act === "UsdSend" || act === "Withdraw3" || act === "SpotSend") {
+      const dst = isAddr(msg.destination) ? lc(msg.destination) : null;
+      summary.destination = dst; summary.amount = msg.amount != null ? String(msg.amount) : null; summary.token = msg.token ?? null;
+      if (dst && BURN_ADDRS.has(dst)) bump(2, "HYPERLIQUID_BURN_RECIPIENT", "Hyperliquid " + act + " sends funds to zero/burn address " + dst);
+      else bump(1, "HYPERLIQUID_OUTBOUND_TRANSFER", "Hyperliquid " + act + " moves " + (msg.amount ?? "?") + (msg.token ? " " + msg.token : "") + " out of your account to " + (dst || "(unknown)") + ": verify the destination");
+    } else bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized Hyperliquid action '" + act + "'; only domain sanity checks were applied");
+  } else if (/polymarket/i.test(String(td.domain.name || "")) || (pt === "Order" && msg.makerAmount !== undefined && msg.takerAmount !== undefined && msg.tokenId !== undefined && msg.side !== undefined)) {
+    // Polymarket CTF Exchange order (1.9.7)
+    const ta = toBigOpt(msg.takerAmount), ma = toBigOpt(msg.makerAmount);
+    const tk = isAddr(msg.taker) ? lc(msg.taker) : null;
+    summary.makerAmount = ma !== null ? ma.toString() : null; summary.takerAmount = ta !== null ? ta.toString() : null; summary.tokenId = msg.tokenId != null ? String(msg.tokenId) : null; summary.side = msg.side ?? null; summary.taker = tk;
+    if (ta === 0n && (ma === null || ma > 0n)) bump(2, "POLYMARKET_ZERO_VALUE_ORDER", "Polymarket order gives away makerAmount " + (ma ?? "?") + " for takerAmount=0 (zero-value drainer order)");
+    if (tk && tk !== "0x0000000000000000000000000000000000000000" && BURN_ADDRS.has(tk)) bump(2, "POLYMARKET_BURN_TAKER", "Polymarket order taker is burn address " + tk);
   } else if (pt === "MakerOrder" || pt === "Maker" || pt === "MakerAsk" || (pt === "Order" && (msg.collection !== undefined || msg.price !== undefined))) {
     const col = isAddr(msg.collection) ? lc(msg.collection) : null;
     const price = toBigOpt(msg.price ?? (Array.isArray(msg.amounts) ? msg.amounts[0] : null));
@@ -2330,7 +2370,7 @@ function bazaarSchema(body) {
     input: { type: "object", required: ["type", "method"], properties: { type: { type: "string", const: "http" }, method: { type: "string", enum: ["POST", "PUT", "PATCH"] }, bodyType: { type: "string", enum: ["json", "form-data", "text"] }, body: body } },
     output: { type: "object", properties: { type: { type: "string" }, example: {} } } } };
 }
-// x402 Bazaar discovery metadata (1.9.6): additive fields only, backward-compatible with existing clients.
+// x402 Bazaar discovery metadata (1.9.7): additive fields only, backward-compatible with existing clients.
 function bazaarAccept(a, R) {
   return { ...a, discoverable: true, outputSchema: { ...a.outputSchema,
     input: { ...a.outputSchema.input, schema: { type: "object", properties: { method: { type: "string", const: "POST" }, bodyFields: R.schema } } },
