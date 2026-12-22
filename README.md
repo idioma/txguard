@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 1.9.7](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
+[![TxGuard 1.9.8](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -84,6 +84,7 @@ License: MIT
 
 ## 0.6.0 Highlights
 - **EIP-712 Signature Firewall (`POST /v1/typed-data-check` + MCP `typed_data_check`, free & EIP-191 signed):** catches phishing/drainer off-chain signatures before signing — ERC-2612/DAI `Permit`, Permit2 `PermitSingle`/`PermitBatch`/`PermitTransferFrom`, Seaport `OrderComponents` zero-consideration drains, and EIP-3009 authorizations.
+- **v1.9.8 EVM bytecode & multi-chain:** EIP-1167 minimal proxy (clone) resolver (`CLONE_IMPLEMENTATION_BURN` BLOCK, `EIP1167_CLONE_KNOWN`, `cloneImplementation` metadata), PUSH-aware SELFDESTRUCT opcode walker (`CONTRACT_HAS_SELFDESTRUCT`), 4 new verified EVM chains (Avalanche C-Chain `43114`/`avax`, Gnosis `100`/`xdai`, Linea `59144`, Unichain `130`) with multi-RPC failover, and 5 new one-click playground presets.
 - **v1.9.7 DeFi / Perps / Cross-chain EIP-712 coverage:** ERC-7683 cross-chain intents (`CROSSCHAIN_INTENT_ZERO_OUTPUT`, `CROSSCHAIN_INTENT_BURN_RECIPIENT`), Hyperliquid L1 actions (`ApproveAgent`, `UsdSend`, `Withdraw3`, `SpotSend`: `HYPERLIQUID_APPROVE_AGENT`, `HYPERLIQUID_BURN_RECIPIENT`, `HYPERLIQUID_OUTBOUND_TRANSFER`), Polymarket CTF Exchange orders (`POLYMARKET_ZERO_VALUE_ORDER`, `POLYMARKET_BURN_TAKER`), plus Uniswap Universal Router, 1inch v6 and Polymarket exchanges in the verified-protocol list.
 - **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.
 
@@ -105,7 +106,7 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 ## 1.5.0 Flagship Release
 - **Free Signed Address & Contract Inspector (`POST /v1/address-check` + MCP `address_check`):** inspect any EVM (6 chains) or Solana address for EOA vs contract, bytecode size, proxy implementation, `SELFDESTRUCT` opcode, known protocol/stablecoin recognition, or Solana account owner/executable status.
 - **Paid EIP-712 Forensic Report (`POST /v1/typed-data-report` + MCP `typed_data_report`, 0.01 USDC x402):** full forensic enrichment (spender bytecode/proxy + verifyingContract proxy & token metadata) on top of the EIP-712 Signature Firewall.
-- **9 MCP tools**, **4 x402 paid endpoints**, **6 EVM chains + Solana**, **62 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.
+- **9 MCP tools**, **4 x402 paid endpoints**, **10 EVM chains + Solana**, **201 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.
 
 ## One-Shot Agent Wallet Policy Guard (`1.5.0`)
 
@@ -144,6 +145,6 @@ Combine transaction simulation, approval inspection, optional token safety check
 
 ## 1.6.x–1.7.x Highlights
 - **A2A JSON-RPC 2.0 (`POST /a2a`) & Full Discovery:** Agent Card (`/.well-known/agent-card.json` & `/.well-known/agent.json`), SEP-1649 MCP Server Card (`/.well-known/mcp/server-card.json`, 13 tools), and x402 discovery (`/.well-known/x402.json`, 6 paid resources).
-- **Multi-Chain Direct V2/V3 Fast-Path (All 6 EVM Chains):** parallel direct V2 + V3 pool round-trip checks with canonical stables across Base, Ethereum, Arbitrum, Optimism, Polygon, and BSC — resilient to aggregator outages and 14/14 on the public benchmark.
+- **Multi-Chain Direct V2/V3 Fast-Path (All 10 EVM Chains):** parallel direct V2 + V3 pool round-trip checks with canonical stables across Base, Ethereum, Arbitrum, Optimism, Polygon, BSC (direct V2/V3) plus Avalanche, Gnosis, Linea, Unichain — resilient to aggregator outages and 14/14 on the public benchmark.
 - **EIP-712 `SafeTx` DELEGATECALL Defense & Burn Protection:** blocks unverified Gnosis Safe `DELEGATECALL` (`operation=1`), supports `PermitBatchTransferFrom` / `PermitBatchWitnessTransferFrom`, blocks zero/burn-address targets (`0x0`, `0x...dEaD`, `0x...0001`), and recognizes verified DeFi protocols.
 - **Expanded Calldata Decoder (`DEC_ABI`) & Full SDK Parity:** decodes Base SwapRouter02, Permit2 on-chain approvals, Gnosis Safe `execTransaction`, EIP-3009 `receiveWithAuthorization`, and admin takeover selectors (`transferOwnership`, `renounceOwnership`, `upgradeTo`, `upgradeToAndCall`, `grantRole`, `revokeRole`). Zero-dependency JS, TypeScript, and Python SDKs (`sdk/` & `/sdk/*`) cover all free endpoints.

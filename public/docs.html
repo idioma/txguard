@@ -34,7 +34,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 </nav></div></header>
 <main><div class="wrap">
   <h1>Integration &amp; API Hub</h1>
-  <p class="sub">Copy-paste MCP configs, curl quickstarts, zero-dep SDKs, x402 paid reports, calibrated <code>riskScore</code>, and built-in policy presets across <b>6 EVM chains + Solana</b>.</p>
+  <p class="sub">Copy-paste MCP configs, curl quickstarts, zero-dep SDKs, x402 paid reports, calibrated <code>riskScore</code>, and built-in policy presets across <b>10 EVM chains + Solana</b>.</p>
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
@@ -75,6 +75,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   -d '{"chain":"base","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
 
     <h3>EIP-712 Signature Firewall (Permit / Permit2 / Seaport / EIP-3009 / ERC-7683 / Hyperliquid / Polymarket)</h3>
+    <p>New in 1.9.8: EIP-1167 minimal proxy (clone) resolver with real <code>cloneImplementation</code> (burn implementation BLOCK), PUSH-aware SELFDESTRUCT opcode walker, and 4 new EVM chains: Avalanche (43114, <code>avax</code>), Gnosis (100, <code>xdai</code>), Linea (59144), Unichain (130).</p>
     <p>New in 1.9.7: ERC-7683 cross-chain intents (zero output / burn recipient BLOCK), Hyperliquid ApproveAgent &amp; UsdSend/Withdraw3/SpotSend, Polymarket CTF Exchange zero-value orders. Agent adapters: <code>examples/crewai-tool.py</code> (CrewAI), <code>examples/ethers-guard.mjs</code> (Ethers.js v6), <code>examples/solana-guard.mjs</code> (Solana Guard).</p>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check \
   -H "content-type: application/json" \
@@ -142,7 +143,7 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
   </div>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 1.9.7 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 1.9.8 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

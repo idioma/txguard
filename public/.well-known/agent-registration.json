@@ -1,7 +1,7 @@
 {
  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
  "name": "TxGuard",
- "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (6 EVM chains + Solana). A2A JSON-RPC (/a2a), 11 MCP tools (/mcp), 14/14 public benchmark (109ms median), EIP-191 signed verdicts. Free verdicts; full signed reports 0.01 USDC via x402. Source: https://github.com/idioma/txguard",
+ "description": "Pre-sign transaction & EIP-712 signature firewall for AI agents (10 EVM chains + Solana). A2A JSON-RPC (/a2a), 11 MCP tools (/mcp), 14/14 public benchmark (109ms median), EIP-191 signed verdicts. Free verdicts; full signed reports 0.01 USDC via x402. Source: https://github.com/idioma/txguard",
  "image": "https://txguard.aiutino-sfida.workers.dev/favicon.ico",
  "services": [
   {

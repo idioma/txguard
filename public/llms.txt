@@ -37,7 +37,7 @@
 - TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
 - Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
 - Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
-- Address & Contract Inspector (free, signed, 6 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
+- Address & Contract Inspector (free, signed, 10 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
 - EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report
 - Interactive Integration & API Hub: https://txguard.aiutino-sfida.workers.dev/docs
 - Calibrated riskScore (0-100), riskLevel (LOW|MEDIUM|HIGH|CRITICAL), recommendedAction (PROCEED|REVIEW_BEFORE_SIGNING|REJECT_DO_NOT_SIGN) on every signed verdict.
@@ -58,3 +58,8 @@
 - Full-spec MCP server: 13 tools, 3 resources (`txguard://pricing`, `txguard://policies`, `txguard://chains`), 2 prompts (`pre_sign_audit`, `token_due_diligence`), SEP-1649 Server Card.
 - Enriched `/.well-known/x402.json` (`payTo`, `asset`, `networkId: eip155:8453`, `pricingCatalog: /v1/pricing`) and self-documenting HTTP `402` responses with JS/Python SDK URLs.
 - Deterministic static firewall for EIP-7702 cross-chain/burn delegations, ERC-4337 `UserOperation`/`PackedUserOperation`/`SafeOp`, Permit2 `PermitWitnessTransferFrom` & on-chain `approve()` (`PERMIT2_ONCHAIN_BURN_APPROVAL`), Blur/LooksRare zero-price NFT orders, burn `verifyingContract` (`TYPED_DATA_BURN_VERIFYING_CONTRACT`), and Solana v0 ALT + resilient canonical Solana address inspection.
+
+## New in 1.9.8
+- EIP-1167 minimal proxy (clone) resolver: /v1/address-check and tx verdicts expose `cloneImplementation`; zero/burn implementation -> BLOCK `CLONE_IMPLEMENTATION_BURN`; known implementation -> `EIP1167_CLONE_KNOWN`.
+- PUSH-aware SELFDESTRUCT opcode walker (`CONTRACT_HAS_SELFDESTRUCT`) on unverified contracts.
+- Supported EVM chains (10): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114, alias avax), gnosis (100, alias xdai), linea (59144), unichain (130); plus solana.

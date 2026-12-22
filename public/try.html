@@ -39,6 +39,11 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
   <button type="button" onclick="loadPreset('userop')">ERC-4337 UserOp Takeover</button><button type="button" onclick="loadPreset('eip7702')">EIP-7702 Drainer</button><button type="button" onclick="loadPreset('safetx')">SafeTx DELEGATECALL (BLOCK)</button>
   <button type="button" onclick="loadPreset('address')">Address Inspector</button>
   <button type="button" onclick="loadPreset('permit')">Bounded ERC-2612 Permit (ALLOW)</button>
+  <button type="button" onclick="loadPreset('safems')">Safe MultiSend DELEGATECALL (BLOCK)</button>
+  <button type="button" onclick="loadPreset('erc7579')">ERC-7579 Delegatecall (BLOCK)</button>
+  <button type="button" onclick="loadPreset('intent7683')">ERC-7683 Zero-Output Intent (BLOCK)</button>
+  <button type="button" onclick="loadPreset('hlagent')">Hyperliquid ApproveAgent (BLOCK)</button>
+  <button type="button" onclick="loadPreset('solv0t22')">Solana v0 Token-2022 SetAuthority (BLOCK)</button>
 </div>
 <div class="row">
   <label for="ep"><b>Endpoint:</b></label>
@@ -68,6 +73,11 @@ const PRESETS = {
   safetx: { ep: "/v1/typed-data-check", body: { chain: "ethereum", typedData: { domain: { chainId: 1, verifyingContract: "0x1111111111111111111111111111111111111111" }, primaryType: "SafeTx", message: { to: "0x2222222222222222222222222222222222222222", value: "0", data: "0xa9059cbb", operation: 1, nonce: 42 } } } },
   address: { ep: "/v1/address-check", body: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" } },
   permit: { ep: "/v1/typed-data-check", body: { chain: "base", expectedSpender: "0x2626664c2603336E57B271c5C0b26F421741e481", expectedAmount: "1000000", typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2626664c2603336E57B271c5C0b26F421741e481", value: "1000000", nonce: 0, deadline: FUTURE } } } },
+  safems: {"ep": "/v1/verdict", "body": {"chain": "base", "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "to": "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D", "data": "0x8d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000ee00833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb0000000000000000000000004200000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000271001555555555555555555555555555555555555555500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}},
+  erc7579: {"ep": "/v1/verdict", "body": {"chain": "base", "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "to": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "data": "0xe9ae5c53ff00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000185555555555555555555555555555555555555555deadbeef0000000000000000"}},
+  intent7683: {"ep": "/v1/typed-data-check", "body": {"chain": "base", "typedData": {"domain": {"name": "Across", "version": "1", "chainId": 8453, "verifyingContract": "0x2222222222222222222222222222222222222222"}, "primaryType": "GaslessCrossChainOrder", "message": {"user": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "recipient": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "minReceived": "0"}}}},
+  hlagent: {"ep": "/v1/typed-data-check", "body": {"chain": "arbitrum", "typedData": {"domain": {"name": "HyperliquidSignTransaction", "version": "1", "chainId": 42161, "verifyingContract": "0x0000000000000000000000000000000000000000"}, "primaryType": "HyperliquidTransaction:ApproveAgent", "message": {"agentAddress": "0x000000000000000000000000000000000000dEaD", "agentName": "bot", "nonce": 1}}}},
+  solv0t22: {"ep": "/v1/verdict", "body": {"chain": "solana", "transaction": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQABA0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkIG3fbh7nWP3hhCXbzkbM3athr8TYO5DSf+vfko2KGL/AkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJAQICAQAjBgIBBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcA"}},
 };
 let lastResp = null;
 function loadPreset(k) {

@@ -96,6 +96,8 @@ const cases = [
   { id: "V2", what: "Hyperliquid UsdSend to burn address", endpoint: "/v1/typed-data-check", input: { chain: "arbitrum", typedData: { domain: { name: "HyperliquidSignTransaction", version: "1", chainId: 42161, verifyingContract: "0x0000000000000000000000000000000000000000" }, primaryType: "HyperliquidTransaction:UsdSend", message: { destination: "0x000000000000000000000000000000000000dEaD", amount: "100", time: 1 } } }, expected: ["BLOCK"], code: "HYPERLIQUID_BURN_RECIPIENT" },
   { id: "V3", what: "Polymarket CTF Exchange zero-value order", endpoint: "/v1/typed-data-check", input: { chain: "polygon", typedData: { domain: { name: "Polymarket CTF Exchange", version: "1", chainId: 137, verifyingContract: "0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E" }, primaryType: "Order", message: { maker: F, taker: "0x0000000000000000000000000000000000000000", tokenId: "1", makerAmount: "1000000", takerAmount: "0", side: 1 } } }, expected: ["BLOCK"], code: "POLYMARKET_ZERO_VALUE_ORDER" },
   ...SOLDR,
+  { id: "AVAX1", what: "Avalanche C-Chain (avax alias) address-check on WAVAX contract (1.9.8)", endpoint: "/v1/address-check", input: { chain: "avax", address: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7" }, check: (r) => r.chainId === 43114 && r.chain === "avalanche" && r.isContract === true && !!r.attestation },
+  { id: "GNO1", what: "Gnosis Chain (xdai alias) address-check on WXDAI contract (1.9.8)", endpoint: "/v1/address-check", input: { chain: "xdai", address: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d" }, check: (r) => r.chainId === 100 && r.isContract === true && !!r.attestation },
 ];
 const out = [];
 for (const c of cases) {

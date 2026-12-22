@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.7"));
+    assert.ok(body.includes("TxGuard 1.9.8"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.7");
+    assert.equal(j.version, "1.9.8");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.7");
+    assert.equal(card.version, "1.9.8");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,17 +2241,17 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.7");
+    assert.equal(j.serverInfo.version, "1.9.8");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
 
-  it("GET /v1/info lists all 7 chains (including solana) and all 6 paid x402 resources", async () => {
+  it("GET /v1/info lists all 11 chains (including solana) and all 6 paid x402 resources", async () => {
     const r = await callWorker("/v1/info");
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.ok(j.chains.includes("solana"));
-    assert.equal(j.chains.length, 7);
+    assert.equal(j.chains.length, 11);
     assert.equal(j.resources.length, 6);
     assert.equal(j.endpoints.paid.length, 6);
     assert.equal(j.endpoints.free.length, 7);
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.7");
+    assert.equal(h.version, "1.9.8");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.7");
+    assert.equal(info.version, "1.9.8");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3424,3 +3424,56 @@ describe("v1.9.7 ERC-7683 / Hyperliquid / Polymarket EIP-712 defense & agent ada
     assert.match(execFileSync("python3", ["examples/crewai-tool.py"]).toString(), /crewai-tool OK/);
   });
 });
+
+
+describe("v1.9.8 EIP-1167 clone resolver, SELFDESTRUCT opcode walker & multi-chain expansion", async () => {
+  const { parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS } = await import("../src/index.js");
+  const clone = (impl) => "0x363d3d373d3d3d363d73" + impl.slice(2).toLowerCase() + "5af43d82803e903d91602b57fd5bf3";
+  const IMPL = "0xAbCdEf0123456789abcdef0123456789ABCDEF01";
+  it("parseEip1167Clone extracts and normalizes implementation", () => {
+    const c = parseEip1167Clone(clone(IMPL));
+    assert.equal(c.implementation, IMPL.toLowerCase());
+    assert.equal(c.isBurn, false);
+    assert.equal(c.knownImplementation, null);
+  });
+  it("parseEip1167Clone flags burn implementation", () => {
+    assert.equal(parseEip1167Clone(clone("0x0000000000000000000000000000000000000000")).isBurn, true);
+  });
+  it("parseEip1167Clone recognizes known implementation", () => {
+    assert.equal(parseEip1167Clone(clone("0x000000000022D473030F116dDEE9F6B43aC78BA3")).knownImplementation.name, "Uniswap Permit2");
+  });
+  it("parseEip1167Clone returns null for non-clone bytecode", () => {
+    assert.equal(parseEip1167Clone("0x6080604052"), null);
+    assert.equal(parseEip1167Clone(clone(IMPL) + "00"), null);
+    assert.equal(parseEip1167Clone(null), null);
+  });
+  it("hasSelfDestructOpcode detects real 0xff opcode", () => {
+    assert.equal(hasSelfDestructOpcode("0x6000ff"), true);
+    assert.equal(hasSelfDestructOpcode("0x33ff"), true);
+  });
+  it("hasSelfDestructOpcode skips PUSH immediates (no false positive)", () => {
+    assert.equal(hasSelfDestructOpcode("0x60ff00"), false);
+    assert.equal(hasSelfDestructOpcode("0x7f" + "ff".repeat(32) + "00"), false);
+    assert.equal(hasSelfDestructOpcode("0x61ffff60ff"), false);
+  });
+  it("new chain aliases and ids resolve", () => {
+    for (const [a, c] of [["avalanche", "avalanche"], ["avax", "avalanche"], ["43114", "avalanche"], ["gnosis", "gnosis"], ["xdai", "gnosis"], ["100", "gnosis"], ["linea", "linea"], ["59144", "linea"], ["unichain", "unichain"], ["130", "unichain"], ["eip155:130", "unichain"]]) assert.equal(resolveChainName(a), c);
+    for (const c of ["avalanche", "gnosis", "linea", "unichain"]) assert.ok(CHAINS[c].rpc.length >= 3);
+  });
+  it("address-check BLOCKs clone with burn implementation (avax alias)", async () => {
+    mockFetch((_u, { bodyJson }) => ({ jsonrpc: "2.0", id: bodyJson.id, result: bodyJson.method === "eth_getCode" ? clone("0x000000000000000000000000000000000000dead") : "0x1" }));
+    const j = await (await callWorker("/v1/address-check", { method: "POST", body: { chain: "avax", address: "0x1111111111111111111111111111111111111112" } })).json();
+    assert.equal(j.verdict, "BLOCK"); assert.equal(j.chain, "avalanche"); assert.ok(j.reasonCodes.includes("CLONE_IMPLEMENTATION_BURN"));
+  });
+  it("address-check exposes cloneImplementation for unknown clone (gnosis)", async () => {
+    mockFetch((_u, { bodyJson }) => ({ jsonrpc: "2.0", id: bodyJson.id, result: bodyJson.method === "eth_getCode" ? (String(bodyJson.params[0]).toLowerCase() === IMPL.toLowerCase() ? "0x6080604052600080fd" : clone(IMPL)) : "0x1" }));
+    const j = await (await callWorker("/v1/address-check", { method: "POST", body: { chain: "xdai", address: "0x1111111111111111111111111111111111111113" } })).json();
+    assert.equal(j.cloneImplementation, IMPL.toLowerCase()); assert.equal(j.chainId, 100);
+  });
+  it("address-check reports known clone as EIP1167_CLONE_KNOWN", async () => {
+    mockFetch((_u, { bodyJson }) => ({ jsonrpc: "2.0", id: bodyJson.id, result: bodyJson.method === "eth_getCode" ? clone("0x000000000022D473030F116dDEE9F6B43aC78BA3") : "0x1" }));
+    const j = await (await callWorker("/v1/address-check", { method: "POST", body: { chain: "linea", address: "0x1111111111111111111111111111111111111114" } })).json();
+    assert.ok(j.reasonCodes.includes("EIP1167_CLONE_KNOWN")); assert.equal(j.verdict, "ALLOW");
+  });
+});
+

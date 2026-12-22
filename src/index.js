@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.7";
+const VERSION = "1.9.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -14,8 +14,15 @@ const CHAINS = {
   optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58"] },
   polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", v2: "0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "0xc2132D05D31c914a87C6611C10748AEb04B58e8F"] },
   bsc: { id: 56, rpc: ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com", "https://bsc.drpc.org", "https://1rpc.io/bnb"], weth: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", v2: "0x10ED43C718714eb63d5aA57B78B54704E256024E", v3: { factory: "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865", router: "0x1b81D678ffb9C0263b24A97847620C99d213eB14", deadline: true }, stables: ["0x55d398326f99059fF775485246999027B3197955", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"] },
+  avalanche: { id: 43114, rpc: ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc", "https://avalanche.drpc.org", "https://1rpc.io/avax/c"], weth: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", stables: ["0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E"] },
+  gnosis: { id: 100, rpc: ["https://gnosis-rpc.publicnode.com", "https://gnosis.drpc.org", "https://1rpc.io/gnosis", "https://rpc.gnosischain.com"], weth: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d", stables: ["0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"] },
+  linea: { id: 59144, rpc: ["https://linea-rpc.publicnode.com", "https://rpc.linea.build", "https://linea.drpc.org", "https://1rpc.io/linea"], weth: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", stables: ["0x176211869cA2b568f2A7D4EE941E073a821EE1ff"] },
+  unichain: { id: 130, rpc: ["https://unichain-rpc.publicnode.com", "https://unichain.drpc.org", "https://mainnet.unichain.org"], weth: "0x4200000000000000000000000000000000000006", stables: ["0x078D782b760474a361dDA0AF3839290b0EF57AD6"] },
 };
 const BYID = Object.fromEntries(Object.entries(CHAINS).map(([k, v]) => [String(v.id), k]));
+const CHAIN_ALIASES = { avax: "avalanche", "avalanche-c": "avalanche", xdai: "gnosis", "gnosis-chain": "gnosis", eth: "ethereum", mainnet: "ethereum", arb: "arbitrum", op: "optimism", matic: "polygon", bnb: "bsc" };
+Object.assign(BYID, CHAIN_ALIASES);
+function resolveChainName(c) { c = lc(c); if (c.startsWith("eip155:")) c = c.slice(7); return CHAINS[c] ? c : (BYID[c] || null); }
 const NATIVE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const T_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const T_APPROVAL = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925";
@@ -327,6 +334,29 @@ function parseEip7702Delegation(bytecode) {
   const knownDelegate = lookupKnownProtocol(delegateAddress);
   return { delegateAddress, isBurn: BURN_ADDRS.has(delegateAddress), knownDelegate: knownDelegate || null };
 }
+// ---------- EIP-1167 minimal proxy (clone) resolver & SELFDESTRUCT opcode walker (1.9.8) ----------
+const EIP1167_PREFIX = "363d3d373d3d3d363d73", EIP1167_SUFFIX = "5af43d82803e903d91602b57fd5bf3";
+function parseEip1167Clone(bytecode) {
+  if (!bytecode || typeof bytecode !== "string") return null;
+  const h = (bytecode.startsWith("0x") || bytecode.startsWith("0X") ? bytecode.slice(2) : bytecode).toLowerCase();
+  if (h.length !== 90 || !h.startsWith(EIP1167_PREFIX) || !h.endsWith(EIP1167_SUFFIX)) return null;
+  const implementation = "0x" + h.slice(20, 60);
+  if (!/^0x[0-9a-f]{40}$/.test(implementation)) return null;
+  const known = lookupKnownProtocol(implementation);
+  return { standard: "EIP-1167", implementation, isBurn: BURN_ADDRS.has(implementation), knownImplementation: known };
+}
+function hasSelfDestructOpcode(bytecode) {
+  if (!bytecode || typeof bytecode !== "string") return false;
+  const h = (bytecode.startsWith("0x") || bytecode.startsWith("0X") ? bytecode.slice(2) : bytecode).toLowerCase();
+  const len = h.length >> 1;
+  for (let i = 0; i < len; ) {
+    const op = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+    if (op === 0xff) return true;
+    if (op >= 0x60 && op <= 0x7f) { i += 1 + (op - 0x5f); continue; }
+    i += 1;
+  }
+  return false;
+}
 function lookupKnownProtocol(addr) {
   if (!addr || typeof addr !== "string") return null;
   return KNOWN_PROTOCOLS[addr.toLowerCase()] || null;
@@ -456,6 +486,14 @@ async function preflight(p, full) {
     for (const c of node.calls || []) walkDelegate(c, depth + 1);
   };
   walkDelegate(out.decodedCall);
+  const clone1167 = parseEip1167Clone(code);
+  if (clone1167) {
+    out.cloneImplementation = clone1167.implementation; out.eip1167Clone = clone1167;
+    if (clone1167.isBurn) { bump(2, "target " + tx.to + " is an EIP-1167 minimal proxy (clone) whose implementation is zero/burn address " + clone1167.implementation); extraCodes.push("CLONE_IMPLEMENTATION_BURN"); }
+    else if (clone1167.knownImplementation) { bump(0, "target " + tx.to + " is an EIP-1167 clone of known implementation " + clone1167.implementation + " (" + clone1167.knownImplementation.name + ")"); extraCodes.push("EIP1167_CLONE_KNOWN"); }
+  } else if (code && code !== "0x" && !lookupKnownProtocol(tx.to) && !parseEip7702Delegation(code) && hasSelfDestructOpcode(scanCut(code))) {
+    bump(1, "target contract " + tx.to + " is unverified and its runtime bytecode contains SELFDESTRUCT"); extraCodes.push("CONTRACT_HAS_SELFDESTRUCT");
+  }
   const d7702 = parseEip7702Delegation(code);
   if (d7702) {
     out.eip7702Delegation = d7702;
@@ -564,7 +602,7 @@ function finish(out, level, reasons, full, extra, extraCodes = []) {
 // ---------- token-only check: simulated buy + sell round trip from a fresh probe account (balance supplied by state override, nothing is broadcast) ----------
 const PROBE = "0x00000000000000000000000000000000deadbeef";
 const pad = (a) => lc(a).slice(2).padStart(64, "0");
-const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract (EVM) or SPL / Token-2022 mint address (solana) to test" }, amountNative: { type: "string", description: "optional probe buy size in the native coin's smallest unit (default 0.002 ETH/BNB/POL in wei, or 0.05 SOL in lamports)" } } };
+const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract (EVM) or SPL / Token-2022 mint address (solana) to test" }, amountNative: { type: "string", description: "optional probe buy size in the native coin's smallest unit (default 0.002 ETH/BNB/POL in wei, or 0.05 SOL in lamports)" } } };
 const TOKEN_EXAMPLE = { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" };
 function normToken(p) {
   let chain = lc(p.chain || "base");
@@ -722,7 +760,7 @@ async function v3RoundTrip(chain, token, amt, ov) {
 }
 
 // ---------- Solana token check (SPL Token / Token-2022): mint authorities, Token-2022 extensions, and a Jupiter buy+sell round-trip quote ----------
-const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana.drpc.org"];
+const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"]; // 1.9.8: drpc Solana is unavailable; retry the two healthy endpoints once more
 const WSOL = "So11111111111111111111111111111111111111112";
 const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
@@ -855,6 +893,12 @@ const ADMIN_SIGS = {
   feeSetter: ["setFee(uint256)", "setFees(uint256,uint256)", "setTaxFeePercent(uint256)", "setBuyFee(uint256)", "setSellFee(uint256)", "excludeFromFee(address)", "excludeFromFees(address,bool)"],
 };
 const ADMIN_SELS = Object.fromEntries(Object.entries(ADMIN_SIGS).map(([k, list]) => [k, new Set(list.map((s) => toFunctionSelector("function " + s)))]));
+function scanCut(hex) {
+  let h = String(hex || "").replace(/^0x/i, "").toLowerCase();
+  const c1 = h.indexOf("a264697066735822"), c2 = h.indexOf("a165627a7a72305820");
+  const cut = c1 > 0 && c2 > 0 ? Math.min(c1, c2) : (c1 > 0 ? c1 : c2);
+  return cut > 0 ? h.slice(0, cut) : h;
+}
 function scanBytecode(hex) {
   if (!hex || typeof hex !== "string" || hex.length < 4) return { hasSelfdestruct: false, capabilities: [] };
   let h = hex.startsWith("0x") ? hex.slice(2).toLowerCase() : hex.toLowerCase();
@@ -1711,12 +1755,12 @@ async function typedDataCheck(b) {
   };
 }
 
-// ---------- Free Signed Address & Contract Inspector (6 EVM chains + Solana) ----------
+// ---------- Free Signed Address & Contract Inspector (10 EVM chains + Solana) ----------
 const ADDRESS_INPUT = {
   type: "object",
   required: ["address"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" },
     address: { type: "string", description: "0x EVM address or base58 Solana address" },
   },
 };
@@ -1803,6 +1847,19 @@ async function addressCheck(b) {
     return { verdict: "ALLOW", findings: 0, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: false, bytecodeSize: 0, knownLabel: known, proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };
   }
 
+  const clone = parseEip1167Clone(code);
+  if (clone) {
+    const cloneBase = { chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, proxy: { isProxy: true, type: "EIP-1167", implementation: clone.implementation }, cloneImplementation: clone.implementation, eip1167Clone: clone, hasSelfdestruct: false, service: "TxGuard " + VERSION };
+    if (clone.isBurn) bump(2, "CLONE_IMPLEMENTATION_BURN", "EIP-1167 minimal proxy (clone) delegates to zero/burn implementation " + clone.implementation + " — every call reverts or is lost");
+    else if (clone.knownImplementation) bump(0, "EIP1167_CLONE_KNOWN", "EIP-1167 clone of known implementation " + clone.implementation + " (" + clone.knownImplementation.name + ")");
+    else {
+      const implCode = await rpc(chain, "eth_getCode", [clone.implementation, "latest"]).catch(() => null);
+      if (!implCode || implCode === "0x") bump(1, "CLONE_IMPLEMENTATION_NO_CODE", "EIP-1167 clone implementation " + clone.implementation + " has no deployed bytecode");
+      else if (hasSelfDestructOpcode(scanCut(implCode))) { cloneBase.hasSelfdestruct = true; bump(1, "CONTRACT_HAS_SELFDESTRUCT", "EIP-1167 clone implementation " + clone.implementation + " bytecode contains SELFDESTRUCT"); }
+      else bump(0, "EIP1167_CLONE_UNVERIFIED", "EIP-1167 minimal proxy (clone); real implementation is " + clone.implementation);
+    }
+    return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, ...cloneBase };
+  }
   const proxy = await readProxyInfo(chain, addr).catch(() => ({ isProxy: false }));
   const scan = scanBytecode(code);
   if (known) {
@@ -2102,7 +2159,7 @@ const GUARD_INPUT = {
   type: "object",
   required: ["tx"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (default base)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (default base)", default: "base" },
     tx: { type: "object", description: "Unsigned tx object: {from, to, data?, value?} (EVM) or {transaction} (Solana)" },
     token: { type: "string", description: "Optional token address to also run token safety check in parallel" },
     preset: { type: "string", enum: ["strict", "balanced", "defi-trader"], description: "Optional built-in policy preset (strict | balanced | defi-trader); explicit policy fields override preset defaults" },
@@ -2299,7 +2356,7 @@ const BATCH_GUARD_INPUT = {
   type: "object",
   required: ["txs"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (default base)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (default base)", default: "base" },
     preset: { type: "string", enum: ["strict", "balanced", "defi-trader"], description: "Optional built-in policy preset" },
     policy: { type: "object", description: "Optional custom wallet policy overrides" },
     txs: { type: "array", minItems: 1, maxItems: 5, items: { type: "object" }, description: "Array of 1 to 5 unsigned tx objects" },
@@ -2346,7 +2403,7 @@ async function batchWalletGuard(b, full = false) {
 
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
-const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
+const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
 const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
@@ -2408,7 +2465,7 @@ function openapi(origin) {
   const body = { required: true, content: { "application/json": { schema: INPUT_SCHEMA, example: EXAMPLE } } };
   const tbody = { required: true, content: { "application/json": { schema: TOKEN_INPUT, example: TOKEN_EXAMPLE } } };
   const pay = { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.01" }, network: "eip155:8453", asset: USDC_BASE };
-  return { openapi: "3.1.0", info: { title: "TxGuard", version: VERSION, contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
+  return { openapi: "3.1.0", "x-supported-chains": [...Object.keys(CHAINS), "solana"], info: { title: "TxGuard", version: VERSION, contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
       description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard" }, servers: [{ url: origin }],
     components: { securitySchemes: { x402: { type: "apiKey", in: "header", name: "PAYMENT-SIGNATURE", description: "x402 v2 payment (or X-PAYMENT v1)" } } },
     paths: {
@@ -2424,7 +2481,7 @@ function openapi(origin) {
       "/v1/batch-guard": { post: { operationId: "batchWalletGuard", summary: "Free signed Transaction Bundle Policy Guard (1–5 txs in parallel): evaluates multi-step DeFi bundles against custom policy presets and returns strictest verdict, max riskScore, blockedIndex, and EIP-191 signature", requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT } } }, responses: { "200": { description: "signed bundle policy verdict" }, "400": { description: "invalid input" } } } },
       "/v1/guard": { post: { operationId: "walletGuard", summary: "Free signed one-shot Agent Wallet Policy Guard: combines tx simulation, approval inspection, optional token safety check, and custom wallet policy rules", requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, responses: { "200": { description: "signed policy verdict" }, "400": { description: "invalid input" } } } },
       "/v1/guard-report": { post: { operationId: "walletGuardReport", summary: "Full signed Agent Wallet Policy Guard forensic report: policy enforcement + full simulation + optional token check (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic policy report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (6 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
+      "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (10 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/a2a": { get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", responses: { "200": { description: "A2A discovery descriptor" } } }, post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 A2A Task or error" } } } },
@@ -2459,7 +2516,7 @@ async function mcp(env, req, origin, ctx) {
   if (m.method === "resources/list") return ok({ resources: [
     { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 6 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
     { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", description: "Built-in policy presets (strict, balanced, defi-trader) and calibrated 0-100 riskScore bands.", mimeType: "application/json" },
-    { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "6 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC) + Solana capabilities.", mimeType: "application/json" },
+    { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana capabilities.", mimeType: "application/json" },
   ] });
   if (m.method === "resources/read") {
     const uri = m.params?.uri;
@@ -2472,7 +2529,7 @@ async function mcp(env, req, origin, ctx) {
       return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
     }
     if (uri === "txguard://chains") {
-      const data = { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id, hasDirectV2: !!v.v2, hasDirectV3: !!v.v3 })), solana: { chain: "solana", txPreflight: true, tokenCheck: true, addressCheck: true, v0AltWarning: true } };
+      const data = { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id, hasDirectV2: !!v.v2, hasDirectV3: !!v.v3, aliases: Object.entries(CHAIN_ALIASES).filter(([, t]) => t === k).map(([a]) => a) })), solana: { chain: "solana", txPreflight: true, tokenCheck: true, addressCheck: true, v0AltWarning: true } };
       return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
     }
     return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown resource uri: " + String(uri) } });
@@ -2781,7 +2838,7 @@ export default {
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));
       }
       if (p === "/badge.svg") {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="376" height="20" role="img" aria-label="TxGuard ${VERSION}: 14/14 benchmark | 6 EVM + Solana"><title>TxGuard ${VERSION}: 14/14 benchmark | 6 EVM + Solana</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="376" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="102" height="20" fill="#555"/><rect x="102" width="120" height="20" fill="#107850"/><rect x="222" width="154" height="20" fill="#0d5f40"/><rect width="376" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="51" y="14">TxGuard ${VERSION}</text><text x="162" y="14">14/14 benchmark</text><text x="299" y="14">6 EVM + Solana</text></g></svg>`;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="376" height="20" role="img" aria-label="TxGuard ${VERSION}: 14/14 benchmark | 10 EVM + Solana"><title>TxGuard ${VERSION}: 14/14 benchmark | 10 EVM + Solana</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="376" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="102" height="20" fill="#555"/><rect x="102" width="120" height="20" fill="#107850"/><rect x="222" width="154" height="20" fill="#0d5f40"/><rect width="376" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="51" y="14">TxGuard ${VERSION}</text><text x="162" y="14">14/14 benchmark</text><text x="299" y="14">10 EVM + Solana</text></g></svg>`;
         return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       }
       if (p === "/protected-badge.svg") {
@@ -2844,6 +2901,7 @@ export default {
           asset: USDC_BASE,
           payTo: env.PAY_TO || null,
           facilitator: FACILITATOR,
+          supportedChains: { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id })), aliases: CHAIN_ALIASES, solana: true },
           guarantee: "Charged only after the report is produced; failures are not charged.",
           freeEndpoints: [
             { method: "POST", path: "/v1/verdict", url: origin + "/v1/verdict", mcpTool: "tx_verdict", upgradeTo: "/v1/preflight" },
@@ -2894,4 +2952,4 @@ export default {
   },
 };
 
-export { preflight, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };
+export { preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };
