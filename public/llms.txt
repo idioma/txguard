@@ -66,3 +66,8 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - EIP-1167 minimal proxy (clone) resolver: /v1/address-check and tx verdicts expose `cloneImplementation`; zero/burn implementation -> BLOCK `CLONE_IMPLEMENTATION_BURN`; known implementation -> `EIP1167_CLONE_KNOWN`.
 - PUSH-aware SELFDESTRUCT opcode walker (`CONTRACT_HAS_SELFDESTRUCT`) on unverified contracts.
 - Supported EVM chains (10): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114, alias avax), gnosis (100, alias xdai), linea (59144), unichain (130); plus solana.
+
+## v2.0.x Capabilities (11 Chains: 10 EVM + Solana)
+- Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain, Solana.
+- Unified `/v1/guard` & `/v1/guard-report`: accepts optional `typedData` alongside `tx`, `token`, and `policy` in a single signed receipt + x402 escalation.
+- DeFi & Lending Takeover Firewall (direct + nested): Compound V3 `Comet.allow()` (`COMPOUND_COMET_ALLOW_UNKNOWN`), Morpho Blue `setAuthorization()` (`MORPHO_SET_AUTHORIZATION_UNKNOWN`), Aave `approveDelegation()`, ERC-4626 vault receivers, DEX zero-slippage/burn-recipient swaps (`SWAP_ZERO_SLIPPAGE_PROTECTION`, `SWAP_BURN_RECIPIENT`), NFT `setApprovalForAll`, Permit2 `transferFrom` (`PERMIT2_TRANSFER_TO_BURN`), and `increaseAllowance` bypasses.

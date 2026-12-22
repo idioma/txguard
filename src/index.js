@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.2";
+const VERSION = "2.0.3";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -522,6 +522,14 @@ async function preflight(p, full) {
       let minOut = null; try { minOut = BigInt(String(a[minIdx])); } catch {}
       if (isBurnA(rcv)) addCode(2, pre + fn + "() swap routes output tokens to zero/burn recipient " + rcv, "SWAP_BURN_RECIPIENT");
       if (minOut === 0n) addCode(1, pre + fn + "() swap sets amountOutMin=0 (zero slippage protection; 100% sandwich/MEV drain risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+    
+    } else if (fn === "transferFrom" && a.length === 4) {
+      const toA = lc(String(a[1] || ""));
+      if (isBurnA(toA)) addCode(2, pre + "Permit2 transferFrom() sends tokens to zero/burn address " + toA + " (irreversible loss)", "PERMIT2_TRANSFER_TO_BURN");
+    } else if (fn === "increaseAllowance" && a.length === 2) {
+      const sp = lc(String(a[0] || "")); let amt = 0n; try { amt = /^unlimited/i.test(String(a[1])) ? (1n << 256n) - 1n : BigInt(String(a[1])); } catch {}
+      if (isBurnA(sp)) addCode(2, pre + "increaseAllowance() grants token allowance to zero/burn spender " + sp, "INCREASE_ALLOWANCE_BURN");
+      else if (amt >= (1n << 128n) && !lookupKnownProtocol(sp)) addCode(nested ? 2 : 1, pre + "increaseAllowance() grants near-unlimited allowance to unverified spender " + sp, "INCREASE_ALLOWANCE_UNLIMITED_UNKNOWN");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -1997,6 +2005,7 @@ const DEC_ABI = parseAbi([
   "function multiSend(bytes transactions)", "function execute(bytes32 mode, bytes executionCalldata)",
   "function approveDelegation(address delegatee, uint256 amount)",
   "function allow(address manager, bool isAllowed)", "function setAuthorization(address authorized, bool newIsAuthorized)",
+  "function transferFrom(address from, address to, uint160 amount, address token)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
