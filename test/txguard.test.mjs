@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.5"));
+    assert.ok(body.includes("TxGuard 1.9.6"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.5");
+    assert.equal(j.version, "1.9.6");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.5");
+    assert.equal(card.version, "1.9.6");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.5");
+    assert.equal(j.serverInfo.version, "1.9.6");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.5");
+    assert.equal(h.version, "1.9.6");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.5");
+    assert.equal(info.version, "1.9.6");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3324,6 +3324,67 @@ describe("v1.9.5 EIP-7702 delegation, Safe MultiSend & ERC-7579 execute firewall
     assert.equal(parseErc7579Execution(mode("01"), "0xdeadbeef").malformed, true);
     assert.equal(parseErc7579Execution(mode("ff"), "0x12").malformed, true);
     assert.equal(parseErc7579Execution(mode("07"), "0x").callType, "unknown(0x07)");
+  });
+});
+
+
+
+describe("v1.9.6 Solana v0 static unwrapping, Token-2022 & Stake hijack defense, Bazaar 402 metadata", () => {
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58dec(s) { let n = 0n; for (const c of s) n = n * 58n + BigInt(B58.indexOf(c)); const out = []; while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; } for (const c of s) { if (c === "1") out.unshift(0); else break; } while (out.length < 32) out.unshift(0); return out; }
+function solTx({ v0 = false, keys, ixs, alts = 0 }) {
+  const b = [1, ...new Array(64).fill(0)];
+  if (v0) b.push(0x80);
+  b.push(1, 0, keys.filter((k) => /^(Token|Stake|1111|BPF)/.test(k)).length);
+  b.push(keys.length); for (const k of keys) b.push(...(k.length > 40 || k.startsWith("1111") ? b58dec(k) : new Array(32).fill(k.charCodeAt(0))));
+  b.push(...new Array(32).fill(9));
+  b.push(ixs.length); for (const ix of ixs) { b.push(ix.p, ix.a.length, ...ix.a, ix.d.length, ...ix.d); }
+  if (v0) { b.push(alts); for (let i = 0; i < alts; i++) b.push(...new Array(32).fill(5), 1, 0, 0); }
+  return Buffer.from(b).toString("base64");
+}
+
+  const T22 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", SPL = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", STAKE = "Stake11111111111111111111111111111111111111";
+  async function sol(tx) {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { context: { slot: 300000000 }, value: { err: null, logs: ["Program log: ok"], unitsConsumed: 150 } } }), { status: 200 });
+    try { const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "solana", transaction: tx }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO }); return await r.json(); }
+    finally { globalThis.fetch = origFetch; }
+  }
+  it("BLOCKS v0 transaction with static SPL SetAuthority (no ALT)", async () => {
+    const j = await sol(solTx({ v0: true, keys: ["A", "B", SPL], ixs: [{ p: 2, a: [1, 0], d: [6, 2, 1, ...new Array(32).fill(7)] }] }));
+    assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("SOLANA_SET_AUTHORITY"));
+    assert.ok(!j.reasonCodes.includes("SOLANA_V0_ALT_PRESENT")); assert.equal(j.simulation.txVersion, "v0"); assert.equal(j.simulation.staticInstructions, 1);
+  });
+  it("safe v0 transaction without ALT is not over-warned", async () => {
+    const j = await sol(solTx({ v0: true, keys: ["A", "B", SPL], ixs: [{ p: 2, a: [1, 0], d: [3, 1, 0, 0, 0, 0, 0, 0, 0] }] }));
+    assert.equal(j.verdict, "ALLOW"); assert.ok(!j.reasonCodes.includes("SOLANA_V0_VERSIONED_TX"));
+  });
+  it("WARNS v0 transaction loading an Address Lookup Table", async () => {
+    const j = await sol(solTx({ v0: true, keys: ["A", "B", SPL], ixs: [{ p: 2, a: [1, 0], d: [3, 1, 0, 0, 0, 0, 0, 0, 0] }], alts: 1 }));
+    assert.equal(j.verdict, "WARN"); assert.ok(j.reasonCodes.includes("SOLANA_V0_ALT_PRESENT")); assert.equal(j.simulation.addressTableLookups, 1);
+  });
+  it("BLOCKS Token-2022 SetAuthority and Approve (legacy + v0)", async () => {
+    const a = await sol(solTx({ keys: ["A", "B", T22], ixs: [{ p: 2, a: [1, 0], d: [6, 2, 1, ...new Array(32).fill(7)] }] }));
+    assert.equal(a.verdict, "BLOCK"); assert.ok(a.reasonCodes.includes("SOLANA_SET_AUTHORITY"));
+    const b = await sol(solTx({ v0: true, keys: ["A", "B", T22], ixs: [{ p: 2, a: [1, 0], d: [4, 255, 255, 255, 255, 255, 255, 255, 255] }] }));
+    assert.equal(b.verdict, "BLOCK"); assert.ok(b.reasonCodes.includes("SOLANA_TOKEN_DELEGATE"));
+  });
+  it("BLOCKS Stake Authorize / AuthorizeChecked and WARNS Stake Withdraw", async () => {
+    for (const disc of [1, 8, 10, 11]) {
+      const j = await sol(solTx({ v0: true, keys: ["A", "B", STAKE], ixs: [{ p: 2, a: [1, 0], d: [disc, 0, 0, 0, ...new Array(36).fill(3)] }] }));
+      assert.equal(j.verdict, "BLOCK", "disc " + disc); assert.ok(j.reasonCodes.includes("SOLANA_STAKE_AUTHORIZE_TAKEOVER"));
+    }
+    const w = await sol(solTx({ keys: ["A", "B", STAKE], ixs: [{ p: 2, a: [1, 0], d: [4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0] }] }));
+    assert.equal(w.verdict, "WARN"); assert.ok(w.reasonCodes.includes("SOLANA_STAKE_WITHDRAW"));
+  });
+  it("402 accepts[0] carries Bazaar discoverable + outputSchema input/output schema (backward-compatible)", async () => {
+    const r = await worker.fetch(new Request("https://txguard.test/v1/preflight", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: WALLET, to: TOKEN_ADDR, data: "0x" }) }), makeEnv());
+    assert.equal(r.status, 402); const j = await r.json(); const a = j.accepts[0];
+    assert.equal(a.discoverable, true); assert.equal(a.scheme, "exact"); assert.ok(a.maxAmountRequired); assert.ok(a.payTo);
+    assert.equal(a.outputSchema.input.method, "POST"); assert.ok(a.outputSchema.input.bodyFields); assert.ok(a.outputSchema.input.schema.properties.bodyFields);
+    for (const k of ["verdict", "score", "reasons", "simulation"]) assert.ok(a.outputSchema.output.schema.properties[k], k);
+    assert.ok(a.outputSchema.output.riskScore);
   });
 });
 

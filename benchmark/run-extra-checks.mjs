@@ -29,6 +29,26 @@ const wsig = await acct.signTypedData({ domain: dom, types: TW, primaryType: "Pe
 const J = (o) => JSON.parse(JSON.stringify(o, (k, v) => typeof v === "bigint" ? v.toString() : v));
 const p2quote = { network: "eip155:8453", amount: "10000", asset: USDC, payTo: W };
 const tx = (to, data, value = "0") => ({ chain: "base", from: F, to, data, value });
+
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58dec(s) { let n = 0n; for (const c of s) n = n * 58n + BigInt(B58.indexOf(c)); const out = []; while (n > 0n) { out.unshift(Number(n & 255n)); n >>= 8n; } for (const c of s) { if (c === "1") out.unshift(0); else break; } while (out.length < 32) out.unshift(0); return out; }
+function solTx({ v0 = false, keys, ixs, alts = 0 }) {
+  const b = [1, ...new Array(64).fill(0)];
+  if (v0) b.push(0x80);
+  b.push(1, 0, keys.filter((k) => /^(Token|Stake|1111|BPF)/.test(k)).length);
+  b.push(keys.length); for (const k of keys) b.push(...(k.length > 40 || k.startsWith("1111") ? b58dec(k) : new Array(32).fill(k.charCodeAt(0))));
+  b.push(...new Array(32).fill(9));
+  b.push(ixs.length); for (const ix of ixs) { b.push(ix.p, ix.a.length, ...ix.a, ix.d.length, ...ix.d); }
+  if (v0) { b.push(alts); for (let i = 0; i < alts; i++) b.push(...new Array(32).fill(5), 1, 0, 0); }
+  return btoa(String.fromCharCode(...b));
+}
+
+const SOLDR = [
+  { id: "SOLV0SA1", what: "Solana v0 tx with static SPL SetAuthority drainer blocked (1.9.6)", endpoint: "/v1/verdict", input: { chain: "solana", transaction: solTx({ v0: true, keys: ["A", "B", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"], ixs: [{ p: 2, a: [1, 0], d: [6, 2, 1, ...new Array(32).fill(7)] }] }) }, expected: ["BLOCK"], code: "SOLANA_SET_AUTHORITY" },
+  { id: "T22SA1", what: "Token-2022 SetAuthority takeover blocked (1.9.6)", endpoint: "/v1/verdict", input: { chain: "solana", transaction: solTx({ keys: ["A", "B", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"], ixs: [{ p: 2, a: [1, 0], d: [6, 2, 1, ...new Array(32).fill(7)] }] }) }, expected: ["BLOCK"], code: "SOLANA_SET_AUTHORITY" },
+  { id: "STAKEAUTH1", what: "Solana Stake Authorize takeover blocked (1.9.6)", endpoint: "/v1/verdict", input: { chain: "solana", transaction: solTx({ v0: true, keys: ["A", "B", "Stake11111111111111111111111111111111111111"], ixs: [{ p: 2, a: [1, 0], d: [1, 0, 0, 0, ...new Array(36).fill(3)] }] }) }, expected: ["BLOCK"], code: "SOLANA_STAKE_AUTHORIZE_TAKEOVER" },
+];
 const cases = [
   { id: "D1", what: "decode approve(unlimited) to USDC; USDC is a proxy", endpoint: "/v1/verdict", input: tx(USDC, approve), check: (r) => r.decodedCall && r.decodedCall.signature === "approve(address,uint256)" && r.decodedCall.args[1] === "unlimited (2^256-1)" && r.proxy.isProxy === true },
   { id: "D2", what: "decode transfer(address,uint256)", endpoint: "/v1/verdict", input: tx(USDC, transfer), check: (r) => r.decodedCall && r.decodedCall.function === "transfer" && r.decodedCall.args[1] === "10000" },
@@ -72,6 +92,7 @@ const cases = [
   { id: "SAFEMS1", what: "Safe MultiSendCallOnly batch with DELEGATECALL entry blocked (1.9.5)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D", data: encodeFunctionData({ abi: parseAbi(["function multiSend(bytes)"]), functionName: "multiSend", args: ["0x" + msE(0, USDC, transfer) + msE(1, "0x5555555555555555555555555555555555555555", "0x")] }) }, expected: ["BLOCK"], code: "SAFE_MULTISEND_DELEGATECALL" },
   { id: "E7579DC1", what: "ERC-7579 execute() callType 0xff DELEGATECALL blocked (1.9.5)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: F, data: encodeFunctionData({ abi: parseAbi(["function execute(bytes32,bytes)"]), functionName: "execute", args: ["0xff" + "00".repeat(31), "0x" + "55".repeat(20) + "deadbeef"] }) }, expected: ["BLOCK"], code: "ERC7579_DELEGATECALL" },
   { id: "E7579UP1", what: "ERC-7579 execute() single call hiding upgradeTo() takeover blocked (1.9.5)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: F, data: encodeFunctionData({ abi: parseAbi(["function execute(bytes32,bytes)"]), functionName: "execute", args: ["0x" + "00".repeat(32), "0x" + "33".repeat(20) + "0".repeat(64) + "3659cfe6" + pad("0x2222222222222222222222222222222222222222")] }) }, expected: ["BLOCK"], code: "NESTED_ADMIN_OR_UPGRADE_CALL" },
+  ...SOLDR,
 ];
 const out = [];
 for (const c of cases) {

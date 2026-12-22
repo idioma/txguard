@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.5";
+const VERSION = "1.9.6";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -182,6 +182,32 @@ async function sellTest(chain, tx, token, amount) {
   return { token, result: "sellable", quotedOut: quoted.toString(), simulatedOut: got.toString(), hiddenSellLossPct: loss, quotedOutUsd: rj.data.routeSummary.amountOutUsd };
 }
 
+const B58A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58enc(bytes) {
+  let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = ""; while (n > 0n) { out = B58A[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of bytes) { if (b === 0) out = "1" + out; else break; }
+  return out;
+}
+const SOL_SYSTEM_PROG = "11111111111111111111111111111111", SOL_STAKE_PROG = "Stake11111111111111111111111111111111111111", SOL_BPF_UPG_PROG = "BPFLoaderUpgradeab1e11111111111111111111111";
+const SOL_TOKEN_PROGS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+// Parse a legacy or v0 Solana message (static part). Returns null on malformed input.
+function parseSolanaMessage(raw, off) {
+  let pos = off;
+  const cu16 = () => { let v = 0, sh = 0; for (let i = 0; i < 3; i++) { if (pos >= raw.length) throw 0; const b = raw[pos++]; v |= (b & 0x7f) << sh; if ((b & 0x80) === 0) return v; sh += 7; } return v; };
+  const take = (n) => { if (pos + n > raw.length) throw 0; const x = raw.subarray(pos, pos + n); pos += n; return x; };
+  try {
+    const isV0 = (raw[pos] & 0x80) !== 0; if (isV0) pos++;
+    take(3);
+    const nKeys = cu16(); const keys = []; for (let i = 0; i < nKeys; i++) keys.push(b58enc(take(32)));
+    take(32);
+    const nIx = cu16(); const instructions = [];
+    for (let i = 0; i < nIx; i++) { const programIdIndex = take(1)[0]; const na = cu16(); const accounts = Array.from(take(na)); const nd = cu16(); const data = Uint8Array.from(take(nd)); instructions.push({ programIdIndex, programId: keys[programIdIndex] || null, accounts, data }); }
+    let addressTableLookupsCount = 0;
+    if (isV0) { addressTableLookupsCount = cu16(); for (let i = 0; i < addressTableLookupsCount; i++) { take(32); take(cu16()); take(cu16()); } }
+    return { keys, instructions, addressTableLookupsCount };
+  } catch { return null; }
+}
 function inspectSolanaWire(txB64) {
   try {
     const raw = Uint8Array.from(atob(txB64), (c) => c.charCodeAt(0));
@@ -192,8 +218,34 @@ function inspectSolanaWire(txB64) {
     if (msgOff >= raw.length) return { version: 'unknown', numSignatures: sigCount };
     const first = raw[msgOff];
     const isV0 = (first & 0x80) !== 0;
-    return { version: isV0 ? 'v' + (first & 0x7f) : 'legacy', isVersioned: isV0, numSignatures: sigCount };
+    const msg = parseSolanaMessage(raw, msgOff);
+    return { version: isV0 ? 'v' + (first & 0x7f) : 'legacy', isVersioned: isV0, numSignatures: sigCount, message: msg };
   } catch { return { version: 'unknown', numSignatures: 0 }; }
+}
+// Static instruction risk rules (1.9.6): apply to every instruction whose program id resolves to a static account key.
+function solanaInstructionFindings(msg) {
+  const f = [];
+  for (const ix of msg?.instructions || []) {
+    const p = ix.programId, d = ix.data; if (!p) continue;
+    const u32 = d.length >= 4 ? (d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)) >>> 0 : null;
+    if (p === SOL_SYSTEM_PROG) {
+      if (u32 === 1 || u32 === 10) f.push([2, "SOLANA_SYSTEM_ASSIGN", "System Program Assign" + (u32 === 10 ? "WithSeed" : "") + " instruction decoded: transfers account ownership to another program (classic drainer)"]);
+      else if (u32 === 7) f.push([2, "SOLANA_NONCE_TAKEOVER", "System Program AuthorizeNonceAccount instruction decoded: transfers durable nonce authority (offline-signing drainer)"]);
+    } else if (SOL_TOKEN_PROGS.has(p)) {
+      const prog = p.startsWith("Tokenz") ? "SPL Token-2022" : "SPL Token";
+      const t = d[0];
+      if (t === 6) f.push([2, "SOLANA_SET_AUTHORITY", prog + " SetAuthority instruction decoded: hands token account / mint authority to another key (takeover)"]);
+      else if (t === 4 || t === 13) f.push([2, "SOLANA_TOKEN_DELEGATE", prog + " Approve" + (t === 13 ? "Checked" : "") + " instruction decoded: grants a delegate spending authority over your tokens"]);
+      else if (t === 9) f.push([1, "SOLANA_CLOSE_ACCOUNT", prog + " CloseAccount instruction decoded: closes a token account and sweeps its rent lamports"]);
+      else if (t === 8 || t === 15) f.push([1, "SOLANA_TOKEN_BURN", prog + " Burn" + (t === 15 ? "Checked" : "") + " instruction decoded: permanently destroys tokens"]);
+      else if (t === 10) f.push([1, "SOLANA_FREEZE_ACCOUNT", prog + " FreezeAccount instruction decoded: freezes a token account"]);
+      else if (t === 3 || t === 12) f.push([0, "SOLANA_TOKEN_TRANSFER", prog + " Transfer" + (t === 12 ? "Checked" : "") + " instruction decoded: verify recipient and amount"]);
+    } else if (p === SOL_STAKE_PROG) {
+      if (u32 === 1 || u32 === 8 || u32 === 10 || u32 === 11) f.push([2, "SOLANA_STAKE_AUTHORIZE_TAKEOVER", "Stake Program " + ({ 1: "Authorize", 8: "AuthorizeWithSeed", 10: "AuthorizeChecked", 11: "AuthorizeCheckedWithSeed" })[u32] + " instruction decoded: hands stake/withdraw authority to another key (stake hijack)"]);
+      else if (u32 === 4) f.push([1, "SOLANA_STAKE_WITHDRAW", "Stake Program Withdraw instruction decoded: withdraws lamports from a stake account"]);
+    } else if (p === SOL_BPF_UPG_PROG) f.push([2, "SOLANA_PROGRAM_UPGRADE", "BPF Upgradeable Loader instruction decoded: modifies program authority/bytecode"]);
+  }
+  return f;
 }
 async function solPreflight(txB64, full) {
   const wire = inspectSolanaWire(txB64);
@@ -204,7 +256,8 @@ async function solPreflight(txB64, full) {
   const err = val?.err ?? null;
   const unitsConsumed = val?.unitsConsumed ?? null;
   const reasons = [], codes = []; let level = 0;
-  const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
+  const bump = (lv, code, msg) => { level = Math.max(level, lv); if (codes.includes(code)) return; reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); };
+  for (const [lv, code, msg] of solanaInstructionFindings(wire.message)) bump(lv, code, msg);
   if (err !== null) {
     bump(2, "SOLANA_SIMULATION_FAILED", "Solana transaction simulation failed: " + (typeof err === "string" ? err : JSON.stringify(err).slice(0, 160)));
   }
@@ -217,10 +270,11 @@ async function solPreflight(txB64, full) {
   if (/Program BPFLoaderUpgradeab1e11111111111111111111111 invoke/.test(joined)) bump(2, "SOLANA_PROGRAM_UPGRADE", "BPF Upgradeable Loader invoked: modifies or upgrades on-chain program authority/bytecode");
   if (/Instruction:\s*FreezeAccount\b/.test(joined)) bump(1, "SOLANA_FREEZE_ACCOUNT", "FreezeAccount instruction detected: freezes an SPL token account");
   if (/Instruction:\s*Burn(Checked)?\b/.test(joined)) bump(1, "SOLANA_TOKEN_BURN", "SPL Token Burn instruction detected: permanently destroys tokens");
-  if (wire.isVersioned) bump(1, "SOLANA_V0_VERSIONED_TX", "Solana VersionedTransaction (" + wire.version + ") may load dynamic Address Lookup Table (ALT) accounts — verify resolved counterparties");
+  if (wire.isVersioned && wire.message && wire.message.addressTableLookupsCount > 0) bump(1, "SOLANA_V0_ALT_PRESENT", "Solana v0 transaction loads " + wire.message.addressTableLookupsCount + " Address Lookup Table(s): instructions touching ALT-resolved accounts could not be statically verified");
+  else if (wire.isVersioned && !wire.message) bump(1, "SOLANA_V0_VERSIONED_TX", "Solana VersionedTransaction (" + wire.version + ") may load dynamic Address Lookup Table (ALT) accounts — verify resolved counterparties");
   if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
+  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, staticInstructions: wire.message ? wire.message.instructions.length : null, addressTableLookups: wire.message ? wire.message.addressTableLookupsCount : null, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
   const base = { verdict, findings: reasons.filter((x) => !x.startsWith("INFO:")).length, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, simulation, service: "TxGuard " + VERSION };
   if (!full) return { ...base, note: "Free verdict only. The full signed report costs 0.01 USDC on Base via x402 at POST /v1/preflight (same body)." };
   return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };
@@ -1669,7 +1723,7 @@ async function addressCheck(b) {
 
   if (chain === "solana" || chain === "sol" || chain.startsWith("solana:")) {
     if (!isSolAddr(addrRaw)) throw new Bad("'address' must be a valid base58 Solana address");
-    const SOL_PROGRAMS = { [SPL_PROG]: "SPL Token Program", [T22_PROG]: "SPL Token-2022 Program", "11111111111111111111111111111111": "Solana System Program", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": "Associated Token Program", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6", "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium Liquidity Pool V4", [WSOL]: "Wrapped SOL (wSOL)" };
+    const SOL_PROGRAMS = { [SPL_PROG]: "SPL Token Program", [T22_PROG]: "SPL Token-2022 Program", "11111111111111111111111111111111": "Solana System Program", "Stake11111111111111111111111111111111111111": "Solana Stake Program", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": "Associated Token Program", "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6", "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium Liquidity Pool V4", [WSOL]: "Wrapped SOL (wSOL)" };
     const known = SOL_KNOWN[addrRaw] || SOL_PROGRAMS[addrRaw] || null;
     let info = null;
     try { info = await solRpc("getAccountInfo", [addrRaw, { encoding: "jsonParsed" }]); } catch (e) { if (!known) throw e; }
@@ -2276,10 +2330,16 @@ function bazaarSchema(body) {
     input: { type: "object", required: ["type", "method"], properties: { type: { type: "string", const: "http" }, method: { type: "string", enum: ["POST", "PUT", "PATCH"] }, bodyType: { type: "string", enum: ["json", "form-data", "text"] }, body: body } },
     output: { type: "object", properties: { type: { type: "string" }, example: {} } } } };
 }
+// x402 Bazaar discovery metadata (1.9.6): additive fields only, backward-compatible with existing clients.
+function bazaarAccept(a, R) {
+  return { ...a, discoverable: true, outputSchema: { ...a.outputSchema,
+    input: { ...a.outputSchema.input, schema: { type: "object", properties: { method: { type: "string", const: "POST" }, bodyFields: R.schema } } },
+    output: { ...a.outputSchema.output, score: "integer 0-100 (alias of riskScore)", simulation: "object: simulated state changes / logs", schema: { type: "object", required: ["verdict", "reasons"], properties: { verdict: { type: "string", enum: ["ALLOW", "WARN", "BLOCK"] }, score: { type: "integer", minimum: 0, maximum: 100 }, reasons: { type: "array", items: { type: "string" } }, simulation: { type: "object" } } } } } };
+}
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/favicon.ico" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(R.schema) } } };
-  return J({ x402Version: 1, error: err, accepts: [reqs(env, origin, 1, R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+  return J({ x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
