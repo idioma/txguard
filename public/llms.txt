@@ -59,6 +59,9 @@
 - Enriched `/.well-known/x402.json` (`payTo`, `asset`, `networkId: eip155:8453`, `pricingCatalog: /v1/pricing`) and self-documenting HTTP `402` responses with JS/Python SDK URLs.
 - Deterministic static firewall for EIP-7702 cross-chain/burn delegations, ERC-4337 `UserOperation`/`PackedUserOperation`/`SafeOp`, Permit2 `PermitWitnessTransferFrom` & on-chain `approve()` (`PERMIT2_ONCHAIN_BURN_APPROVAL`), Blur/LooksRare zero-price NFT orders, burn `verifyingContract` (`TYPED_DATA_BURN_VERIFYING_CONTRACT`), and Solana v0 ALT + resilient canonical Solana address inspection.
 
+## New in 1.9.9
+Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CREDIT_DELEGATION_UNLIMITED BLOCK, direct and nested in Multicall3/Safe MultiSend/ERC-4337/ERC-7579), ERC-4626 vault receiver checks (VAULT_BURN_RECEIVER BLOCK, VAULT_THIRD_PARTY_RECEIVER WARN), ERC-20 transfer/transferFrom TRANSFER_TO_BURN BLOCK for zero/0x…01 recipients and any burn recipient hidden in a nested batch (a direct 0x…dead burn stays informational), Aave V3 Pool + Morpho Blue in the known-protocol registry, deterministic SHA-256 verdictHash receipt on every verdict, and SDK guardAndEscalate() / guard_and_escalate() free-to-x402 escalation. Every verdict response carries verdictHash ("sha256:<64 hex>") = SHA-256 of canonical JSON {version,kind,chain,verdict,score,reasonCodes}.
+
 ## New in 1.9.8
 - EIP-1167 minimal proxy (clone) resolver: /v1/address-check and tx verdicts expose `cloneImplementation`; zero/burn implementation -> BLOCK `CLONE_IMPLEMENTATION_BURN`; known implementation -> `EIP1167_CLONE_KNOWN`.
 - PUSH-aware SELFDESTRUCT opcode walker (`CONTRACT_HAS_SELFDESTRUCT`) on unverified contracts.

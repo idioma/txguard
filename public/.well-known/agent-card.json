@@ -2,7 +2,7 @@
   "name": "TxGuard",
   "description": "Pre-sign transaction, token honeypot, address, EIP-712/ERC-4337/EIP-7702 signature firewall & Wallet Policy Guard for autonomous Web3 AI agents across 10 EVM chains + Solana. Full-spec MCP (13 tools, 3 resources, 2 prompts), A2A JSON-RPC 2.0, EIP-191 signed verdicts, and pay-after-success x402 forensic reports on Base USDC.",
   "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
-  "version": "1.9.8",
+  "version": "1.9.9",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {

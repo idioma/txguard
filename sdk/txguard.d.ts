@@ -2,12 +2,15 @@ export const DEFAULT_BASE_URL: string;
 
 export type Verdict = "ALLOW" | "WARN" | "BLOCK";
 
+export type Chain = "base" | "ethereum" | "eth" | "arbitrum" | "optimism" | "polygon" | "bsc" | "avalanche" | "avax" | "gnosis" | "xdai" | "linea" | "unichain" | "solana" | (string & {});
+
 export interface TxGuardResult {
   verdict: Verdict;
   findings?: number;
   reasonCodes?: string[];
   reasons?: string[];
   riskScore?: number;
+  verdictHash?: string;
   chain?: string | null;
   chainId?: number | null;
   service?: string;
@@ -40,13 +43,15 @@ export class TxGuardClient {
   constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch });
   getHealth(): Promise<{ ok: boolean; version: string }>;
   getInfo(): Promise<Record<string, unknown>>;
-  checkToken(input: { chain?: string; token: string; amountNative?: string }): Promise<TxGuardResult>;
-  checkTx(input: { chain?: string; from: string; to: string; data?: string; value?: string }): Promise<TxGuardResult>;
-  checkTypedData(input: { chain?: string; typedData: Record<string, unknown>; signer?: string; expectedSpender?: string; expectedAmount?: string }): Promise<TxGuardResult>;
+  checkToken(input: { chain?: Chain; token: string; amountNative?: string }): Promise<TxGuardResult>;
+  checkTx(input: { chain?: Chain; from: string; to: string; data?: string; value?: string }): Promise<TxGuardResult>;
+  checkTypedData(input: { chain?: Chain; typedData: Record<string, unknown>; signer?: string; expectedSpender?: string; expectedAmount?: string }): Promise<TxGuardResult>;
   checkX402(payload: Record<string, unknown>): Promise<TxGuardResult>;
-  checkAddress(input: { chain?: string; address: string }): Promise<TxGuardResult>;
-  guardWallet(input: { chain?: string; tx?: { from: string; to: string; data?: string; value?: string; transaction?: string }; from?: string; to?: string; data?: string; value?: string; token?: string; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
-  batchGuardWallet(input: { txs: Array<{ chain?: string; from: string; to: string; data?: string; value?: string }>; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
+  checkAddress(input: { chain?: Chain; address: string }): Promise<TxGuardResult>;
+  guardWallet(input: { chain?: Chain; tx?: { from: string; to: string; data?: string; value?: string; transaction?: string }; from?: string; to?: string; data?: string; value?: string; token?: string; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
+  batchGuardWallet(input: { txs: Array<{ chain?: Chain; from: string; to: string; data?: string; value?: string }>; preset?: "strict" | "balanced" | "defi-trader"; policy?: WalletPolicy }): Promise<TxGuardResult>;
+  guardAndEscalate(input: Record<string, unknown>, options?: { kind?: "tx" | "token" | "address" | "typed-data"; escalateThreshold?: number; paidFetch?: typeof fetch; payment?: string | ((upgrade: Record<string, unknown>, input: Record<string, unknown>) => string | Promise<string>); blockOnWarn?: boolean }): Promise<{ escalated: boolean; free: TxGuardResult; paid?: TxGuardResult; result: TxGuardResult; verdict?: Verdict; verdictHash?: string }>;
+  escalate(freeResult: TxGuardResult, body: Record<string, unknown>, paidFetch?: typeof fetch): Promise<TxGuardResult>;
   guardOrThrow<T extends TxGuardResult>(checkPromise: Promise<T>, options?: { blockOnWarn?: boolean }): Promise<T>;
 }
 

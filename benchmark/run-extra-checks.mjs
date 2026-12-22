@@ -98,6 +98,9 @@ const cases = [
   ...SOLDR,
   { id: "AVAX1", what: "Avalanche C-Chain (avax alias) address-check on WAVAX contract (1.9.8)", endpoint: "/v1/address-check", input: { chain: "avax", address: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7" }, check: (r) => r.chainId === 43114 && r.chain === "avalanche" && r.isContract === true && !!r.attestation },
   { id: "GNO1", what: "Gnosis Chain (xdai alias) address-check on WXDAI contract (1.9.8)", endpoint: "/v1/address-check", input: { chain: "xdai", address: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d" }, check: (r) => r.chainId === 100 && r.isContract === true && !!r.attestation },
+  { id: "AAVECD1", what: "Aave V3 approveDelegation unlimited credit delegation to unverified delegatee blocked (1.9.9)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: USDC, data: encodeFunctionData({ abi: parseAbi(["function approveDelegation(address,uint256)"]), functionName: "approveDelegation", args: ["0x2222222222222222222222222222222222222222", (1n << 256n) - 1n] }), value: "0" }, expected: ["BLOCK"], code: "CREDIT_DELEGATION_UNLIMITED" },
+  { id: "VAULT1", what: "ERC-4626 deposit() to burn receiver blocked (1.9.9)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: USDC, data: encodeFunctionData({ abi: parseAbi(["function deposit(uint256,address)"]), functionName: "deposit", args: [1000000n, "0x000000000000000000000000000000000000dEaD"] }), value: "0" }, expected: ["BLOCK"], code: "VAULT_BURN_RECEIVER" },
+  { id: "XFERBURN1", what: "ERC-20 transfer() to zero burn address blocked (1.9.9)", endpoint: "/v1/verdict", input: { chain: "base", from: F, to: USDC, data: encodeFunctionData({ abi: parseAbi(["function transfer(address,uint256)"]), functionName: "transfer", args: ["0x0000000000000000000000000000000000000000", 10000n] }), value: "0" }, expected: ["BLOCK"], code: "TRANSFER_TO_BURN" },
 ];
 const out = [];
 for (const c of cases) {

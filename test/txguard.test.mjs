@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.8"));
+    assert.ok(body.includes("TxGuard 1.9.9"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.8");
+    assert.equal(j.version, "1.9.9");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.8");
+    assert.equal(card.version, "1.9.9");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.8");
+    assert.equal(j.serverInfo.version, "1.9.9");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.8");
+    assert.equal(h.version, "1.9.9");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.8");
+    assert.equal(info.version, "1.9.9");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3477,3 +3477,64 @@ describe("v1.9.8 EIP-1167 clone resolver, SELFDESTRUCT opcode walker & multi-cha
   });
 });
 
+
+
+describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK guardAndEscalate", async () => {
+  const OK = (code) => { const o = globalThis.fetch; globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x1", returnData: "0x", gasUsed: "0x5208", logs: [] }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: b.method === "eth_getCode" ? code : "0x" + "0".repeat(64) })); }; return () => { globalThis.fetch = o; }; };
+  const post = async (path, body) => { const r = await worker.fetch(new Request("https://txguard.test" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO }); assert.equal(r.status, 200); return r.json(); };
+  const tx = (data, to = "0x7777777777777777777777777777777777777777") => ({ chain: "base", from: WALLET, to, data });
+  const A = parseAbi(["function approveDelegation(address,uint256)", "function deposit(uint256,address)", "function redeem(uint256,address,address)", "function transfer(address,uint256)", "function transferFrom(address,address,uint256)", "function aggregate3((address,bool,bytes)[])"]);
+  const enc = (fn, args) => encodeFunctionData({ abi: A, functionName: fn, args });
+  const DEAD = "0x000000000000000000000000000000000000dEaD"; const MAX = (1n << 256n) - 1n; const MC3 = "0xcA11bde05977b3631167028862bE2a173976CA11";
+  const has = (j, c) => assert.ok(j.reasonCodes.includes(c), c + " missing in " + j.reasonCodes.join(","));
+  it("Aave approveDelegation to burn and unlimited to unverified delegatee is BLOCKED (direct & nested)", async () => {
+    const u = OK("0x6000");
+    try {
+      let j = await post("/v1/verdict", tx(enc("approveDelegation", [DEAD, 1n]))); assert.equal(j.verdict, "BLOCK"); has(j, "CREDIT_DELEGATION_BURN");
+      j = await post("/v1/verdict", tx(enc("approveDelegation", [EOA_SPENDER, MAX]))); assert.equal(j.verdict, "BLOCK"); has(j, "CREDIT_DELEGATION_UNLIMITED");
+      j = await post("/v1/verdict", tx(enc("approveDelegation", ["0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2", MAX]))); assert.ok(!j.reasonCodes.includes("CREDIT_DELEGATION_UNLIMITED"));
+      j = await post("/v1/verdict", tx(enc("aggregate3", [[[CONTRACT_SPENDER, false, enc("approveDelegation", [EOA_SPENDER, MAX])]]]), MC3)); assert.equal(j.verdict, "BLOCK"); has(j, "CREDIT_DELEGATION_UNLIMITED");
+    } finally { u(); }
+  });
+  it("ERC-4626 deposit/redeem to burn receiver BLOCK; third-party receiver WARN", async () => {
+    const u = OK("0x6000");
+    try {
+      let j = await post("/v1/verdict", tx(enc("deposit", [1000n, DEAD]))); assert.equal(j.verdict, "BLOCK"); has(j, "VAULT_BURN_RECEIVER");
+      j = await post("/v1/verdict", tx(enc("redeem", [1000n, "0x0000000000000000000000000000000000000000", WALLET]))); assert.equal(j.verdict, "BLOCK"); has(j, "VAULT_BURN_RECEIVER");
+      j = await post("/v1/verdict", tx(enc("redeem", [1000n, EOA_SPENDER, WALLET]))); assert.notEqual(j.verdict, "ALLOW"); has(j, "VAULT_THIRD_PARTY_RECEIVER");
+      j = await post("/v1/verdict", tx(enc("deposit", [1000n, WALLET]))); assert.ok(!j.reasonCodes.includes("VAULT_THIRD_PARTY_RECEIVER"));
+    } finally { u(); }
+  });
+  it("ERC-20 transfer/transferFrom to burn is BLOCKED (direct & nested)", async () => {
+    const u = OK("0x6000");
+    try {
+      let j = await post("/v1/verdict", tx(enc("transfer", ["0x0000000000000000000000000000000000000000", 5n]))); assert.equal(j.verdict, "BLOCK"); has(j, "TRANSFER_TO_BURN");
+      j = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); assert.ok(!j.reasonCodes.includes("TRANSFER_TO_BURN")); // deliberate direct 0x...dead burn stays non-blocking
+      j = await post("/v1/verdict", tx(enc("transferFrom", [WALLET, "0x0000000000000000000000000000000000000001", 5n]))); assert.equal(j.verdict, "BLOCK"); has(j, "TRANSFER_TO_BURN");
+      j = await post("/v1/verdict", tx(enc("aggregate3", [[[USDC_BASE, false, enc("transfer", [DEAD, 5n])]]]), MC3)); assert.equal(j.verdict, "BLOCK"); has(j, "TRANSFER_TO_BURN");
+      j = await post("/v1/verdict", tx(enc("transfer", [EOA_SPENDER, 5n]))); assert.ok(!j.reasonCodes.includes("TRANSFER_TO_BURN"));
+    } finally { u(); }
+  });
+  it("verdictHash is a deterministic sha256 receipt over {version,kind,chain,verdict,score,reasonCodes}", async () => {
+    const u = OK("0x6000");
+    try {
+      const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
+      assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "1.9.9", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      assert.equal(a.verdictHash, exp);
+      const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
+    } finally { u(); }
+  });
+  it("SDK guardAndEscalate escalates non-ALLOW verdicts to the paid x402 endpoint (mocked fetch)", async () => {
+    const { TxGuardClient } = await import("../sdk/txguard.mjs");
+    const calls = [];
+    const fetchImpl = async (url, init) => { calls.push(url); return new Response(JSON.stringify({ verdict: "WARN", riskScore: 40, verdictHash: "sha256:" + "a".repeat(64), upgrade: { endpoint: "https://x.test/v1/preflight" } })); };
+    const paidFetch = async (url, init) => { calls.push(url + "|" + init.headers["PAYMENT-SIGNATURE"]); return new Response(JSON.stringify({ verdict: "BLOCK", verdictHash: "sha256:" + "b".repeat(64) })); };
+    const c = new TxGuardClient({ baseUrl: "https://x.test", fetchImpl });
+    const r = await c.guardAndEscalate({ chain: "base", from: WALLET, to: EOA_SPENDER }, { paidFetch, payment: "sig" });
+    assert.equal(r.escalated, true); assert.equal(r.verdict, "BLOCK"); assert.equal(calls[1], "https://x.test/v1/preflight|sig");
+    const r2 = await c.guardAndEscalate({ chain: "base", from: WALLET, to: EOA_SPENDER }); assert.equal(r2.escalated, false); assert.equal(r2.verdict, "WARN");
+    const allow = new TxGuardClient({ baseUrl: "https://x.test", fetchImpl: async () => new Response(JSON.stringify({ verdict: "ALLOW", riskScore: 0 })) });
+    assert.equal((await allow.guardAndEscalate({}, { paidFetch })).escalated, false);
+  });
+});

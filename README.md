@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 1.9.8](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
+[![TxGuard 1.9.9](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -84,6 +84,7 @@ License: MIT
 
 ## 0.6.0 Highlights
 - **EIP-712 Signature Firewall (`POST /v1/typed-data-check` + MCP `typed_data_check`, free & EIP-191 signed):** catches phishing/drainer off-chain signatures before signing — ERC-2612/DAI `Permit`, Permit2 `PermitSingle`/`PermitBatch`/`PermitTransferFrom`, Seaport `OrderComponents` zero-consideration drains, and EIP-3009 authorizations.
+- **v1.9.9 DeFi drainer defenses & verdict receipts:** Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CREDIT_DELEGATION_UNLIMITED BLOCK, direct and nested in Multicall3/Safe MultiSend/ERC-4337/ERC-7579), ERC-4626 vault receiver checks (VAULT_BURN_RECEIVER BLOCK, VAULT_THIRD_PARTY_RECEIVER WARN), ERC-20 transfer/transferFrom TRANSFER_TO_BURN BLOCK for zero/0x…01 recipients and any burn recipient hidden in a nested batch (a direct 0x…dead burn stays informational), Aave V3 Pool + Morpho Blue in the known-protocol registry, deterministic SHA-256 verdictHash receipt on every verdict, and SDK guardAndEscalate() / guard_and_escalate() free-to-x402 escalation.
 - **v1.9.8 EVM bytecode & multi-chain:** EIP-1167 minimal proxy (clone) resolver (`CLONE_IMPLEMENTATION_BURN` BLOCK, `EIP1167_CLONE_KNOWN`, `cloneImplementation` metadata), PUSH-aware SELFDESTRUCT opcode walker (`CONTRACT_HAS_SELFDESTRUCT`), 4 new verified EVM chains (Avalanche C-Chain `43114`/`avax`, Gnosis `100`/`xdai`, Linea `59144`, Unichain `130`) with multi-RPC failover, and 5 new one-click playground presets.
 - **v1.9.7 DeFi / Perps / Cross-chain EIP-712 coverage:** ERC-7683 cross-chain intents (`CROSSCHAIN_INTENT_ZERO_OUTPUT`, `CROSSCHAIN_INTENT_BURN_RECIPIENT`), Hyperliquid L1 actions (`ApproveAgent`, `UsdSend`, `Withdraw3`, `SpotSend`: `HYPERLIQUID_APPROVE_AGENT`, `HYPERLIQUID_BURN_RECIPIENT`, `HYPERLIQUID_OUTBOUND_TRANSFER`), Polymarket CTF Exchange orders (`POLYMARKET_ZERO_VALUE_ORDER`, `POLYMARKET_BURN_TAKER`), plus Uniswap Universal Router, 1inch v6 and Polymarket exchanges in the verified-protocol list.
 - **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.

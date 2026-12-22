@@ -100,10 +100,26 @@ export class TxGuardClient {
     }
     return result;
   }
+  async guardAndEscalate(input, { kind = "tx", escalateThreshold = 101, paidFetch, payment, blockOnWarn = false } = {}) {
+    const free = kind === "token" ? await this.checkToken(input) : kind === "address" ? await this.checkAddress(input) : kind === "typed-data" ? await this.checkTypedData(input) : await this.checkTx(input);
+    const score = Number(free?.riskScore ?? free?.score ?? 0);
+    const needs = free?.verdict !== "ALLOW" || score >= escalateThreshold;
+    if (!needs || (!paidFetch && !payment)) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };
+    const ep = free?.upgrade?.endpoint;
+    if (!ep) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };
+    const f = paidFetch || this.fetch;
+    const headers = { "content-type": "application/json" };
+    if (payment) headers["PAYMENT-SIGNATURE"] = typeof payment === "function" ? await payment(free.upgrade, input) : payment;
+    const r = await f(ep, { method: "POST", headers, body: JSON.stringify(input) });
+    if (!r.ok) throw new Error("TxGuard paid escalation HTTP " + r.status);
+    const paid = await r.json();
+    if (blockOnWarn && paid?.verdict === "WARN") throw new TxGuardBlockedError(paid);
+    return { escalated: true, free, paid, result: paid, verdict: paid?.verdict, verdictHash: paid?.verdictHash };
+  }
   async escalate(freeResult, body, paidFetch) {
     const ep = freeResult?.upgrade?.endpoint;
     if (!ep) throw new Error("No upgrade.endpoint present on TxGuard response");
-    const f = paidFetch || this.fetchImpl;
+    const f = paidFetch || this.fetch;
     const r = await f(ep, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error("TxGuard paid escalation HTTP " + r.status);
     return r.json();

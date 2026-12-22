@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.8";
+const VERSION = "1.9.9";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -297,6 +297,9 @@ const KNOWN_PROTOCOLS = {
   "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": { name: "Aerodrome Router (Base)", category: "dex-router" },
   "0x111111125421ca6dc452d289314280a0f8842a65": { name: "1inch Aggregation Router v6", category: "dex-aggregator" },
   "0xa238dd80c259a72e81d7e4664a9801593f98d1c5": { name: "Aave V3 Pool (Base)", category: "lending" },
+  "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2": { name: "Aave V3 Pool (Ethereum)", category: "lending" },
+  "0x794a61358d6845594f94dc1db02a252b5b4814ad": { name: "Aave V3 Pool (Arbitrum/Optimism/Polygon/Avalanche)", category: "lending" },
+  "0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb": { name: "Morpho Blue", category: "lending" },
   "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": { name: "USD Coin (Base USDC)", category: "stablecoin" },
   "0x4200000000000000000000000000000000000006": { name: "Wrapped Ether (WETH)", category: "wrapped-native" },
   "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": { name: "USD Coin (Ethereum USDC)", category: "stablecoin" },
@@ -334,7 +337,7 @@ function parseEip7702Delegation(bytecode) {
   const knownDelegate = lookupKnownProtocol(delegateAddress);
   return { delegateAddress, isBurn: BURN_ADDRS.has(delegateAddress), knownDelegate: knownDelegate || null };
 }
-// ---------- EIP-1167 minimal proxy (clone) resolver & SELFDESTRUCT opcode walker (1.9.8) ----------
+// ---------- EIP-1167 minimal proxy (clone) resolver & SELFDESTRUCT opcode walker (1.9.9) ----------
 const EIP1167_PREFIX = "363d3d373d3d3d363d73", EIP1167_SUFFIX = "5af43d82803e903d91602b57fd5bf3";
 function parseEip1167Clone(bytecode) {
   if (!bytecode || typeof bytecode !== "string") return null;
@@ -472,6 +475,34 @@ async function preflight(p, full) {
     }
   };
   walkInner(out.decodedCall);
+  // 1.9.9: Aave credit delegation, ERC-4626 vault receiver & ERC-20 transfer-to-burn defenses (direct + nested)
+  const isBurnA = (x) => !!x && (x === ZERO_ADDR || BURN_ADDRS.has(x));
+  const addCode = (lv, msg, code) => { bump(lv, msg); if (!extraCodes.includes(code)) extraCodes.push(code); };
+  const txFrom = lc(tx.from || "");
+  const walkDefi = (node, depth = 0, nested = false) => {
+    if (!node || typeof node !== "object" || depth > 5) return;
+    const fn = node.function; const a = Array.isArray(node.args) ? node.args : (node.args && typeof node.args === "object" ? Object.values(node.args) : []);
+    const pre = nested ? "Nested batch call: " : "";
+    if (fn === "approveDelegation" && a.length === 2) {
+      const del = lc(String(a[0] || "")); let amt = 0n; try { amt = /^unlimited/i.test(String(a[1])) ? (1n << 256n) - 1n : BigInt(String(a[1])); } catch {}
+      if (isBurnA(del)) addCode(2, pre + "approveDelegation() delegates Aave credit (borrowing power) to zero/burn address " + del, "CREDIT_DELEGATION_BURN");
+      else if (amt >= (1n << 128n) && !lookupKnownProtocol(del)) addCode(2, pre + "approveDelegation() grants UNLIMITED Aave credit delegation to unverified delegatee " + del + " (they can borrow against your collateral)", "CREDIT_DELEGATION_UNLIMITED");
+    } else if (((fn === "deposit" || fn === "mint") && a.length === 2) || ((fn === "withdraw" || fn === "redeem") && a.length === 3)) {
+      const rcv = lc(String(a[1] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + "ERC-4626 " + fn + "() sends vault " + (fn === "deposit" || fn === "mint" ? "shares" : "assets") + " to zero/burn receiver " + rcv, "VAULT_BURN_RECEIVER");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(1, pre + "ERC-4626 " + fn + "() receiver " + rcv + " differs from the signing wallet " + txFrom, "VAULT_THIRD_PARTY_RECEIVER");
+    } else if ((fn === "transfer" && a.length === 2) || (fn === "transferFrom" && a.length === 3)) {
+      const rc = lc(String((fn === "transfer" ? a[0] : a[1]) || ""));
+      if (isBurnA(rc)) {
+        // A direct, user-visible transfer to 0x...dead is the conventional deliberate token burn: informational only.
+        // Zero / 0x...01 recipients, or any burn recipient hidden inside a batch, are BLOCKED.
+        if (!nested && rc === "0x000000000000000000000000000000000000dead") bump(0, fn + "() sends tokens to the conventional burn address " + rc + " (deliberate burn; irreversible)");
+        else addCode(2, pre + fn + "() sends tokens to burn address " + rc + " (irreversible loss)", "TRANSFER_TO_BURN");
+      }
+    }
+    for (const c of node.calls || []) walkDefi(c, depth + 1, true);
+  };
+  walkDefi(out.decodedCall);
   const walkDelegate = (node, depth = 0) => {
     if (!node || depth > 4) return;
     if (node.delegatecall === "SAFE_MULTISEND_DELEGATECALL" && !extraCodes.includes("SAFE_MULTISEND_DELEGATECALL")) {
@@ -760,7 +791,7 @@ async function v3RoundTrip(chain, token, amt, ov) {
 }
 
 // ---------- Solana token check (SPL Token / Token-2022): mint authorities, Token-2022 extensions, and a Jupiter buy+sell round-trip quote ----------
-const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"]; // 1.9.8: drpc Solana is unavailable; retry the two healthy endpoints once more
+const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com"]; // 1.9.9: drpc Solana is unavailable; retry the two healthy endpoints once more
 const WSOL = "So11111111111111111111111111111111111111112";
 const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
@@ -1941,6 +1972,9 @@ const DEC_ABI = parseAbi([
   "function grantRole(bytes32 role, address account)", "function revokeRole(bytes32 role, address account)",
   "function deposit()", "function withdraw(uint256 wad)",
   "function multiSend(bytes transactions)", "function execute(bytes32 mode, bytes executionCalldata)",
+  "function approveDelegation(address delegatee, uint256 amount)",
+  "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
+  "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
 // selectors shared by different functions: never guess
@@ -2107,6 +2141,7 @@ function attachUpgradeHint(origin, kind, report) {
 async function signReport(env, origin, kind, input, report) {
   attachRiskScore(report);
   attachUpgradeHint(origin, kind, report);
+  try { report.verdictHash = "sha256:" + (await sha256hex(canon({ version: VERSION, kind, chain: report.chain ?? null, verdict: report.verdict, score: report.riskScore ?? null, reasonCodes: report.reasonCodes || [] }))).slice(2); } catch {}
   if (!env.TXGUARD_SIGNER_KEY) return report;
   try {
     const acct = privateKeyToAccount(env.TXGUARD_SIGNER_KEY.trim());

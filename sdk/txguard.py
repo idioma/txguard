@@ -139,6 +139,42 @@ class TxGuardClient:
             payload["policy"] = policy
         return self._post("/v1/batch-guard", payload)
 
+    def guard_and_escalate(
+        self,
+        input: Dict[str, Any],
+        kind: str = "tx",
+        escalate_threshold: int = 101,
+        paid_post: Optional[Any] = None,
+        payment: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Run the free check, then escalate to the paid x402 endpoint when verdict != ALLOW (or score >= threshold).
+
+        paid_post(endpoint, body, headers) -> dict  is your x402-capable POST handler; or pass payment
+        (a PAYMENT-SIGNATURE header string or callable(upgrade, input) -> str) to use the built-in POST.
+        """
+        if kind == "token":
+            free = self._post("/v1/token-check", input)
+        elif kind == "address":
+            free = self._post("/v1/address-check", input)
+        elif kind == "typed-data":
+            free = self._post("/v1/typed-data-check", input)
+        else:
+            free = self._post("/v1/verdict", input)
+        score = free.get("riskScore", free.get("score", 0)) or 0
+        needs = free.get("verdict") != "ALLOW" or score >= escalate_threshold
+        endpoint = (free.get("upgrade") or {}).get("endpoint")
+        if not needs or not endpoint or (paid_post is None and payment is None):
+            return {"escalated": False, "free": free, "result": free, "verdict": free.get("verdict"), "verdictHash": free.get("verdictHash")}
+        headers: Dict[str, str] = {}
+        if payment is not None:
+            headers["PAYMENT-SIGNATURE"] = payment(free.get("upgrade"), input) if callable(payment) else str(payment)
+        if paid_post is not None:
+            paid = paid_post(endpoint, input, headers)
+        else:
+            path = endpoint[len(self.base_url):] if endpoint.startswith(self.base_url) else endpoint
+            paid = self._post(path, input, headers)
+        return {"escalated": True, "free": free, "paid": paid, "result": paid, "verdict": paid.get("verdict"), "verdictHash": paid.get("verdictHash")}
+
     @staticmethod
     def guard_or_raise(result: Dict[str, Any], block_on_warn: bool = False) -> Dict[str, Any]:
         verdict = result.get("verdict")
