@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.1";
+const VERSION = "2.0.2";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -503,6 +503,25 @@ async function preflight(p, full) {
         if (!nested && rc === "0x000000000000000000000000000000000000dead") bump(0, fn + "() sends tokens to the conventional burn address " + rc + " (deliberate burn; irreversible)");
         else addCode(2, pre + fn + "() sends tokens to burn address " + rc + " (irreversible loss)", "TRANSFER_TO_BURN");
       }
+    
+    } else if (fn === "setApprovalForAll" && a.length === 2 && (a[1] === true || String(a[1]) === "true")) {
+      const op = lc(String(a[0] || ""));
+      if (isBurnA(op)) addCode(2, pre + "setApprovalForAll() grants NFT collection operator control to zero/burn address " + op, "NFT_SET_APPROVAL_FOR_ALL_BURN");
+      else if (op && !lookupKnownProtocol(op)) addCode(nested ? 2 : 1, pre + "setApprovalForAll() grants full NFT collection control to unverified operator " + op, nested ? "NESTED_NFT_SET_APPROVAL_FOR_ALL" : "NFT_SET_APPROVAL_FOR_ALL_UNKNOWN");
+    } else if ((fn === "exactInputSingle" || fn === "exactInput") && a.length === 1 && a[0] && typeof a[0] === "object") {
+      const p0 = a[0];
+      const rcv = lc(String(p0.recipient || ""));
+      let minOut = null; try { minOut = BigInt(String(p0.amountOutMinimum)); } catch {}
+      if (isBurnA(rcv)) addCode(2, pre + fn + "() swap routes output tokens to zero/burn recipient " + rcv, "SWAP_BURN_RECIPIENT");
+      if (minOut === 0n) addCode(1, pre + fn + "() swap sets amountOutMinimum=0 (zero slippage protection; 100% sandwich/MEV drain risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+    } else if ((fn === "swapExactTokensForTokens" || fn === "swapExactETHForTokens" || fn === "swapExactTokensForETH" || fn === "swapExactTokensForTokensSupportingFeeOnTransferTokens") && a.length >= 4) {
+      const isEthIn = fn === "swapExactETHForTokens";
+      const minIdx = isEthIn ? 0 : 1;
+      const toIdx = isEthIn ? 2 : 3;
+      const rcv = lc(String(a[toIdx] || ""));
+      let minOut = null; try { minOut = BigInt(String(a[minIdx])); } catch {}
+      if (isBurnA(rcv)) addCode(2, pre + fn + "() swap routes output tokens to zero/burn recipient " + rcv, "SWAP_BURN_RECIPIENT");
+      if (minOut === 0n) addCode(1, pre + fn + "() swap sets amountOutMin=0 (zero slippage protection; 100% sandwich/MEV drain risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };

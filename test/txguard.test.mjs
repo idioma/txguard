@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.0.1"));
+    assert.ok(body.includes("TxGuard 2.0.2"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.0.1");
+    assert.equal(j.version, "2.0.2");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.0.1");
+    assert.equal(card.version, "2.0.2");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.0.1");
+    assert.equal(j.serverInfo.version, "2.0.2");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.0.1");
+    assert.equal(h.version, "2.0.2");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.0.1");
+    assert.equal(info.version, "2.0.2");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.1", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.2", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -3582,6 +3582,40 @@ describe("v2.0.1 unified walletGuard with optional typedData", () => {
     try {
       const r = await worker.fetch(new Request("https://txguard.test/v1/guard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", preset: "balanced", tx: { from: "0x1111111111111111111111111111111111111111", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x", value: "0" }, expectedSpender: "0x2626664c2603336E57B271c5C0b26F421741e481", expectedAmount: "1000000", typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2626664c2603336E57B271c5C0b26F421741e481", value: "1000000", nonce: "0", deadline: String(Math.floor(Date.now()/1000) + 3600) } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "ALLOW"); assert.equal(j.policyPassed, true); assert.equal(j.typedData.verdict, "ALLOW");
+    } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v2.0.2 DEX zero-slippage/burn-recipient & setApprovalForAll drainer firewall", () => {
+  it("flags swapExactTokensForTokens with amountOutMin=0 (WARN) and burn recipient (BLOCK)", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6000" })); };
+    try {
+      const { encodeFunctionData, parseAbi } = await import("viem");
+      const data = encodeFunctionData({ abi: parseAbi(["function swapExactTokensForTokens(uint256,uint256,address[],address,uint256)"]), functionName: "swapExactTokensForTokens", args: [1000000n, 0n, ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "0x4200000000000000000000000000000000000006"], "0x000000000000000000000000000000000000dEaD", 2000000000n] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("SWAP_BURN_RECIPIENT")); assert.ok(j.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("WARNS on Uniswap V3 exactInputSingle with amountOutMinimum=0", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6000" })); };
+    try {
+      const { encodeFunctionData, parseAbi } = await import("viem");
+      const data = encodeFunctionData({ abi: parseAbi(["function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params)"]), functionName: "exactInputSingle", args: [{ tokenIn: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", tokenOut: "0x4200000000000000000000000000000000000006", fee: 500, recipient: "0x1111111111111111111111111111111111111111", deadline: 2000000000n, amountIn: 1000000n, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x2626664c2603336E57B271c5C0b26F421741e481", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "WARN"); assert.ok(j.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+    } finally { globalThis.fetch = origFetch; }
+  });
+  it("BLOCKS nested setApprovalForAll(unknown, true) inside executeBatch", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x0", error: { message: "reverted" } }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6000" })); };
+    try {
+      const { encodeFunctionData, parseAbi } = await import("viem");
+      const inner = encodeFunctionData({ abi: parseAbi(["function setApprovalForAll(address,bool)"]), functionName: "setApprovalForAll", args: ["0x2222222222222222222222222222222222222222", true] });
+      const data = encodeFunctionData({ abi: parseAbi(["function executeBatch(address[],bytes[])"]), functionName: "executeBatch", args: [["0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d"], [inner]] });
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x3333333333333333333333333333333333333333", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("NESTED_NFT_SET_APPROVAL_FOR_ALL"));
     } finally { globalThis.fetch = origFetch; }
   });
 });
