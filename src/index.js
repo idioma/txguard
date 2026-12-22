@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.3";
+const VERSION = "2.1.4";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -34,6 +34,7 @@ const FACILITATOR = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
 const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const lc = (a) => String(a || "").toLowerCase();
+const toBigLoose = (v) => { const t = String(v ?? "0"); if (/unlimited|2\^256/i.test(t)) return (1n << 256n) - 1n; try { return BigInt(t.split(" ")[0]); } catch { return 0n; } };
 const topicAddr = (t) => "0x" + t.slice(26);
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE" };
 const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json", ...CORS, ...h } });
@@ -608,6 +609,18 @@ async function preflight(p, full) {
       else if (txFrom && del && del !== txFrom && !lookupKnownProtocol(del)) addCode(nested ? 2 : 1, pre + "Governance delegate() delegates voting power to third-party delegatee " + del, nested ? "NESTED_GOVERNANCE_DELEGATE" : "GOVERNANCE_DELEGATE_UNKNOWN");
     } else if (fn === "revokeRole" && a.length === 2 && nested) {
       addCode(2, pre + "AccessControl revokeRole() strips role permissions inside a batch call", "NESTED_REVOKE_ROLE");
+    
+    } else if (fn === "exactOutputSingle" && a[0]) {
+      const p = a[0];
+      const rec = lc(String(p.recipient || p[3] || ""));
+      const maxIn = toBigLoose(p.amountInMaximum ?? p[6]);
+      if (isBurnA(rec)) addCode(2, pre + "Uniswap V3 exactOutputSingle() sends swap output to burn/zero address " + rec, "SWAP_BURN_RECIPIENT");
+      if (maxIn >= 10n ** 36n) addCode(2, pre + "Uniswap V3 exactOutputSingle() sets unlimited amountInMaximum (sandwich/drain risk)", "SWAP_UNLIMITED_AMOUNT_IN_MAX");
+    } else if (fn === "approveAndCall" && a.length >= 2) {
+      const sp = lc(String(a[0] || ""));
+      const val = toBigLoose(a[1]);
+      if (isBurnA(sp)) addCode(2, pre + "approveAndCall() approves zero/burn address " + sp, "APPROVE_AND_CALL_BURN");
+      else if (val >= 10n ** 36n && !lookupKnownProtocol(sp)) addCode(nested ? 2 : 1, pre + "approveAndCall() grants unlimited approval + callback to unknown spender " + sp, "APPROVE_AND_CALL_UNLIMITED_UNKNOWN");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -806,7 +819,7 @@ async function directRoundTrip(chain, token, amt, ov, prefixCalls) {
 }
 
 // Direct V3 fallback when the aggregator reports no buy route: look up V3 pools (wrapped native + major stables) and simulate buy + sell on the deepest pool.
-const V3_ABI_DL = parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256 amountOut)"]);
+const V3_ABI_DL = parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)"]);
 const V3_ABI_ND = parseAbi(["function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256 amountOut)"]);
 const v3Swap = (cfg, tin, tout, amountIn) => encodeFunctionData(cfg.v3.deadline
   ? { abi: V3_ABI_DL, functionName: "exactInputSingle", args: [{ tokenIn: tin, tokenOut: tout, fee: cfg._fee, recipient: PROBE, deadline: 4000000000n, amountIn, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }] }
@@ -2092,6 +2105,7 @@ const DEC_ABI = parseAbi([
   "function sweepToken(address token, uint256 amountMinimum, address recipient)", "function unwrapWETH9(uint256 amountMinimum, address recipient)",
   "function withdrawTo(address to, address asset, uint256 amount)", "function burn(uint256 amount)", "function burnFrom(address account, uint256 amount)",
   "function delegate(address delegatee)",
+  "function exactOutputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountOut, uint256 amountInMaximum, uint160 sqrtPriceLimitX96))", "function approveAndCall(address spender, uint256 value, bytes data)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
