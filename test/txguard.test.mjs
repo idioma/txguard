@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.0.6"));
+    assert.ok(body.includes("TxGuard 2.0.7"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.0.6");
+    assert.equal(j.version, "2.0.7");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.0.6");
+    assert.equal(card.version, "2.0.7");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.0.6");
+    assert.equal(j.serverInfo.version, "2.0.7");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.0.6");
+    assert.equal(h.version, "2.0.7");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.0.6");
+    assert.equal(info.version, "2.0.7");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.6", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.0.7", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -3722,5 +3722,19 @@ describe("v2.0.6 Aave V3 withdraw/supply drain defense & 3rd MCP prompt", () => 
   it("MCP prompts/get serves defi_lending_safety_check prompt", async () => {
     const r = await worker.fetch(new Request("https://txguard.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 9, method: "prompts/get", params: { name: "defi_lending_safety_check", arguments: { chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5" } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
     assert.equal(r.status, 200); const j = await r.json(); assert.ok(j.result.messages[0].content.text.includes("wallet_guard"));
+  });
+});
+
+describe("v2.0.7 fail-closed Solana static BLOCK resilience", () => {
+  it("still returns deterministic BLOCK for Solana System.Assign drainer even when Solana RPC is down", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("sol rpc 429"); };
+    try {
+      // Legacy Solana tx invoking System Program (index 1 = 32 zero bytes) Assign (u32 LE = 1) + 32-byte owner
+      const b = [1, ...new Array(64).fill(0), 1, 0, 1, 2, ...new Array(32).fill(7), ...new Array(32).fill(0), ...new Array(32).fill(1), 1, 1, 1, 0, 36, 1, 0, 0, 0, ...new Array(32).fill(9)];
+      const txB64 = Buffer.from(b).toString("base64");
+      const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "solana", transaction: txB64 }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
+      assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("SOLANA_SYSTEM_ASSIGN"));
+    } finally { globalThis.fetch = origFetch; }
   });
 });
