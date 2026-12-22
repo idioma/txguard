@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.2";
+const VERSION = "2.1.3";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -601,6 +601,13 @@ async function preflight(p, full) {
     } else if ((fn === "burn" && a.length === 1) || (fn === "burnFrom" && a.length === 2)) {
       if (nested) addCode(2, pre + fn + "() permanently destroys tokens inside a batch call", "NESTED_TOKEN_BURN");
       else addCode(1, fn + "() permanently destroys tokens (irreversible)", "DIRECT_TOKEN_BURN");
+    
+    } else if (fn === "delegate" && a.length === 1) {
+      const del = lc(String(a[0] || ""));
+      if (isBurnA(del)) addCode(2, pre + "Governance delegate() delegates voting power to zero/burn address " + del, "GOVERNANCE_DELEGATE_BURN");
+      else if (txFrom && del && del !== txFrom && !lookupKnownProtocol(del)) addCode(nested ? 2 : 1, pre + "Governance delegate() delegates voting power to third-party delegatee " + del, nested ? "NESTED_GOVERNANCE_DELEGATE" : "GOVERNANCE_DELEGATE_UNKNOWN");
+    } else if (fn === "revokeRole" && a.length === 2 && nested) {
+      addCode(2, pre + "AccessControl revokeRole() strips role permissions inside a batch call", "NESTED_REVOKE_ROLE");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2084,6 +2091,7 @@ const DEC_ABI = parseAbi([
   "function changeAdmin(address newAdmin)", "function upgradeAndCall(address proxy, address implementation, bytes data)",
   "function sweepToken(address token, uint256 amountMinimum, address recipient)", "function unwrapWETH9(uint256 amountMinimum, address recipient)",
   "function withdrawTo(address to, address asset, uint256 amount)", "function burn(uint256 amount)", "function burnFrom(address account, uint256 amount)",
+  "function delegate(address delegatee)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
