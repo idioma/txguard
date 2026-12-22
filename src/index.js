@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.0";
+const VERSION = "2.1.1";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -590,6 +590,13 @@ async function preflight(p, full) {
       const rcv = lc(String(fn === "sweepToken" ? a[2] : a[1] || ""));
       if (isBurnA(rcv)) addCode(2, pre + fn + "() sweeps router funds to zero/burn recipient " + rcv, "SWEEP_BURN_RECIPIENT");
       else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + fn + "() sweeps router funds to third-party recipient " + rcv + " instead of signer " + txFrom, "SWEEP_THIRD_PARTY_RECIPIENT");
+    
+    } else if (fn === "grantRole" && a.length === 2) {
+      const acc = lc(String(a[1] || ""));
+      if (isBurnA(acc)) addCode(2, pre + "AccessControl grantRole() assigns privileged role to zero/burn account " + acc, "GRANT_ROLE_BURN_ACCOUNT");
+      else if (acc && !lookupKnownProtocol(acc)) addCode(nested ? 2 : 1, pre + "AccessControl grantRole() grants privileged role to unverified account " + acc, nested ? "NESTED_GRANT_ROLE_UNKNOWN" : "GRANT_ROLE_UNKNOWN_ACCOUNT");
+    } else if (fn === "renounceOwnership" && a.length === 0) {
+      addCode(nested ? 2 : 1, pre + "renounceOwnership() permanently strips contract ownership (irreversible)", nested ? "NESTED_RENOUNCE_OWNERSHIP" : "RENOUNCE_OWNERSHIP");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
