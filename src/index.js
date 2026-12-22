@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -2282,10 +2282,12 @@ async function walletGuard(b, full = false) {
   const isEvm = !!CHAINS[chain];
   const needTargetCode = !!(policy.requireContractTarget && isEvm && normTx.to);
 
-  const [txRes, tokenRes, targetCode] = await Promise.all([
+  const tdInput = (b.typedData && typeof b.typedData === "object") ? { chain, typedData: b.typedData, signer: b.signer || normTx.from, expectedSpender: b.expectedSpender, expectedAmount: b.expectedAmount } : null;
+  const [txRes, tokenRes, targetCode, typedDataRes] = await Promise.all([
     preflight(txInput, full),
     tokenInput ? tokenCheck({ chain, token: tokenInput.token }, full) : Promise.resolve(null),
     needTargetCode ? rpc(chain, "eth_getCode", [normTx.to, "latest"]).catch(() => null) : Promise.resolve(null),
+    tdInput ? typedDataCheck(tdInput) : Promise.resolve(null),
   ]);
 
   const policyViolations = [];
@@ -2364,10 +2366,11 @@ async function walletGuard(b, full = false) {
     addViol("POLICY_EOA_TARGET_BLOCKED", "target " + normTx.to + " is an EOA (no bytecode) and policy.requireContractTarget is true");
   }
 
+  if (typedDataRes?.verdict === "BLOCK") addViol("POLICY_TYPED_DATA_BLOCKED", "attached EIP-712 typedData signature was BLOCKED by TxGuard");
   const policyVerdict = policyViolations.length > 0 ? "BLOCK" : "ALLOW";
-  const verdict = strictestVerdict([txRes.verdict, tokenRes?.verdict, policyVerdict]);
-  const reasonCodes = [...new Set([...(txRes.reasonCodes || []), ...(tokenRes?.reasonCodes || []), ...policyViolations.map((v) => v.code)])];
-  const reasons = [...(txRes.reasons || []), ...(tokenRes?.reasons || []), ...policyViolations.map((v) => v.message)];
+  const verdict = strictestVerdict([txRes.verdict, tokenRes?.verdict, typedDataRes?.verdict, policyVerdict]);
+  const reasonCodes = [...new Set([...(txRes.reasonCodes || []), ...(tokenRes?.reasonCodes || []), ...(typedDataRes?.reasonCodes || []), ...policyViolations.map((v) => v.code)])];
+  const reasons = [...(txRes.reasons || []), ...(tokenRes?.reasons || []), ...(typedDataRes?.reasons || []), ...policyViolations.map((v) => v.message)];
 
   const out = {
     ok: true,
@@ -2387,6 +2390,7 @@ async function walletGuard(b, full = false) {
   };
   attachRiskScore(txRes);
   if (tokenRes) { attachRiskScore(tokenRes); out.token = tokenRes; }
+  if (typedDataRes) { attachRiskScore(typedDataRes); out.typedData = typedDataRes; }
   return attachRiskScore(out);
 }
 
@@ -2412,7 +2416,7 @@ async function batchWalletGuard(b, full = false) {
     throw new Bad("'txs' must be an array of 1 to 5 transaction objects");
   }
   const results = await Promise.all(
-    b.txs.map((tx) => walletGuard({ chain: b.chain ?? tx?.chain ?? "base", preset: b.preset, policy: b.policy, tx }, full))
+    b.txs.map((tx) => walletGuard({ chain: b.chain ?? tx?.chain ?? "base", preset: b.preset, policy: b.policy, tx, ...(tx?.typedData ? { typedData: tx.typedData } : {}) }, full))
   );
   const verdict = strictestVerdict(results.map((r) => r.verdict));
   const blockedIdx = results.findIndex((r) => r.verdict === "BLOCK" || !r.policyPassed);
