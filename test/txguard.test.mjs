@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.1.4"));
+    assert.ok(body.includes("TxGuard 2.1.5"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.1.4");
+    assert.equal(j.version, "2.1.5");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.1.4");
+    assert.equal(card.version, "2.1.5");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.1.4");
+    assert.equal(j.serverInfo.version, "2.1.5");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.1.4");
+    assert.equal(h.version, "2.1.5");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.1.4");
+    assert.equal(info.version, "2.1.5");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.4", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.5", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -3920,5 +3920,77 @@ describe("v2.1.4 exactOutputSingle() & approveAndCall() firewall", () => {
       const r = await worker.fetch(new Request("https://txguard.test/v1/verdict", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x1111111111111111111111111111111111111111", data }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("APPROVE_AND_CALL_UNLIMITED_UNKNOWN"));
     } finally { globalThis.fetch = origFetch; }
+  });
+});
+
+describe("v2.1.5 ERC-1155 safeBatchTransferFrom, Safe setFallbackHandler & EIP-2535 diamondCut firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const TARGET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+
+  function mockSim() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("BLOCKS nested ERC-1155 safeBatchTransferFrom to unknown recipient inside executeBatch", async () => {
+    mockSim();
+    const inner = encodeFunctionData({
+      abi: parseAbi(["function safeBatchTransferFrom(address,address,uint256[],uint256[],bytes)"]),
+      functionName: "safeBatchTransferFrom",
+      args: [FROM, ATTACKER, [1n, 2n], [10n, 5n], "0x"],
+    });
+    const data = encodeFunctionData({
+      abi: parseAbi(["function executeBatch(address[],bytes[])"]),
+      functionName: "executeBatch",
+      args: [[TARGET], [inner]],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: FROM, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("NESTED_ERC1155_BATCH_TRANSFER_UNKNOWN"));
+  });
+
+  it("BLOCKS direct ERC-1155 safeBatchTransferFrom to burn address", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function safeBatchTransferFrom(address,address,uint256[],uint256[],bytes)"]),
+      functionName: "safeBatchTransferFrom",
+      args: [FROM, "0x000000000000000000000000000000000000dEaD", [1n], [1n], "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: TARGET, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ERC1155_BATCH_BURN"));
+  });
+
+  it("BLOCKS Safe setFallbackHandler to unverified handler", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function setFallbackHandler(address)"]),
+      functionName: "setFallbackHandler",
+      args: [ATTACKER],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: FROM, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SAFE_SET_FALLBACK_HANDLER_UNKNOWN"));
+  });
+
+  it("BLOCKS EIP-2535 diamondCut proxy facet takeover", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function diamondCut((address facetAddress, uint8 action, bytes4[] functionSelectors)[] _diamondCut, address _init, bytes _calldata)"]),
+      functionName: "diamondCut",
+      args: [[{ facetAddress: ATTACKER, action: 0, functionSelectors: ["0x12345678"] }], "0x0000000000000000000000000000000000000000", "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: TARGET, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("DIAMOND_CUT_TAKEOVER"));
   });
 });

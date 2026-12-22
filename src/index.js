@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.4";
+const VERSION = "2.1.5";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -374,7 +374,7 @@ function lookupKnownProtocol(addr) {
   return KNOWN_PROTOCOLS[addr.toLowerCase()] || null;
 }
 
-const ADMIN_SELECTORS = new Set(["0xf2fde38b", "0x3659cfe6", "0x4f1ef286", "0x715018a6", "0x2f2ff15d"]);
+const ADMIN_SELECTORS = new Set(["0xf2fde38b", "0x3659cfe6", "0x4f1ef286", "0x715018a6", "0x2f2ff15d", "0xf08a0323", "0x1f931c1c"]);
 const MULTICALL_SELECTORS = new Set(["0xac9650d8", "0x5ae401dc", "0x252dba42"]);
 
 async function inspectDrainerAndAdminSelectors(chain, tx) {
@@ -424,7 +424,7 @@ async function inspectDrainerAndAdminSelectors(chain, tx) {
 
   // 3. Admin / takeover selectors
   if (ADMIN_SELECTORS.has(sel)) {
-    const fn = sel === "0xf2fde38b" ? "transferOwnership" : sel === "0x3659cfe6" ? "upgradeTo" : sel === "0x4f1ef286" ? "upgradeToAndCall" : sel === "0x715018a6" ? "renounceOwnership" : "grantRole";
+    const fn = sel === "0xf2fde38b" ? "transferOwnership" : sel === "0x3659cfe6" ? "upgradeTo" : sel === "0x4f1ef286" ? "upgradeToAndCall" : sel === "0x715018a6" ? "renounceOwnership" : sel === "0xf08a0323" ? "setFallbackHandler" : sel === "0x1f931c1c" ? "diamondCut" : "grantRole";
     findings.push({ lv: 1, code: "ADMIN_PRIVILEGE_CALL", msg: "admin privilege call " + fn + "() detected — verify contract authority before signing" });
   }
 
@@ -621,6 +621,16 @@ async function preflight(p, full) {
       const val = toBigLoose(a[1]);
       if (isBurnA(sp)) addCode(2, pre + "approveAndCall() approves zero/burn address " + sp, "APPROVE_AND_CALL_BURN");
       else if (val >= 10n ** 36n && !lookupKnownProtocol(sp)) addCode(nested ? 2 : 1, pre + "approveAndCall() grants unlimited approval + callback to unknown spender " + sp, "APPROVE_AND_CALL_UNLIMITED_UNKNOWN");
+    } else if (fn === "safeBatchTransferFrom" && a.length === 5) {
+      const toA = lc(String(a[1] || ""));
+      if (isBurnA(toA)) addCode(2, pre + "ERC-1155 safeBatchTransferFrom() sends token batch to zero/burn address " + toA, "ERC1155_BATCH_BURN");
+      else if (toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(nested ? 2 : 1, pre + "ERC-1155 safeBatchTransferFrom() transfers token batch to unverified recipient " + toA, nested ? "NESTED_ERC1155_BATCH_TRANSFER_UNKNOWN" : "ERC1155_BATCH_TRANSFER_UNKNOWN");
+    } else if (fn === "setFallbackHandler" && a.length === 1) {
+      const h = lc(String(a[0] || ""));
+      if (isBurnA(h)) addCode(nested ? 2 : 1, pre + "Safe setFallbackHandler() clears fallback handler to " + h, nested ? "NESTED_SAFE_SET_FALLBACK_HANDLER" : "SAFE_CLEAR_FALLBACK_HANDLER");
+      else if (h && !lookupKnownProtocol(h)) addCode(2, pre + "Safe setFallbackHandler() installs unverified fallback handler " + h + " (can hijack EIP-1271 signatures & calls)", "SAFE_SET_FALLBACK_HANDLER_UNKNOWN");
+    } else if (fn === "diamondCut" && a.length === 3) {
+      addCode(2, pre + "EIP-2535 diamondCut() modifies proxy facets/implementation logic (contract takeover risk)", "DIAMOND_CUT_TAKEOVER");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2106,6 +2116,7 @@ const DEC_ABI = parseAbi([
   "function withdrawTo(address to, address asset, uint256 amount)", "function burn(uint256 amount)", "function burnFrom(address account, uint256 amount)",
   "function delegate(address delegatee)",
   "function exactOutputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountOut, uint256 amountInMaximum, uint160 sqrtPriceLimitX96))", "function approveAndCall(address spender, uint256 value, bytes data)",
+  "function safeBatchTransferFrom(address from, address to, uint256[] ids, uint256[] amounts, bytes data)", "function setFallbackHandler(address handler)", "function diamondCut((address facetAddress, uint8 action, bytes4[] functionSelectors)[] _diamondCut, address _init, bytes _calldata)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
@@ -2606,7 +2617,7 @@ function bazaarAccept(a, R) {
     output: { ...a.outputSchema.output, score: "integer 0-100 (alias of riskScore)", simulation: "object: simulated state changes / logs", schema: { type: "object", required: ["verdict", "reasons"], properties: { verdict: { type: "string", enum: ["ALLOW", "WARN", "BLOCK"] }, score: { type: "integer", minimum: 0, maximum: 100 }, reasons: { type: "array", items: { type: "string" } }, simulation: { type: "object" } } } } } };
 }
 function paymentRequired(env, origin, err, R = RES.preflight) {
-  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/favicon.ico" }, accepts: [reqs(env, origin, 2, R)],
+  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(R.schema) } } };
   return J({ x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
@@ -3007,6 +3018,8 @@ export default {
         return html("TxGuard benchmark", "<h1>TxGuard benchmark</h1><p>" + esc(b.method) + "</p><p><b>Result: " + b.txguardSummary.passed + "/" + b.txguardSummary.cases + " cases as expected. Median latency " + b.txguardSummary.medianLatencyMs + " ms.</b> Generated " + esc(b.generatedAt) + ". JSON: <a href='/benchmark.json'>/benchmark.json</a></p><h2>TxGuard cases</h2><table><tr><th>ID</th><th>Category</th><th>Target</th><th>Expected</th><th>TxGuard</th><th>Reason codes</th><th>Latency</th><th>Pass</th><th>Label source</th></tr>" + rows + "</table><h2>Token Verdict (console.ax1.vc), real paid responses</h2><p>" + esc(b.competitor.documented.what_it_returns) + ". Stated purpose: " + esc(b.competitor.documented.stated_purpose) + " Price " + esc(b.competitor.price) + ".</p><table><tr><th>Token (Base)</th><th>Grade</th><th>One-liner</th><th>Latency</th></tr>" + comp + "</table><p>" + esc(b.competitor.measured.observed) + "</p><h2>Feature comparison</h2><table><tr><th>Feature</th><th>TxGuard</th><th>Token Verdict</th></tr>" + feat + "</table><h2>Limitations</h2><ul>" + b.limitations.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>");
       }
       if (p === "/favicon.ico") { const r = await env.ASSETS.fetch(new Request(origin + "/favicon.ico")); return new Response(r.body, { status: r.status, headers: { "content-type": "image/x-icon", "cache-control": "public, max-age=86400" } }); }
+      if (p === "/logo.png") { const r = await env.ASSETS.fetch(new Request(origin + "/logo.png")); return new Response(r.body, { status: r.status, headers: { "content-type": "image/png", "cache-control": "public, max-age=86400", ...CORS } }); }
+      if (p === "/favicon.svg") { const r = await env.ASSETS.fetch(new Request(origin + "/favicon.svg")); return new Response(r.body, { status: r.status, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400", ...CORS } }); }
       if (p === "/v1/preflight") {
         const body = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams);
         return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"));

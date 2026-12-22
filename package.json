@@ -1,6 +1,6 @@
 {
   "name": "txguard",
-  "version": "2.1.4",
+  "version": "2.1.5",
   "description": "Pre-sign firewall for AI agent wallets: TxGuard simulates the exact unsigned EVM/Solana transaction or EIP-712 signature on live chain state before it is signed and answers ALLOW / WARN / BLOCK with reasons.",
   "main": "src/index.js",
   "type": "module",
