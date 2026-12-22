@@ -71,3 +71,8 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain, Solana.
 - Unified `/v1/guard` & `/v1/guard-report`: accepts optional `typedData` alongside `tx`, `token`, and `policy` in a single signed receipt + x402 escalation.
 - DeFi & Lending Takeover Firewall (direct + nested): Compound V3 `Comet.allow()` (`COMPOUND_COMET_ALLOW_UNKNOWN`), Morpho Blue `setAuthorization()` (`MORPHO_SET_AUTHORIZATION_UNKNOWN`), Aave `approveDelegation()`, ERC-4626 vault receivers, DEX zero-slippage/burn-recipient swaps (`SWAP_ZERO_SLIPPAGE_PROTECTION`, `SWAP_BURN_RECIPIENT`), NFT `setApprovalForAll`, Permit2 `transferFrom` (`PERMIT2_TRANSFER_TO_BURN`), and `increaseAllowance` bypasses.
+
+## v2.1.0 DeFi, Governance, Bridge & Restaking Coverage
+- Safe multisig takeover firewall: `enableModule`, `setGuard`, `addOwnerWithThreshold`, `swapOwner` (`SAFE_ENABLE_MODULE_UNKNOWN`, `SAFE_SET_GUARD_BURN`, `NESTED_SAFE_OWNER_CHANGE`).
+- Lending, restaking & bridge firewalls (direct + nested): Aave V3 `withdraw`/`supply`, Compound V3 `Comet.allow`, Morpho Blue `setAuthorization`, EigenLayer `delegateTo`, Across V3 `depositV3`, Uniswap V3 `sweepToken`/`unwrapWETH9`, ProxyAdmin `changeAdmin`/`upgradeAndCall`, and NFT `safeTransferFrom` burn defense.
+- Fail-closed Solana static drainer blocking (immune to transient Solana RPC 429s) + 3rd MCP prompt (`defi_lending_safety_check`).

@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.0.9";
+const VERSION = "2.1.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -585,6 +585,11 @@ async function preflight(p, full) {
     } else if (fn === "upgradeAndCall" && a.length === 3) {
       const impl = lc(String(a[1] || ""));
       addCode(2, pre + "ProxyAdmin upgradeAndCall() upgrades proxy implementation to " + impl + " (full contract code takeover)", "PROXY_UPGRADE_AND_CALL");
+    
+    } else if ((fn === "sweepToken" && a.length === 3) || (fn === "unwrapWETH9" && a.length === 2)) {
+      const rcv = lc(String(fn === "sweepToken" ? a[2] : a[1] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + fn + "() sweeps router funds to zero/burn recipient " + rcv, "SWEEP_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + fn + "() sweeps router funds to third-party recipient " + rcv + " instead of signer " + txFrom, "SWEEP_THIRD_PARTY_RECIPIENT");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2066,6 +2071,7 @@ const DEC_ABI = parseAbi([
   "function withdraw(address asset, uint256 amount, address to)", "function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)",
   "function delegateTo(address operator, (bytes signature, uint256 expiry) approverSignatureAndExpiry, bytes32 approverSalt)", "function withdrawTo(address to, uint256 amount)",
   "function changeAdmin(address newAdmin)", "function upgradeAndCall(address proxy, address implementation, bytes data)",
+  "function sweepToken(address token, uint256 amountMinimum, address recipient)", "function unwrapWETH9(uint256 amountMinimum, address recipient)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
