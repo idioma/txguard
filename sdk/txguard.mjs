@@ -54,12 +54,16 @@ export class TxGuardClient {
     return this._get("/v1/info");
   }
 
+  getPricing() {
+    return this._get("/v1/pricing");
+  }
+
   checkToken({ chain = "base", token, amountNative }) {
     return this._post("/v1/token-check", { chain, token, ...(amountNative ? { amountNative } : {}) });
   }
 
-  checkTx({ chain = "base", from, to, data = "0x", value = "0" }) {
-    return this._post("/v1/verdict", { chain, from, to, data, value });
+  checkTx({ chain = "base", from, to, data = "0x", value = "0", transaction, authorizationList }) {
+    return this._post("/v1/verdict", { chain, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(transaction ? { transaction } : { data, value }), ...(authorizationList ? { authorizationList } : {}) });
   }
 
   checkTypedData({ chain, typedData, signer, expectedSpender, expectedAmount }) {
@@ -101,7 +105,7 @@ export class TxGuardClient {
     return result;
   }
   async guardAndEscalate(input, { kind = "tx", escalateThreshold = 101, paidFetch, payment, blockOnWarn = false } = {}) {
-    const free = kind === "token" ? await this.checkToken(input) : kind === "address" ? await this.checkAddress(input) : kind === "typed-data" ? await this.checkTypedData(input) : kind === "guard" ? await this.post("/v1/guard", input) : await this.checkTx(input);
+    const free = kind === "token" ? await this.checkToken(input) : kind === "address" ? await this.checkAddress(input) : kind === "typed-data" ? await this.checkTypedData(input) : kind === "guard" ? await this._post("/v1/guard", input) : kind === "batch-guard" ? await this._post("/v1/batch-guard", input) : await this.checkTx(input);
     const score = Number(free?.riskScore ?? free?.score ?? 0);
     const needs = free?.verdict !== "ALLOW" || score >= escalateThreshold;
     if (!needs || (!paidFetch && !payment)) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };

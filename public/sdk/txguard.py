@@ -30,7 +30,7 @@ class TxGuardClient:
         self.timeout = timeout
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"accept": "application/json", "user-agent": "txguard-py/1.7.3"}
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.1.8"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")
@@ -46,7 +46,7 @@ class TxGuardClient:
             raise RuntimeError(f"TxGuard HTTP {exc.code}: {data.get('error', raw)}") from exc
 
     def _post(self, path: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/1.7.3"}
+        req_headers = {"content-type": "application/json", "user-agent": "txguard-py/2.1.8"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(
@@ -71,6 +71,9 @@ class TxGuardClient:
 
     def get_info(self) -> Dict[str, Any]:
         return self._get("/v1/info")
+
+    def get_pricing(self) -> Dict[str, Any]:
+        return self._get("/v1/pricing")
 
     def check_token(self, token: str, chain: str = "base", amount_native: Optional[str] = None) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"chain": chain, "token": token}
@@ -158,6 +161,10 @@ class TxGuardClient:
             free = self._post("/v1/address-check", input)
         elif kind == "typed-data":
             free = self._post("/v1/typed-data-check", input)
+        elif kind == "guard":
+            free = self._post("/v1/guard", input)
+        elif kind == "batch-guard":
+            free = self._post("/v1/batch-guard", input)
         else:
             free = self._post("/v1/verdict", input)
         score = free.get("riskScore", free.get("score", 0)) or 0
@@ -188,6 +195,6 @@ class TxGuardClient:
         if not ep:
             raise ValueError("No upgrade.endpoint present on TxGuard response")
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(ep, data=data, headers={"content-type": "application/json", "PAYMENT-SIGNATURE": payment_signature, "user-agent": "txguard-py/1.8"}, method="POST")
+        req = urllib.request.Request(ep, data=data, headers={"content-type": "application/json", "PAYMENT-SIGNATURE": payment_signature, "user-agent": "txguard-py/2.1.8"}, method="POST")
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))

@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.7";
+const VERSION = "2.1.8";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -631,6 +631,10 @@ async function preflight(p, full) {
       else if (h && !lookupKnownProtocol(h)) addCode(2, pre + "Safe setFallbackHandler() installs unverified fallback handler " + h + " (can hijack EIP-1271 signatures & calls)", "SAFE_SET_FALLBACK_HANDLER_UNKNOWN");
     } else if (fn === "diamondCut" && a.length === 3) {
       addCode(2, pre + "EIP-2535 diamondCut() modifies proxy facets/implementation logic (contract takeover risk)", "DIAMOND_CUT_TAKEOVER");
+    } else if ((fn === "requestWithdrawals" || fn === "requestWithdrawalsWstETH") && a.length === 2) {
+      const own = lc(String(a[1] || ""));
+      if (isBurnA(own)) addCode(2, pre + "Lido " + fn + "() assigns withdrawal NFT to zero/burn owner " + own, "LIDO_WITHDRAWAL_BURN_OWNER");
+      else if (txFrom && own && own !== txFrom && !lookupKnownProtocol(own)) addCode(2, pre + "Lido " + fn + "() assigns withdrawal NFT to third-party owner " + own + " (can claim your unstaked ETH)", "LIDO_WITHDRAWAL_THIRD_PARTY_OWNER");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2198,6 +2202,7 @@ const DEC_ABI = parseAbi([
   "function delegate(address delegatee)",
   "function exactOutputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountOut, uint256 amountInMaximum, uint160 sqrtPriceLimitX96))", "function approveAndCall(address spender, uint256 value, bytes data)",
   "function safeBatchTransferFrom(address from, address to, uint256[] ids, uint256[] amounts, bytes data)", "function setFallbackHandler(address handler)", "function diamondCut((address facetAddress, uint8 action, bytes4[] functionSelectors)[] _diamondCut, address _init, bytes _calldata)",
+  "function requestWithdrawals(uint256[] _amounts, address _owner)", "function requestWithdrawalsWstETH(uint256[] _amounts, address _owner)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
