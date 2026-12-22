@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.2.1";
+const VERSION = "2.2.2";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -674,6 +674,13 @@ async function preflight(p, full) {
       if (isZero32 || (toAddr && isBurnA(toAddr))) addCode(2, pre + "LayerZero OFT send() bridges tokens to zero/burn recipient " + rawB32, "OFT_BURN_RECIPIENT");
       else if (toAddr && txFrom && toAddr !== txFrom && !lookupKnownProtocol(toAddr)) addCode(2, pre + "LayerZero OFT send() bridges tokens to third-party recipient " + toAddr + " (cross-chain hijack risk)", "OFT_THIRD_PARTY_RECIPIENT");
       if (minAmt === 0n) addCode(1, pre + "LayerZero OFT send() sets minAmountLD=0 (zero bridge slippage protection)", "BRIDGE_ZERO_SLIPPAGE");
+    } else if (fn === "borrow" && a.length === 5) {
+      const ob = lc(String(a[4] || ""));
+      if (nested) addCode(2, pre + "Aave V3 borrow() opens debt against collateral inside a batch call", "NESTED_AAVE_BORROW");
+      else if (txFrom && ob && ob !== txFrom && !lookupKnownProtocol(ob)) addCode(1, "Aave V3 borrow() borrows on behalf of third-party account " + ob, "AAVE_BORROW_ON_BEHALF_OF");
+    } else if (fn === "setPreSignature" && a.length === 2 && (a[1] === true || String(a[1]) === "true")) {
+      if (nested) addCode(2, pre + "CoW Protocol setPreSignature(true) authorizes an off-chain swap order inside a batch call", "NESTED_COW_PRESIGNATURE");
+      else addCode(1, "CoW Protocol setPreSignature(true) authorizes an on-chain pre-signed swap order — verify orderUid", "COW_ONCHAIN_PRESIGNATURE");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2234,6 +2241,7 @@ const DEC_ABI = parseAbi([
   "function depositV3(address depositor, address recipient, address inputToken, address outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, address exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityDeadline, bytes message)",
   "function enableModule(address module)", "function setGuard(address guard)", "function addOwnerWithThreshold(address owner, uint256 _threshold)", "function swapOwner(address prevOwner, address oldOwner, address newOwner)",
   "function withdraw(address asset, uint256 amount, address to)", "function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)",
+  "function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)", "function setPreSignature(bytes orderUid, bool signed)",
   "function delegateTo(address operator, (bytes signature, uint256 expiry) approverSignatureAndExpiry, bytes32 approverSalt)", "function withdrawTo(address to, uint256 amount)",
   "function changeAdmin(address newAdmin)", "function upgradeAndCall(address proxy, address implementation, bytes data)",
   "function sweepToken(address token, uint256 amountMinimum, address recipient)", "function unwrapWETH9(uint256 amountMinimum, address recipient)",
