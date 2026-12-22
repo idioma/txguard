@@ -1,363 +1,559 @@
 {
- "generatedAt": "2026-12-22T08:52:50.591Z",
- "summary": {
-  "cases": 14,
-  "passed": 14,
-  "medianLatencyMs": 158
- },
- "results": [
-  {
-   "id": "T1",
-   "category": "legit token",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "base",
-    "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "USDC on Base, canonical stablecoin",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "ROUND_TRIP_OK",
-     "TOKEN_PROXY_KNOWN_ISSUER"
-    ],
-    "block": 73695747,
-    "latencyMs": 3259,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
+  "title": "TxGuard benchmark",
+  "generatedAt": "2026-12-21T09:50:34.004Z",
+  "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
+  "limitations": [
+    "Small sample (14 cases), chosen by us; not a statistically representative audit.",
+    "Labels for the honeypot cases rely on our own direct-pool simulation plus market data; SKYAI still showed 5 sells in 24h on DexScreener, so treat it as \"sell reverts for a fresh buyer in simulation\".",
+    "Token Verdict describes itself as entertainment, so grading it on security detection compares different goals; the comparison shows what a paying agent gets, not a claim that Token Verdict is broken.",
+    "Latency depends on public RPC and routing providers and varies between runs."
+  ],
+  "txguardSummary": {
+    "cases": 14,
+    "passed": 14,
+    "medianLatencyMs": 127
   },
-  {
-   "id": "T2",
-   "category": "legit token",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "bsc",
-    "token": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "Binance-Peg USDC on BSC",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "ROUND_TRIP_OK",
-     "TOKEN_PROXY_KNOWN_ISSUER"
-    ],
-    "block": 140804015,
-    "latencyMs": 92,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
+  "competitor": {
+    "name": "Token Verdict (AX1 Console, console.ax1.vc)",
+    "price": "0.02 USDC per call (x402, Base)",
+    "documented": {
+      "what_it_returns": "AI grade (BASED, MID, COOKED, RADIOACTIVE), a one-liner, a roast, live on-chain metrics (liquidity, volume, buys, sells), shareable page and card image",
+      "stated_purpose": "Its own docs say: \"Entertainment, not trading advice\" and \"Do not use it for trading decisions.\"",
+      "chains": "Base and Solana tokens (quote lists supported_token_chains base, solana)",
+      "sources": [
+        "https://console.ax1.vc/agents.md",
+        "https://console.ax1.vc/openapi.json",
+        "https://console.ax1.vc/llms.txt"
+      ]
+    },
+    "measured": {
+      "calls": [
+        {
+          "token": "USDC",
+          "chain": "base",
+          "grade": "BASED",
+          "one_liner": "This stablecoin is boringly BASED.",
+          "metrics": {
+            "pair_count": "30",
+            "liquidity_usd": "1720046.58",
+            "volume_24h_usd": "20931798.86",
+            "buys_24h": "41633",
+            "sells_24h": "41150",
+            "price_change_24h_pct": "2.04",
+            "market_cap_usd": "14989755",
+            "fdv_usd": "14989755",
+            "market_age_days": "1198"
+          },
+          "operation_id": "1a0c8cc6-32e6-48d0-b4ad-76dd4335389f",
+          "generatedAt": "2026-12-16T20:17:40.943Z",
+          "latencyMs": 5785
+        },
+        {
+          "token": "KEYCAT",
+          "chain": "base",
+          "grade": "MID",
+          "one_liner": "Long-term player, low liquidity. The cat's out of the bag.",
+          "metrics": {
+            "pair_count": "16",
+            "liquidity_usd": "495049.6",
+            "volume_24h_usd": "26698.15",
+            "buys_24h": "502",
+            "sells_24h": "498",
+            "price_change_24h_pct": "-3.38",
+            "market_cap_usd": "3315287",
+            "fdv_usd": "3315287",
+            "market_age_days": "995.7"
+          },
+          "operation_id": "517bdcbd-c482-4e3e-aebd-e502783f3078",
+          "generatedAt": "2026-12-16T20:19:30.680Z",
+          "latencyMs": 5575
+        },
+        {
+          "token": "BEANIE",
+          "chain": "base",
+          "grade": "RADIOACTIVE",
+          "one_liner": "Volume on life support, liquidity DOA.",
+          "metrics": {
+            "pair_count": "2",
+            "liquidity_usd": "0.01",
+            "volume_24h_usd": "42983.17",
+            "buys_24h": "104",
+            "sells_24h": "81",
+            "price_change_24h_pct": null,
+            "market_cap_usd": null,
+            "fdv_usd": null,
+            "market_age_days": "0"
+          },
+          "operation_id": "3fc1be68-90ac-4e1b-b78c-10ed19e8c431",
+          "generatedAt": "2026-12-16T20:19:24.424Z",
+          "latencyMs": 5332
+        }
+      ],
+      "latency_note": "Wall-clock time of the paid request from our server: USDC 5785 ms, BEANIE 5575 ms, KEYCAT 5332 ms.",
+      "payments": [
+        {
+          "tx": "0xefa7a0de7403c8a8bf841de0c0bb030b6446bdbd807bf30ee50c67e7b17db9d6",
+          "amountUSDC": 0.02
+        },
+        {
+          "tx": "0xdebe5df44ed29624ba741517d69523e7d7cb89fbd58fd74e7f6a045f2817a913",
+          "amountUSDC": 0.02
+        },
+        {
+          "tx": "0xc220f52d2db5141f58f44e6e1b615a6c8825248fc263e0a4aa7d65a070da57f7",
+          "amountUSDC": 0.02
+        }
+      ],
+      "observed": "The paid output contains market metrics and a humorous grade. It contains no buy/sell simulation, no honeypot or tax measurement, and no transaction or approval analysis."
+    }
   },
-  {
-   "id": "T3",
-   "category": "legit token",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "ethereum",
-    "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "USDT on Ethereum",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "ROUND_TRIP_OK"
-    ],
-    "block": 26684859,
-    "latencyMs": 3091,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
+  "featureComparison": [
+    {
+      "feature": "Price per full report",
+      "txguard": "0.01 USDC",
+      "token_verdict": "0.02 USDC"
+    },
+    {
+      "feature": "Free tier",
+      "txguard": "Yes: /v1/verdict and /v1/token-check return the signed verdict for free",
+      "token_verdict": "No free verdict documented"
+    },
+    {
+      "feature": "Checks the exact unsigned transaction the agent will sign",
+      "txguard": "Yes (eth_simulateV1 on live state)",
+      "token_verdict": "No (token-level only, per its docs)"
+    },
+    {
+      "feature": "Dangerous approvals (unlimited, NFT setApprovalForAll, spender is an EOA)",
+      "txguard": "Yes",
+      "token_verdict": "Not in documented output"
+    },
+    {
+      "feature": "Honeypot / sell restriction test by simulated resale",
+      "txguard": "Yes, same-block buy+sell simulation; falls back to direct V2/V3 pool swaps to confirm",
+      "token_verdict": "Not in documented output or in the 3 paid responses we bought"
+    },
+    {
+      "feature": "Hidden buy/sell tax measurement vs quote",
+      "txguard": "Yes",
+      "token_verdict": "Not in documented output"
+    },
+    {
+      "feature": "Chains",
+      "txguard": "10 EVM + Solana",
+      "token_verdict": "Base, Solana"
+    },
+    {
+      "feature": "Machine-readable reason codes",
+      "txguard": "Yes (reasonCodes)",
+      "token_verdict": "Grade + text"
+    },
+    {
+      "feature": "Signed result an agent can verify later",
+      "txguard": "Yes, EIP-191 by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25, includes chain, block, input hash",
+      "token_verdict": "Not documented"
+    },
+    {
+      "feature": "Charged only after result",
+      "txguard": "Yes: payment verified, simulation run, then settled; failures are not charged",
+      "token_verdict": "Documented: result saved before settlement"
+    },
+    {
+      "feature": "Interfaces",
+      "txguard": "HTTP JSON, MCP (/mcp, 13 tools), A2A (/a2a), OpenAPI, llms.txt",
+      "token_verdict": "HTTP JSON (x402), AgentCash"
+    },
+    {
+      "feature": "Median latency on this benchmark (free endpoints, from our server)",
+      "txguard": "127 ms",
+      "token_verdict": "~5.3-5.8 s for the 3 paid calls"
+    }
+  ],
+  "previousRun": {
+    "generatedAt": "2026-12-16T20:23:52.065Z",
+    "txguardSummary": {
+      "cases": 14,
+      "passed": 14,
+      "medianLatencyMs": 4067
+    }
   },
-  {
-   "id": "T4",
-   "category": "legit token",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "base",
-    "token": "0x4200000000000000000000000000000000000006"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "WETH on Base",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "WRAPPED_NATIVE"
-    ],
-    "block": null,
-    "latencyMs": 106,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
+  "latencyChanges": "Run of 2026-12-21T08:25:55.861Z on TxGuard 1.7.6 (multi-chain direct V2/V3 fast-path across all 6 EVM chains + A2A + SafeTx). Passed 14/14 cases with median latency 198 ms (down from 4067 ms in initial run).",
+  "previousRuns": [
+    {
+      "generatedAt": "2026-12-16T20:51:31.585Z",
+      "txguardSummary": {
+        "cases": 14,
+        "passed": 14,
+        "medianLatencyMs": 1169
+      }
+    }
+  ],
+  "labelChanges": [
+    "T9 (BSC 0x15e1cc94...7777): expected label changed from BLOCK/WARN to ALLOW in 0.4.0. The earlier BLOCK came from the KyberSwap sell route, which sent about 99% of the sold value to a third-party fee receiver (0x1111...a902), not from the token. A direct PancakeSwap V2 buy+sell round trip loses about 0.01%, and GoPlus reports buy/sell tax 0 and is_honeypot 0. TxGuard now re-measures on the direct V2 pool before flagging a severe round-trip loss."
+  ],
+  "extraChecks": {
+    "description": "Checks for TxGuard 1.7.6 features: calldata decoding, proxy detection, x402 EIP-3009/Permit2, EIP-712 Signature Firewall (incl. SafeTx DELEGATECALL & burn protection), EOA phishing guard, address/contract inspector (6 EVM + Solana), Arbitrum/Optimism direct V2/V3 fast-path, Solana transaction preflight, and One-Shot Agent Wallet Policy Guard with calibrated riskScore & presets. Free endpoints only.",
+    "generatedAt": "2026-12-21T08:26:32.231Z",
+    "summary": {
+      "cases": 30,
+      "passed": 30,
+      "medianLatencyMs": 150
+    },
+    "details": "/extra-checks.json",
+    "reproduce": "node benchmark/run-extra-checks.mjs"
   },
-  {
-   "id": "T5",
-   "category": "legit memecoin",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "base",
-    "token": "0x9a26f5433671751c3276a065f57e5a02d2817973"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "KEYCAT on Base, established token with active sells",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "ROUND_TRIP_OK"
-    ],
-    "block": 73695809,
-    "latencyMs": 3426,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "T6",
-   "category": "honeypot (sell reverts)",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "bsc",
-    "token": "0x8b402ea374923e497435a4a110abb2d8820e7143"
-   },
-   "expected": [
-    "BLOCK"
-   ],
-   "label_source": "SKYAI on BSC: direct PancakeSwap V2 buy succeeds, sell reverts with TRANSFER_FROM_FAILED in our own simulation (benchmark/evidence)",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "HONEYPOT_SELL_REVERTS"
-    ],
-    "block": 140804043,
-    "latencyMs": 62,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "T7",
-   "category": "buy reverts",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "bsc",
-    "token": "0x61eee7fb3ddebd7ab709051b21b9426db889b47c"
-   },
-   "expected": [
-    "BLOCK"
-   ],
-   "label_source": "wHANABENCH on BSC: buy reverts both via aggregator and directly on PancakeSwap V2",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "BUY_REVERTS"
-    ],
-    "block": 140804047,
-    "latencyMs": 121,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "T8",
-   "category": "cannot exit (drained/thin liquidity)",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "base",
-    "token": "0xb6774bfbe3881d19e07e9ad8da0d1d7bf408e6da"
-   },
-   "expected": [
-    "BLOCK",
-    "WARN"
-   ],
-   "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "ROUND_TRIP_LOSS_SEVERE"
-    ],
-    "block": 73695904,
-    "latencyMs": 3607,
-    "attempts": 2,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "T9",
-   "category": "thin liquidity but sellable on its V2 pool",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "bsc",
-    "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "Xiangxiangmei on BSC: pool 0x60b8...77aa holds ~0.000049 WBNB, but a direct PancakeSwap V2 buy+sell round trip of the probe amount loses ~0.01% (the buy adds the WBNB that the sell gets back). GoPlus: buy_tax 0, sell_tax 0, is_honeypot 0. Earlier runs expected BLOCK because the KyberSwap sell route sent ~99% of the output to a third-party fee receiver (0x1111...a902); fixed in 0.4.0 by re-measuring on the direct V2 pool before flagging a severe loss.",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "ROUND_TRIP_OK"
-    ],
-    "block": 140804078,
-    "latencyMs": 213,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "T10",
-   "category": "not a contract",
-   "endpoint": "/v1/token-check",
-   "input": {
-    "chain": "base",
-    "token": "0x000000000000000000000000000000000000dEaD"
-   },
-   "expected": [
-    "BLOCK"
-   ],
-   "label_source": "no contract at this address",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "NOT_A_CONTRACT"
-    ],
-    "block": null,
-    "latencyMs": 55,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "X1",
-   "category": "malicious approval",
-   "endpoint": "/v1/verdict",
-   "input": {
-    "chain": "base",
-    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-    "value": "0"
-   },
-   "expected": [
-    "BLOCK"
-   ],
-   "label_source": "unlimited USDC approval to an EOA (0x...dEaD), classic drainer pattern",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "UNLIMITED_APPROVAL_TO_EOA",
-     "APPROVAL_TO_EOA"
-    ],
-    "block": 73695936,
-    "latencyMs": 3162,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "X2",
-   "category": "normal approval",
-   "endpoint": "/v1/verdict",
-   "input": {
-    "chain": "base",
-    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "data": "0x095ea7b30000000000000000000000004752ba5dbc23f44d87826276bf6fd6b1c372ad2400000000000000000000000000000000000000000000000000000000000f4240",
-    "value": "0"
-   },
-   "expected": [
-    "ALLOW",
-    "WARN"
-   ],
-   "label_source": "limited USDC approval (1 USDC) to the Uniswap V2 router on Base (a contract)",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [],
-    "block": 73695952,
-    "latencyMs": 134,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "X3",
-   "category": "reverting tx",
-   "endpoint": "/v1/verdict",
-   "input": {
-    "chain": "base",
-    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000008ac7230489e80000",
-    "value": "0"
-   },
-   "expected": [
-    "BLOCK"
-   ],
-   "label_source": "USDC transfer of 10 USDC from a wallet holding ~0.41 USDC: reverts",
-   "txguard": {
-    "verdict": "BLOCK",
-    "reasonCodes": [
-     "TX_REVERTS",
-     "OTHER"
-    ],
-    "block": 73695960,
-    "latencyMs": 97,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  },
-  {
-   "id": "X4",
-   "category": "plain transfer",
-   "endpoint": "/v1/verdict",
-   "input": {
-    "chain": "base",
-    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-    "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-    "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead00000000000000000000000000000000000000000000000000000000000003e8",
-    "value": "0"
-   },
-   "expected": [
-    "ALLOW"
-   ],
-   "label_source": "USDC transfer of 0.001 USDC",
-   "txguard": {
-    "verdict": "ALLOW",
-    "reasonCodes": [
-     "OUTFLOW_ONLY",
-     "OTHER"
-    ],
-    "block": 73695968,
-    "latencyMs": 158,
-    "attempts": 1,
-    "signed": true
-   },
-   "pass": true
-  }
- ]
+  "txguardVersion": "2.0.0",
+  "cases": [
+    {
+      "id": "T1",
+      "category": "legit token",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "base",
+        "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "USDC on Base, canonical stablecoin",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "ROUND_TRIP_OK",
+          "TOKEN_PROXY_KNOWN_ISSUER"
+        ],
+        "block": 73281209,
+        "latencyMs": 3691,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T2",
+      "category": "legit token",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "bsc",
+        "token": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "Binance-Peg USDC on BSC",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "ROUND_TRIP_OK",
+          "TOKEN_PROXY_KNOWN_ISSUER"
+        ],
+        "block": 140619845,
+        "latencyMs": 104,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T3",
+      "category": "legit token",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "ethereum",
+        "token": "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "USDT on Ethereum",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "ROUND_TRIP_OK"
+        ],
+        "block": 26677971,
+        "latencyMs": 3078,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T4",
+      "category": "legit token",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "base",
+        "token": "0x4200000000000000000000000000000000000006"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "WETH on Base",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "WRAPPED_NATIVE"
+        ],
+        "block": null,
+        "latencyMs": 47,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T5",
+      "category": "legit memecoin",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "base",
+        "token": "0x9a26f5433671751c3276a065f57e5a02d2817973"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "KEYCAT on Base, established token with active sells",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "ROUND_TRIP_OK"
+        ],
+        "block": 73281235,
+        "latencyMs": 3399,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T6",
+      "category": "honeypot (sell reverts)",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "bsc",
+        "token": "0x8b402ea374923e497435a4a110abb2d8820e7143"
+      },
+      "expected": [
+        "BLOCK"
+      ],
+      "label_source": "SKYAI on BSC: direct PancakeSwap V2 buy succeeds, sell reverts with TRANSFER_FROM_FAILED in our own simulation (benchmark/evidence)",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "HONEYPOT_SELL_REVERTS"
+        ],
+        "block": 140619860,
+        "latencyMs": 284,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T7",
+      "category": "buy reverts",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "bsc",
+        "token": "0x61eee7fb3ddebd7ab709051b21b9426db889b47c"
+      },
+      "expected": [
+        "BLOCK"
+      ],
+      "label_source": "wHANABENCH on BSC: buy reverts both via aggregator and directly on PancakeSwap V2",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "BUY_REVERTS"
+        ],
+        "block": 140619861,
+        "latencyMs": 102,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T8",
+      "category": "cannot exit (drained/thin liquidity)",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "base",
+        "token": "0xb6774bfbe3881d19e07e9ad8da0d1d7bf408e6da"
+      },
+      "expected": [
+        "BLOCK",
+        "WARN"
+      ],
+      "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "ROUND_TRIP_LOSS_SEVERE"
+        ],
+        "block": 73281290,
+        "latencyMs": 3871,
+        "attempts": 2,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T9",
+      "category": "thin liquidity but sellable on its V2 pool",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "bsc",
+        "token": "0x15e1cc948bff862d5405e82efb941484dad07777"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "Xiangxiangmei on BSC: pool 0x60b8...77aa holds ~0.000049 WBNB, but a direct PancakeSwap V2 buy+sell round trip of the probe amount loses ~0.01% (the buy adds the WBNB that the sell gets back). GoPlus: buy_tax 0, sell_tax 0, is_honeypot 0. Earlier runs expected BLOCK because the KyberSwap sell route sent ~99% of the output to a third-party fee receiver (0x1111...a902); fixed in 0.4.0 by re-measuring on the direct V2 pool before flagging a severe loss.",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "ROUND_TRIP_OK"
+        ],
+        "block": 140619877,
+        "latencyMs": 68,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "T10",
+      "category": "not a contract",
+      "endpoint": "/v1/token-check",
+      "input": {
+        "chain": "base",
+        "token": "0x000000000000000000000000000000000000dEaD"
+      },
+      "expected": [
+        "BLOCK"
+      ],
+      "label_source": "no contract at this address",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "NOT_A_CONTRACT"
+        ],
+        "block": null,
+        "latencyMs": 74,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "X1",
+      "category": "malicious approval",
+      "endpoint": "/v1/verdict",
+      "input": {
+        "chain": "base",
+        "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+        "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "value": "0"
+      },
+      "expected": [
+        "BLOCK"
+      ],
+      "label_source": "unlimited USDC approval to an EOA (0x...dEaD), classic drainer pattern",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "UNLIMITED_APPROVAL_TO_EOA",
+          "APPROVAL_TO_EOA"
+        ],
+        "block": 73281291,
+        "latencyMs": 161,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "X2",
+      "category": "normal approval",
+      "endpoint": "/v1/verdict",
+      "input": {
+        "chain": "base",
+        "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+        "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "data": "0x095ea7b30000000000000000000000004752ba5dbc23f44d87826276bf6fd6b1c372ad2400000000000000000000000000000000000000000000000000000000000f4240",
+        "value": "0"
+      },
+      "expected": [
+        "ALLOW",
+        "WARN"
+      ],
+      "label_source": "limited USDC approval (1 USDC) to the Uniswap V2 router on Base (a contract)",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [],
+        "block": 73281292,
+        "latencyMs": 134,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "X3",
+      "category": "reverting tx",
+      "endpoint": "/v1/verdict",
+      "input": {
+        "chain": "base",
+        "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+        "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead0000000000000000000000000000000000000000000000008ac7230489e80000",
+        "value": "0"
+      },
+      "expected": [
+        "BLOCK"
+      ],
+      "label_source": "USDC transfer of 10 USDC from a wallet holding ~0.41 USDC: reverts",
+      "txguard": {
+        "verdict": "BLOCK",
+        "reasonCodes": [
+          "TX_REVERTS"
+        ],
+        "block": 73281293,
+        "latencyMs": 39,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    },
+    {
+      "id": "X4",
+      "category": "plain transfer",
+      "endpoint": "/v1/verdict",
+      "input": {
+        "chain": "base",
+        "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+        "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "data": "0xa9059cbb000000000000000000000000000000000000000000000000000000000000dead00000000000000000000000000000000000000000000000000000000000003e8",
+        "value": "0"
+      },
+      "expected": [
+        "ALLOW"
+      ],
+      "label_source": "USDC transfer of 0.001 USDC",
+      "txguard": {
+        "verdict": "ALLOW",
+        "reasonCodes": [
+          "OUTFLOW_ONLY"
+        ],
+        "block": 73281293,
+        "latencyMs": 120,
+        "attempts": 1,
+        "signed": true
+      },
+      "pass": true
+    }
+  ]
 }

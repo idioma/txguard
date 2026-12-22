@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.9";
+const VERSION = "2.0.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -483,7 +483,11 @@ async function preflight(p, full) {
     if (!node || typeof node !== "object" || depth > 5) return;
     const fn = node.function; const a = Array.isArray(node.args) ? node.args : (node.args && typeof node.args === "object" ? Object.values(node.args) : []);
     const pre = nested ? "Nested batch call: " : "";
-    if (fn === "approveDelegation" && a.length === 2) {
+    if ((fn === "allow" || fn === "setAuthorization") && a.length === 2 && (a[1] === true || String(a[1]) === "true")) {
+      const mgr = lc(String(a[0] || ""));
+      if (isBurnA(mgr)) addCode(2, pre + fn + "() authorizes zero/burn lending manager " + mgr, "LENDING_AUTH_BURN_MANAGER");
+      else if (mgr && !lookupKnownProtocol(mgr)) addCode(2, pre + fn + "() grants full lending-position control (Compound V3 / Morpho Blue) to unverified manager " + mgr + " (can borrow/withdraw all collateral)", fn === "allow" ? "COMPOUND_COMET_ALLOW_UNKNOWN" : "MORPHO_SET_AUTHORIZATION_UNKNOWN");
+    } else if (fn === "approveDelegation" && a.length === 2) {
       const del = lc(String(a[0] || "")); let amt = 0n; try { amt = /^unlimited/i.test(String(a[1])) ? (1n << 256n) - 1n : BigInt(String(a[1])); } catch {}
       if (isBurnA(del)) addCode(2, pre + "approveDelegation() delegates Aave credit (borrowing power) to zero/burn address " + del, "CREDIT_DELEGATION_BURN");
       else if (amt >= (1n << 128n) && !lookupKnownProtocol(del)) addCode(2, pre + "approveDelegation() grants UNLIMITED Aave credit delegation to unverified delegatee " + del + " (they can borrow against your collateral)", "CREDIT_DELEGATION_UNLIMITED");
@@ -1665,7 +1669,7 @@ async function typedDataCheck(b) {
     } else if (sel && ADMIN_SELECTORS.has(sel)) {
       bump(1, "META_TX_ADMIN_CALL", "ForwardRequest embeds an admin privilege call (" + sel + ") — verify contract authority before signing");
     }
-  } else if (pt === "Order" && (msg.sellToken !== undefined || msg.buyToken !== undefined)) {
+  } else if ((pt === "Order" || pt === "GPv2Order") && (msg.sellToken !== undefined || msg.buyToken !== undefined)) {
     const sellTok = isAddr(msg.sellToken) ? lc(msg.sellToken) : null;
     const buyTok = isAddr(msg.buyToken) ? lc(msg.buyToken) : null;
     const rec = isAddr(msg.receiver) ? lc(msg.receiver) : null;
@@ -1973,6 +1977,7 @@ const DEC_ABI = parseAbi([
   "function deposit()", "function withdraw(uint256 wad)",
   "function multiSend(bytes transactions)", "function execute(bytes32 mode, bytes executionCalldata)",
   "function approveDelegation(address delegatee, uint256 amount)",
+  "function allow(address manager, bool isAllowed)", "function setAuthorization(address authorized, bool newIsAuthorized)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
