@@ -1,11 +1,11 @@
 import { privateKeyToAccount } from "viem/accounts";
-import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress, decodeFunctionData, toFunctionSelector } from "viem";
+import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress, decodeFunctionData, decodeAbiParameters, toFunctionSelector } from "viem";
 // TxGuard: pre-sign transaction firewall for AI agents.
 // Simulates the EXACT unsigned tx an agent is about to sign (eth_simulateV1 on the live chain state), extracts real asset
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "1.9.4";
+const VERSION = "1.9.5";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -255,7 +255,21 @@ const KNOWN_PROTOCOLS = {
   "0x0000000071727de22e5e9d8baf0edac6f37da032": { name: "ERC-4337 EntryPoint v0.7", category: "account-abstraction" },
   "0x000000000000ad05ccc4f10045630fb830b95127": { name: "Blur Exchange", category: "nft-marketplace" },
   "0x0000000000e655fae4d56241588680f86e3b2377": { name: "LooksRare v2", category: "nft-marketplace" },
+  "0xa238cbeb142c10ef7ad8442c6d1f9e89e07e7761": { name: "Gnosis Safe MultiSend 1.3.0", category: "safe-batch" },
+  "0x40a2accbd92bca938b02010e17a5b8929b49130d": { name: "Gnosis Safe MultiSendCallOnly 1.3.0", category: "safe-batch" },
+  "0x9641d764fc13c8b624c04430c7356c1c7c8102e2": { name: "Safe MultiSendCallOnly 1.4.1", category: "safe-batch" },
 };
+// EIP-7702: delegated EOA code is exactly 0xef0100 || 20-byte delegate address (23 bytes)
+function parseEip7702Delegation(bytecode) {
+  if (typeof bytecode !== "string") return null;
+  const c = bytecode.toLowerCase();
+  if (c.length !== 48 || !c.startsWith("0xef0100")) return null;
+  const hex = c.slice(8);
+  if (!/^[0-9a-f]{40}$/.test(hex)) return null;
+  const delegateAddress = "0x" + hex;
+  const knownDelegate = lookupKnownProtocol(delegateAddress);
+  return { delegateAddress, isBurn: BURN_ADDRS.has(delegateAddress), knownDelegate: knownDelegate || null };
+}
 function lookupKnownProtocol(addr) {
   if (!addr || typeof addr !== "string") return null;
   return KNOWN_PROTOCOLS[addr.toLowerCase()] || null;
@@ -371,6 +385,27 @@ async function preflight(p, full) {
     }
   };
   walkInner(out.decodedCall);
+  const walkDelegate = (node, depth = 0) => {
+    if (!node || depth > 4) return;
+    if (node.delegatecall === "SAFE_MULTISEND_DELEGATECALL" && !extraCodes.includes("SAFE_MULTISEND_DELEGATECALL")) {
+      const tg = (node.calls || []).filter((c) => c.operation === "DELEGATECALL").map((c) => c.to).slice(0, 3).join(", ");
+      bump(2, "Safe multiSend batch contains a DELEGATECALL entry (target " + (tg || "unknown") + "): it runs foreign code with full control of the Safe");
+      extraCodes.push("SAFE_MULTISEND_DELEGATECALL");
+    }
+    if (node.delegatecall === "ERC7579_DELEGATECALL" && !extraCodes.includes("ERC7579_DELEGATECALL")) {
+      bump(2, "ERC-7579 execute() uses callType 0xff (DELEGATECALL) to " + ((node.calls || [])[0]?.to || "unknown") + ": the smart account would run foreign code in its own storage context");
+      extraCodes.push("ERC7579_DELEGATECALL");
+    }
+    for (const c of node.calls || []) walkDelegate(c, depth + 1);
+  };
+  walkDelegate(out.decodedCall);
+  const d7702 = parseEip7702Delegation(code);
+  if (d7702) {
+    out.eip7702Delegation = d7702;
+    if (d7702.isBurn) { bump(2, "target " + tx.to + " is an EIP-7702 delegated EOA pointing at zero/burn address " + d7702.delegateAddress); extraCodes.push("EIP7702_DELEGATED_TO_BURN"); }
+    else if (d7702.knownDelegate) bump(0, "target " + tx.to + " is an EIP-7702 delegated EOA using known delegate " + d7702.delegateAddress + " (" + d7702.knownDelegate.name + ")");
+    else { bump(1, "target " + tx.to + " is an EIP-7702 delegated EOA whose code is an unverified delegate " + d7702.delegateAddress); extraCodes.push("EIP7702_DELEGATED_UNVERIFIED"); }
+  }
   if (Array.isArray(p.authorizationList) && p.authorizationList.length > 0) {
     const auths = [];
     for (const au of p.authorizationList.slice(0, 10)) {
@@ -407,6 +442,12 @@ async function preflight(p, full) {
   for (const x of out.approvals) {
     const isEoa = x.spenderIsContract === false;
     const spProto = lookupKnownProtocol(x.spender);
+    const sp7702 = parseEip7702Delegation(codes[x.spender]);
+    if (sp7702) {
+      x.spenderEip7702Delegate = sp7702.delegateAddress;
+      if (sp7702.isBurn) { bump(2, "approval spender " + x.spender + " is an EIP-7702 delegated EOA pointing at zero/burn address " + sp7702.delegateAddress); extraCodes.push("EIP7702_DELEGATED_TO_BURN"); }
+      else if (!sp7702.knownDelegate) { bump(1, "approval spender " + x.spender + " is an EIP-7702 delegated EOA with unverified delegate " + sp7702.delegateAddress); extraCodes.push("EIP7702_DELEGATED_UNVERIFIED"); }
+    }
     if (spProto && !out.knownProtocol) out.knownProtocol = spProto;
     if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : (spProto ? 0 : 1), "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : "")));
     else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : (spProto ? 0 : 1), "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : " (consider approving only the amount needed)")));
@@ -1651,6 +1692,14 @@ async function addressCheck(b) {
   const knownProto = lookupKnownProtocol(addr);
   const known = KNOWN_ISSUERS[chain + ":" + addr] || KNOWN_GLOBAL_CONTRACTS[addr] || knownProto?.name || null;
 
+  const a7702 = parseEip7702Delegation(code);
+  if (a7702) {
+    const base7702 = { chain, chainId: CHAINS[chain].id, address: addr, isContract: false, isDelegatedEoa: true, delegateAddress: a7702.delegateAddress, eip7702Delegation: a7702, bytecodeSize: 23, knownLabel: known, proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };
+    if (a7702.isBurn) bump(2, "EIP7702_DELEGATED_TO_BURN", "EIP-7702 delegated EOA whose delegate is zero/burn address " + a7702.delegateAddress);
+    else if (a7702.knownDelegate) bump(0, "EIP7702_DELEGATED_KNOWN", "EIP-7702 delegated EOA using known delegate " + a7702.delegateAddress + " (" + a7702.knownDelegate.name + ")");
+    else bump(1, "EIP7702_DELEGATED_UNVERIFIED", "EIP-7702 delegated EOA with unverified delegate " + a7702.delegateAddress + " (delegate code controls this account)");
+    return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, ...base7702 };
+  }
   if (BURN_ADDRS.has(addr)) {
     bump(1, "BURN_ADDRESS", "known zero or burn address — any funds sent here are permanently lost");
     return { verdict: "WARN", findings: 1, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract, bytecodeSize, knownLabel: "Burn / Zero Address", proxy: { isProxy: false }, hasSelfdestruct: false, service: "TxGuard " + VERSION };
@@ -1740,6 +1789,7 @@ const DEC_ABI = parseAbi([
   "function upgradeTo(address newImplementation)", "function upgradeToAndCall(address newImplementation, bytes data)",
   "function grantRole(bytes32 role, address account)", "function revokeRole(bytes32 role, address account)",
   "function deposit()", "function withdraw(uint256 wad)",
+  "function multiSend(bytes transactions)", "function execute(bytes32 mode, bytes executionCalldata)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
 // selectors shared by different functions: never guess
@@ -1758,22 +1808,67 @@ function decodeOne(to, data, depth, budget) {
   let dec; try { dec = decodeFunctionData({ abi: [cands[0]], data: d }); } catch { node.kind = "unknown"; node.signature = fmtSig(cands[0]); node.summary = "selector matches " + fmtSig(cands[0]) + " but the arguments could not be decoded"; return node; }
   const f = cands[0], a = dec.args || [];
   node.kind = "decoded"; node.signature = fmtSig(f); node.function = f.name; node.args = short(a);
-  let inner = null, innerTargets = null;
+  let inner = null, innerTargets = null, innerMeta = null;
   if (f.name === "multicall") { inner = a[a.length - 1]; }
   else if (f.name === "aggregate" || f.name === "tryAggregate") { const cs = f.name === "aggregate" ? a[0] : a[1]; inner = cs.map((c) => c.callData); innerTargets = cs.map((c) => c.target); }
   else if (f.name === "aggregate3" || f.name === "aggregate3Value") { inner = a[0].map((c) => c.callData); innerTargets = cs3(a[0]); }
   else if (f.name === "executeBatch" && Array.isArray(a[0]) && Array.isArray(a[1])) { inner = a[1]; innerTargets = a[0]; }
   else if (f.name === "handleOps" && Array.isArray(a[0])) { inner = a[0].map((op) => op.callData || "0x"); innerTargets = a[0].map((op) => op.sender || to); }
-  if (f.name === "execute") { node.note = "Universal Router command bytes are not unwrapped; see the simulation result for actual asset changes"; }
+  else if (f.name === "multiSend") {
+    const ms = parseSafeMultiSend(a[0]);
+    node.safeMultiSend = { entries: ms.entries.length, malformed: ms.malformed };
+    if (ms.entries.some((e) => e.operation === 1)) node.delegatecall = "SAFE_MULTISEND_DELEGATECALL";
+    inner = ms.entries.map((e) => e.data); innerTargets = ms.entries.map((e) => e.to); innerMeta = ms.entries.map((e) => ({ operation: e.operation === 1 ? "DELEGATECALL" : "CALL", value: e.value }));
+  }
+  else if (f.name === "execute" && f.inputs[0].type === "bytes32") {
+    const r7579 = parseErc7579Execution(a[0], a[1]);
+    node.erc7579 = { callType: r7579.callType, malformed: r7579.malformed };
+    if (r7579.callType === "delegatecall") node.delegatecall = "ERC7579_DELEGATECALL";
+    inner = r7579.calls.map((c) => c.data); innerTargets = r7579.calls.map((c) => c.target); innerMeta = r7579.calls.map((c) => ({ operation: r7579.callType === "delegatecall" ? "DELEGATECALL" : "CALL", value: c.value }));
+  }
+  if (f.name === "execute" && f.inputs[0].type === "bytes") { node.note = "Universal Router command bytes are not unwrapped; see the simulation result for actual asset changes"; }
   if (inner) {
     node.kind = "multicall";
     if (depth >= 3 || budget.n <= 0) { node.calls = []; node.note = "inner calls not unwrapped (depth/size limit)"; return node; }
-    node.calls = inner.slice(0, 20).map((c, i) => { budget.n--; return decodeOne(innerTargets ? innerTargets[i] : to, c, depth + 1, budget); });
+    node.calls = inner.slice(0, 20).map((c, i) => { budget.n--; const ch = decodeOne(innerTargets ? innerTargets[i] : to, c, depth + 1, budget); if (innerMeta && innerMeta[i]) Object.assign(ch, innerMeta[i]); return ch; });
     if (inner.length > 20) node.note = (inner.length - 20) + " more inner calls not shown";
   }
   return node;
 }
 const cs3 = (arr) => arr.map((c) => c.target);
+// Safe MultiSend packed format: [op 1B | to 20B | value 32B | len 32B | data len B]*
+function parseSafeMultiSend(bytesHex) {
+  const h = lc(typeof bytesHex === "string" ? bytesHex : "0x").replace(/^0x/, "");
+  const entries = []; let i = 0, malformed = false;
+  while (i < h.length && entries.length < 50) {
+    if (h.length - i < 170) { malformed = true; break; }
+    const operation = parseInt(h.slice(i, i + 2), 16); const to = "0x" + h.slice(i + 2, i + 42);
+    let value = 0n, len = 0n; try { value = BigInt("0x" + h.slice(i + 42, i + 106)); len = BigInt("0x" + h.slice(i + 106, i + 170)); } catch { malformed = true; break; }
+    i += 170;
+    if (len * 2n > BigInt(h.length - i)) { malformed = true; entries.push({ operation, to, value: value.toString(), data: "0x" }); break; }
+    const n = Number(len) * 2; entries.push({ operation, to, value: value.toString(), data: "0x" + h.slice(i, i + n) }); i += n;
+  }
+  return { entries, malformed };
+}
+// ERC-7579 execute(bytes32 mode, bytes executionCalldata)
+function parseErc7579Execution(mode, execHex) {
+  const m = lc(typeof mode === "string" ? mode : "0x").replace(/^0x/, "");
+  const ct = m.slice(0, 2); const h = lc(typeof execHex === "string" ? execHex : "0x").replace(/^0x/, "");
+  const out = { callType: ct === "00" ? "single" : ct === "01" ? "batch" : ct === "ff" ? "delegatecall" : "unknown(0x" + ct + ")", calls: [], malformed: false };
+  try {
+    if (ct === "00") {
+      if (h.length < 104) { out.malformed = true; return out; }
+      out.calls.push({ target: "0x" + h.slice(0, 40), value: BigInt("0x" + h.slice(40, 104)).toString(), data: "0x" + h.slice(104) });
+    } else if (ct === "ff") {
+      if (h.length < 40) { out.malformed = true; return out; }
+      out.calls.push({ target: "0x" + h.slice(0, 40), value: "0", data: "0x" + h.slice(40) });
+    } else if (ct === "01") {
+      const [arr] = decodeAbiParameters([{ type: "tuple[]", components: [{ name: "target", type: "address" }, { name: "value", type: "uint256" }, { name: "callData", type: "bytes" }] }], "0x" + h);
+      for (const c of arr.slice(0, 50)) out.calls.push({ target: lc(c.target), value: c.value.toString(), data: c.callData });
+    }
+  } catch { out.malformed = true; }
+  return out;
+}
 const fmtSig = (f) => f.name + "(" + f.inputs.map((i) => i.type.startsWith("tuple") ? "(" + (i.components || []).map((c) => c.type).join(",") + ")" + i.type.slice(5) : i.type).join(",") + ")";
 const PROXY_SLOTS = {
   eip1967Implementation: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc",
@@ -2699,4 +2794,4 @@ export default {
   },
 };
 
-export { preflight };
+export { preflight, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };

@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 1.9.4"));
+    assert.ok(body.includes("TxGuard 1.9.5"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "1.9.4");
+    assert.equal(j.version, "1.9.5");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "1.9.4");
+    assert.equal(card.version, "1.9.5");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "1.9.4");
+    assert.equal(j.serverInfo.version, "1.9.5");
     assert.equal(j.tools.length, 13);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "1.9.4");
+    assert.equal(h.version, "1.9.5");
     const info = await client.getInfo();
-    assert.equal(info.version, "1.9.4");
+    assert.equal(info.version, "1.9.5");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3200,7 +3200,7 @@ describe("v1.9.2 Permit2 on-chain approve() & 402 agent discovery hints", () => 
   });
 });
 
-describe("v1.9.4 recursive executeBatch/handleOps unwrapping & nested takeover defense", () => {
+describe("v1.9.5 recursive executeBatch/handleOps unwrapping & nested takeover defense", () => {
   it("unwraps executeBatch inner calls and BLOCKS hidden nested upgradeTo()", async () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
@@ -3240,3 +3240,90 @@ describe("v1.9.4 recursive executeBatch/handleOps unwrapping & nested takeover d
     } finally { globalThis.fetch = origFetch; }
   });
 });
+
+
+describe("v1.9.5 EIP-7702 delegation, Safe MultiSend & ERC-7579 execute firewall", async () => {
+  const { parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution } = await import("../src/index.js");
+  const { encodeAbiParameters } = await import("viem");
+  const h = (x, n) => x.replace(/^0x/, "").toLowerCase().padStart(n, "0");
+  const msEntry = (op, to, data, value = 0n) => h(op.toString(16), 2) + h(to, 40) + h(value.toString(16), 64) + h(((data.length - 2) / 2).toString(16), 64) + data.slice(2);
+  const ERC20 = parseAbi(["function approve(address,uint256)", "function transfer(address,uint256)", "function upgradeTo(address)"]);
+  const burnApprove = encodeFunctionData({ abi: ERC20, functionName: "approve", args: ["0x000000000000000000000000000000000000dEaD", 1n] });
+  const okTransfer = encodeFunctionData({ abi: ERC20, functionName: "transfer", args: ["0x2222222222222222222222222222222222222222", 1n] });
+  const upgrade = encodeFunctionData({ abi: ERC20, functionName: "upgradeTo", args: ["0x2222222222222222222222222222222222222222"] });
+  const mock = (code) => { const o = globalThis.fetch; globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x0", error: { message: "reverted" } }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: b.method === "eth_getCode" ? code : "0x" + "0".repeat(64) })); }; return () => { globalThis.fetch = o; }; };
+  const post = async (path, body) => { const r = await worker.fetch(new Request("https://txguard.test" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO }); assert.equal(r.status, 200); return r.json(); };
+  const tx = (data, to = "0x3333333333333333333333333333333333333333") => ({ chain: "base", from: "0x1111111111111111111111111111111111111111", to, data });
+
+  it("parseEip7702Delegation parses designator and rejects malformed code", () => {
+    const d = parseEip7702Delegation("0xef0100" + "ab".repeat(20));
+    assert.equal(d.delegateAddress, "0x" + "ab".repeat(20)); assert.equal(d.isBurn, false);
+    assert.equal(parseEip7702Delegation("0xef0100" + "00".repeat(20)).isBurn, true);
+    assert.ok(parseEip7702Delegation("0xef0100cA11bde05977b3631167028862bE2a173976CA11").knownDelegate);
+    for (const bad of [null, "0x", "0xef0100", "0xef0100" + "ab".repeat(19), "0xef0100" + "ab".repeat(21), "0x6080" + "ab".repeat(21), "0xef0100" + "zz".repeat(20)]) assert.equal(parseEip7702Delegation(bad), null);
+  });
+  it("address-check BLOCKS EIP-7702 delegation to burn address", async () => {
+    const u = mock("0xef0100" + "00".repeat(20));
+    try { const j = await post("/v1/address-check", { chain: "base", address: "0x4444444444444444444444444444444444444444" }); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("EIP7702_DELEGATED_TO_BURN")); assert.equal(j.isDelegatedEoa, true); } finally { u(); }
+  });
+  it("address-check WARNs on unverified EIP-7702 delegate and exposes delegateAddress", async () => {
+    const u = mock("0xef0100" + "be".repeat(20));
+    try { const j = await post("/v1/address-check", { chain: "base", address: "0x4444444444444444444444444444444444444444" }); assert.equal(j.verdict, "WARN"); assert.ok(j.reasonCodes.includes("EIP7702_DELEGATED_UNVERIFIED")); assert.equal(j.delegateAddress, "0x" + "be".repeat(20)); } finally { u(); }
+  });
+  it("address-check ALLOWs EIP-7702 delegate that is a known protocol", async () => {
+    const u = mock("0xef0100ca11bde05977b3631167028862be2a173976ca11");
+    try { const j = await post("/v1/address-check", { chain: "base", address: "0x4444444444444444444444444444444444444444" }); assert.equal(j.verdict, "ALLOW"); assert.ok(j.reasonCodes.includes("EIP7702_DELEGATED_KNOWN")); } finally { u(); }
+  });
+  it("verdict flags EIP-7702 delegated tx target (burn -> BLOCK, unknown -> WARN code)", async () => {
+    let u = mock("0xef0100" + "00".repeat(20));
+    try { const j = await post("/v1/verdict", tx("0x")); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("EIP7702_DELEGATED_TO_BURN")); } finally { u(); }
+    u = mock("0xef0100" + "be".repeat(20));
+    try { const j = await post("/v1/verdict", tx("0x")); assert.ok(j.reasonCodes.includes("EIP7702_DELEGATED_UNVERIFIED")); } finally { u(); }
+  });
+  it("Multicall3 aggregate3 / aggregate3Value / tryAggregate nested burn approval BLOCKED", async () => {
+    const MC = parseAbi(["function aggregate3((address,bool,bytes)[])", "function aggregate3Value((address,bool,uint256,bytes)[])", "function tryAggregate(bool,(address,bytes)[])", "function aggregate((address,bytes)[])"]);
+    const T = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const datas = [encodeFunctionData({ abi: MC, functionName: "aggregate3", args: [[[T, false, burnApprove]]] }), encodeFunctionData({ abi: MC, functionName: "aggregate3Value", args: [[[T, false, 0n, burnApprove]]] }), encodeFunctionData({ abi: MC, functionName: "tryAggregate", args: [false, [[T, burnApprove]]] }), encodeFunctionData({ abi: MC, functionName: "aggregate", args: [[[T, upgrade]]] })];
+    const u = mock("0x6000");
+    try { for (const [i, d] of datas.entries()) { const j = await post("/v1/verdict", tx(d, "0xcA11bde05977b3631167028862bE2a173976CA11")); assert.equal(j.verdict, "BLOCK"); assert.equal(j.decodedCall.kind, "multicall"); assert.ok(j.reasonCodes.includes(i === 3 ? "NESTED_ADMIN_OR_UPGRADE_CALL" : "NESTED_BURN_APPROVAL")); } } finally { u(); }
+  });
+  it("parseSafeMultiSend decodes packed entries and flags truncated input", () => {
+    const packed = "0x" + msEntry(0, "0x2222222222222222222222222222222222222222", okTransfer, 5n) + msEntry(1, "0x3333333333333333333333333333333333333333", "0x");
+    const r = parseSafeMultiSend(packed); assert.equal(r.entries.length, 2); assert.equal(r.entries[0].value, "5"); assert.equal(r.entries[1].operation, 1); assert.equal(r.malformed, false);
+    assert.equal(parseSafeMultiSend(packed.slice(0, 100)).malformed, true);
+    assert.equal(parseSafeMultiSend("0x" + msEntry(0, "0x22", okTransfer).slice(0, 200)).malformed, true);
+    assert.deepEqual(parseSafeMultiSend("0x").entries, []);
+  });
+  it("Safe multiSend with DELEGATECALL entry is BLOCKED; CALL-only safe batch passes", async () => {
+    const MS = parseAbi(["function multiSend(bytes)"]);
+    const bad = encodeFunctionData({ abi: MS, functionName: "multiSend", args: ["0x" + msEntry(0, "0x2222222222222222222222222222222222222222", okTransfer) + msEntry(1, "0x5555555555555555555555555555555555555555", "0x")] });
+    const good = encodeFunctionData({ abi: MS, functionName: "multiSend", args: ["0x" + msEntry(0, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", okTransfer)] });
+    const nested = encodeFunctionData({ abi: MS, functionName: "multiSend", args: ["0x" + msEntry(0, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", burnApprove)] });
+    const u = mock("0x6000");
+    try {
+      let j = await post("/v1/verdict", tx(bad, "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D")); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("SAFE_MULTISEND_DELEGATECALL")); assert.equal(j.decodedCall.calls[1].operation, "DELEGATECALL");
+      j = await post("/v1/verdict", tx(good, "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D")); assert.ok(!j.reasonCodes.includes("SAFE_MULTISEND_DELEGATECALL")); assert.equal(j.decodedCall.calls[0].function, "transfer");
+      j = await post("/v1/verdict", tx(nested, "0x40A2aCCbd92BCA938b02010E17A5b8929b49130D")); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("NESTED_BURN_APPROVAL"));
+      j = await post("/v1/verdict", tx("0x8d80ff0a" + "00".repeat(10))); assert.equal(j.decodedCall.kind, "unknown");
+    } finally { u(); }
+  });
+  it("ERC-7579 execute: single/batch unwrapped, delegatecall BLOCKED, malformed safe", async () => {
+    const EX = parseAbi(["function execute(bytes32,bytes)"]);
+    const mode = (ct) => "0x" + ct + "00".repeat(31);
+    const single = encodeFunctionData({ abi: EX, functionName: "execute", args: [mode("00"), "0x" + h("0x3333333333333333333333333333333333333333", 40) + h("0", 64) + upgrade.slice(2)] });
+    const batchCd = encodeAbiParameters([{ type: "tuple[]", components: [{ type: "address" }, { type: "uint256" }, { type: "bytes" }] }], [[["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 0n, okTransfer], ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 0n, burnApprove]]]);
+    const batch = encodeFunctionData({ abi: EX, functionName: "execute", args: [mode("01"), batchCd] });
+    const dc = encodeFunctionData({ abi: EX, functionName: "execute", args: [mode("ff"), "0x" + h("0x5555555555555555555555555555555555555555", 40) + "deadbeef"] });
+    const u = mock("0x6000");
+    try {
+      let j = await post("/v1/verdict", tx(single)); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("NESTED_ADMIN_OR_UPGRADE_CALL")); assert.equal(j.decodedCall.erc7579.callType, "single");
+      j = await post("/v1/verdict", tx(batch)); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("NESTED_BURN_APPROVAL")); assert.equal(j.decodedCall.calls.length, 2);
+      j = await post("/v1/verdict", tx(dc)); assert.equal(j.verdict, "BLOCK"); assert.ok(j.reasonCodes.includes("ERC7579_DELEGATECALL"));
+    } finally { u(); }
+    assert.equal(parseErc7579Execution(mode("00"), "0x1234").malformed, true);
+    assert.equal(parseErc7579Execution(mode("01"), "0xdeadbeef").malformed, true);
+    assert.equal(parseErc7579Execution(mode("ff"), "0x12").malformed, true);
+    assert.equal(parseErc7579Execution(mode("07"), "0x").callType, "unknown(0x07)");
+  });
+});
+
