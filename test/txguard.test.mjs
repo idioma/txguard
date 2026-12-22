@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.1.6"));
+    assert.ok(body.includes("TxGuard 2.1.7"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.1.6");
+    assert.equal(j.version, "2.1.7");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.1.6");
+    assert.equal(card.version, "2.1.7");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.1.6");
+    assert.equal(j.serverInfo.version, "2.1.7");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.1.6");
+    assert.equal(h.version, "2.1.7");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.1.6");
+    assert.equal(info.version, "2.1.7");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.6", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.7", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4031,5 +4031,83 @@ describe("v2.1.6 Paid /v1/address-report x402 route & address_report MCP tool", 
     assert.equal(pj.paidEndpoints.length, 7);
     assert.ok(xj.resources.some((u) => u.endsWith("/v1/address-report")));
     assert.equal(xj.endpoints.length, 7);
+  });
+});
+
+describe("v2.1.7 Uniswap Universal Router command unwrapping & firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const UR = "0x6ff5693b99212da76ad316178a184ab56d299b43";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const MSG_SENDER = "0x0000000000000000000000000000000000000001";
+
+  function mockSim() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("BLOCKS Universal Router SWEEP (0x04) to unverified third-party recipient", async () => {
+    mockSim();
+    const { encodeAbiParameters } = await import("viem");
+    const sweepInput = encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint256" }], [USDC, ATTACKER, 0n]);
+    const data = encodeFunctionData({
+      abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline)"]),
+      functionName: "execute",
+      args: ["0x04", [sweepInput], 9999999999n],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: UR, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("UNIVERSAL_ROUTER_THIRD_PARTY_SWEEP"));
+    assert.equal(j.decodedCall.universalRouter.commands[0].name, "SWEEP");
+  });
+
+  it("ALLOWS Universal Router SWEEP (0x04) to MSG_SENDER sentinel (0x...01)", async () => {
+    mockSim();
+    const { encodeAbiParameters } = await import("viem");
+    const sweepInput = encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint256" }], [USDC, MSG_SENDER, 1000n]);
+    const data = encodeFunctionData({
+      abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline)"]),
+      functionName: "execute",
+      args: ["0x04", [sweepInput], 9999999999n],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: UR, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.decodedCall.universalRouter.commands[0].name, "SWEEP");
+  });
+
+  it("BLOCKS Universal Router V3_SWAP_EXACT_OUT (0x01) with unlimited amountInMax", async () => {
+    mockSim();
+    const { encodeAbiParameters } = await import("viem");
+    const swapInput = encodeAbiParameters([{ type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "bytes" }, { type: "bool" }], [MSG_SENDER, 1000000n, (1n << 256n) - 1n, "0x", true]);
+    const data = encodeFunctionData({
+      abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline)"]),
+      functionName: "execute",
+      args: ["0x01", [swapInput], 9999999999n],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: UR, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SWAP_UNLIMITED_AMOUNT_IN_MAX"));
+  });
+
+  it("BLOCKS Universal Router TRANSFER (0x05) to burn address (0x...dead)", async () => {
+    mockSim();
+    const { encodeAbiParameters } = await import("viem");
+    const xferInput = encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint256" }], [USDC, "0x000000000000000000000000000000000000dEaD", 1000000n]);
+    const data = encodeFunctionData({
+      abi: parseAbi(["function execute(bytes commands, bytes[] inputs, uint256 deadline)"]),
+      functionName: "execute",
+      args: ["0x05", [xferInput], 9999999999n],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: UR, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("UNIVERSAL_ROUTER_BURN_RECIPIENT"));
   });
 });

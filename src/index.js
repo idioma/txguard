@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.6";
+const VERSION = "2.1.7";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -631,6 +631,28 @@ async function preflight(p, full) {
       else if (h && !lookupKnownProtocol(h)) addCode(2, pre + "Safe setFallbackHandler() installs unverified fallback handler " + h + " (can hijack EIP-1271 signatures & calls)", "SAFE_SET_FALLBACK_HANDLER_UNKNOWN");
     } else if (fn === "diamondCut" && a.length === 3) {
       addCode(2, pre + "EIP-2535 diamondCut() modifies proxy facets/implementation logic (contract takeover risk)", "DIAMOND_CUT_TAKEOVER");
+    }
+    if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
+      const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
+      const UR_ADDR_THIS = "0x0000000000000000000000000000000000000002";
+      for (const cmd of node.universalRouter.commands) {
+        const rec = lc(cmd.recipient || "");
+        const isUrSentinel = rec === UR_MSG_SENDER || rec === UR_ADDR_THIS;
+        const isUrBurn = !!rec && !isUrSentinel && (rec === ZERO_ADDR || rec === "0x000000000000000000000000000000000000dead");
+        if (isUrBurn) {
+          addCode(2, pre + "Universal Router " + cmd.name + " routes funds to zero/burn address " + rec, "UNIVERSAL_ROUTER_BURN_RECIPIENT");
+        } else if ((cmd.name === "SWEEP" || cmd.name === "TRANSFER" || cmd.name === "PAY_PORTION" || cmd.name === "UNWRAP_WETH" || cmd.name === "PERMIT2_TRANSFER_FROM") && rec && !isUrSentinel && rec !== txFrom && !lookupKnownProtocol(rec)) {
+          addCode(2, pre + "Universal Router " + cmd.name + " sweeps funds to unverified third-party recipient " + rec + " (drainer pattern)", "UNIVERSAL_ROUTER_THIRD_PARTY_SWEEP");
+        }
+        if ((cmd.name === "V3_SWAP_EXACT_IN" || cmd.name === "V2_SWAP_EXACT_IN") && cmd.amountOutMin !== undefined) {
+          let minOut = null; try { minOut = toBigLoose(cmd.amountOutMin); } catch {}
+          if (minOut === 0n) addCode(1, pre + "Universal Router " + cmd.name + " sets amountOutMin=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+        }
+        if ((cmd.name === "V3_SWAP_EXACT_OUT" || cmd.name === "V2_SWAP_EXACT_OUT") && cmd.amountInMax !== undefined) {
+          const maxIn = toBigLoose(cmd.amountInMax);
+          if (maxIn >= 10n ** 36n) addCode(2, pre + "Universal Router " + cmd.name + " sets unlimited amountInMax (sandwich/drain risk)", "SWAP_UNLIMITED_AMOUNT_IN_MAX");
+        }
+      }
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2214,7 +2236,7 @@ function decodeOne(to, data, depth, budget) {
     if (r7579.callType === "delegatecall") node.delegatecall = "ERC7579_DELEGATECALL";
     inner = r7579.calls.map((c) => c.data); innerTargets = r7579.calls.map((c) => c.target); innerMeta = r7579.calls.map((c) => ({ operation: r7579.callType === "delegatecall" ? "DELEGATECALL" : "CALL", value: c.value }));
   }
-  if (f.name === "execute" && f.inputs[0].type === "bytes") { node.note = "Universal Router command bytes are not unwrapped; see the simulation result for actual asset changes"; }
+  if (f.name === "execute" && f.inputs[0].type === "bytes") { const cmds = parseUniversalRouter(a[0], a[1]); node.universalRouter = { commandCount: cmds.length, commands: cmds }; }
   if (inner) {
     node.kind = "multicall";
     if (depth >= 3 || budget.n <= 0) { node.calls = []; node.note = "inner calls not unwrapped (depth/size limit)"; return node; }
@@ -2224,6 +2246,53 @@ function decodeOne(to, data, depth, budget) {
   return node;
 }
 const cs3 = (arr) => arr.map((c) => c.target);
+const UR_CMD_NAMES = {
+  0x00: "V3_SWAP_EXACT_IN", 0x01: "V3_SWAP_EXACT_OUT", 0x02: "PERMIT2_TRANSFER_FROM",
+  0x04: "SWEEP", 0x05: "TRANSFER", 0x06: "PAY_PORTION",
+  0x08: "V2_SWAP_EXACT_IN", 0x09: "V2_SWAP_EXACT_OUT", 0x0a: "PERMIT2_PERMIT",
+  0x0b: "WRAP_ETH", 0x0c: "UNWRAP_WETH", 0x0d: "PERMIT2_TRANSFER_FROM_BATCH", 0x10: "V4_SWAP",
+};
+function parseUniversalRouter(commandsHex, inputsArr) {
+  const h = lc(typeof commandsHex === "string" ? commandsHex : "0x").replace(/^0x/, "");
+  const ins = Array.isArray(inputsArr) ? inputsArr : [];
+  const cmds = [];
+  for (let i = 0; i * 2 + 2 <= h.length && i < 32; i++) {
+    const rawByte = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+    const code = rawByte & 0x3f;
+    const allowRevert = !!(rawByte & 0x80);
+    const name = UR_CMD_NAMES[code] || ("CMD_0x" + code.toString(16).padStart(2, "0"));
+    const entry = { index: i, code: "0x" + code.toString(16).padStart(2, "0"), name, allowRevert };
+    const inp = typeof ins[i] === "string" ? ins[i] : null;
+    if (inp && inp.startsWith("0x") && inp.length > 2) {
+      try {
+        if (code === 0x00) {
+          const [recipient, amountIn, amountOutMin] = decodeAbiParameters([{ type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "bytes" }, { type: "bool" }], inp);
+          entry.recipient = lc(recipient); entry.amountIn = short(amountIn); entry.amountOutMin = short(amountOutMin);
+        } else if (code === 0x01) {
+          const [recipient, amountOut, amountInMax] = decodeAbiParameters([{ type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "bytes" }, { type: "bool" }], inp);
+          entry.recipient = lc(recipient); entry.amountOut = short(amountOut); entry.amountInMax = short(amountInMax);
+        } else if (code === 0x02) {
+          const [token, recipient, amount] = decodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint160" }], inp);
+          entry.token = lc(token); entry.recipient = lc(recipient); entry.amount = short(amount);
+        } else if (code === 0x04 || code === 0x05 || code === 0x06) {
+          const [token, recipient, amount] = decodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint256" }], inp);
+          entry.token = lc(token); entry.recipient = lc(recipient); entry.amount = short(amount);
+        } else if (code === 0x08) {
+          const [recipient, amountIn, amountOutMin] = decodeAbiParameters([{ type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "address[]" }, { type: "bool" }], inp);
+          entry.recipient = lc(recipient); entry.amountIn = short(amountIn); entry.amountOutMin = short(amountOutMin);
+        } else if (code === 0x09) {
+          const [recipient, amountOut, amountInMax] = decodeAbiParameters([{ type: "address" }, { type: "uint256" }, { type: "uint256" }, { type: "address[]" }, { type: "bool" }], inp);
+          entry.recipient = lc(recipient); entry.amountOut = short(amountOut); entry.amountInMax = short(amountInMax);
+        } else if (code === 0x0b || code === 0x0c) {
+          const [recipient, amountMin] = decodeAbiParameters([{ type: "address" }, { type: "uint256" }], inp);
+          entry.recipient = lc(recipient); entry.amountMin = short(amountMin);
+        }
+      } catch { entry.decodeError = true; }
+    }
+    cmds.push(entry);
+  }
+  return cmds;
+}
 // Safe MultiSend packed format: [op 1B | to 20B | value 32B | len 32B | data len B]*
 function parseSafeMultiSend(bytesHex) {
   const h = lc(typeof bytesHex === "string" ? bytesHex : "0x").replace(/^0x/, "");
@@ -2724,11 +2793,12 @@ function openapi(origin) {
       "/v1/batch-guard": { post: { operationId: "batchWalletGuard", summary: "Free signed Transaction Bundle Policy Guard (1–5 txs in parallel): evaluates multi-step DeFi bundles against custom policy presets and returns strictest verdict, max riskScore, blockedIndex, and EIP-191 signature", requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT } } }, responses: { "200": { description: "signed bundle policy verdict" }, "400": { description: "invalid input" } } } },
       "/v1/guard": { post: { operationId: "walletGuard", summary: "Free signed one-shot Agent Wallet Policy Guard: combines tx simulation, approval inspection, optional token safety check, and custom wallet policy rules", requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, responses: { "200": { description: "signed policy verdict" }, "400": { description: "invalid input" } } } },
       "/v1/guard-report": { post: { operationId: "walletGuardReport", summary: "Full signed Agent Wallet Policy Guard forensic report: policy enforcement + full simulation + optional token check (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic policy report" }, "402": { description: "Payment required (x402)" } } } },
+      "/v1/address-report": { post: { operationId: "addressReport", summary: "Full signed EVM/Solana address & contract forensic report: bytecode/proxy/EIP-7702 + ERC-20 metadata + live owner/paused/admin probes + native balance & txCount (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, "x-payment-info": pay, responses: { "200": { description: "forensic address report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (10 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic report" }, "402": { description: "Payment required (x402)" } } } },
       "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
       "/a2a": { get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", responses: { "200": { description: "A2A discovery descriptor" } } }, post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 A2A Task or error" } } } },
-      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (13 tools: free signed verdicts + paid x402 reports)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 MCP response" }, "202": { description: "Notification accepted" } } } },
+      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (14 tools: free signed verdicts + paid x402 reports)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 MCP response" }, "202": { description: "Notification accepted" } } } },
       "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
 }
 

@@ -1,6 +1,6 @@
 {
  "title": "TxGuard benchmark",
- "generatedAt": "2026-12-22T14:30:45Z",
+ "generatedAt": "2026-12-22T14:43:41Z",
  "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
  "limitations": [
   "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -192,17 +192,17 @@
   "T9 (BSC 0x15e1cc94...7777): expected label changed from BLOCK/WARN to ALLOW in 0.4.0. The earlier BLOCK came from the KyberSwap sell route, which sent about 99% of the sold value to a third-party fee receiver (0x1111...a902), not from the token. A direct PancakeSwap V2 buy+sell round trip loses about 0.01%, and GoPlus reports buy/sell tax 0 and is_honeypot 0. TxGuard now re-measures on the direct V2 pool before flagging a severe round-trip loss."
  ],
  "extraChecks": {
-  "description": "Live extra-checks for TxGuard 2.1.5: calldata decoding, proxy & diamondCut detection, x402 EIP-3009/Permit2, EIP-712 Signature Firewall, nested executeBatch/MultiSend/ERC-7579 DeFi/NFT/governance/Safe/ERC-1155 firewall, Solana preflight, and One-Shot Agent Wallet Policy Guard. Free endpoints only.",
-  "generatedAt": "2026-12-22T14:28:53.580Z",
+  "description": "Live extra-checks for TxGuard 2.1.7: calldata decoding, Uniswap Universal Router command unwrapping, proxy & diamondCut detection, x402 EIP-3009/Permit2, EIP-712 Signature Firewall, nested executeBatch/MultiSend/ERC-7579 DeFi/NFT/governance/Safe/ERC-1155 firewall, Solana preflight, and One-Shot Agent Wallet Policy Guard. Free endpoints only.",
+  "generatedAt": "2026-12-22T14:43:41.490Z",
   "summary": {
-   "cases": 83,
-   "passed": 83,
-   "medianLatencyMs": 144
+   "cases": 85,
+   "passed": 85,
+   "medianLatencyMs": 273
   },
   "details": "/extra-checks.json",
   "reproduce": "node benchmark/run-extra-checks.mjs"
  },
- "txguardVersion": "2.1.5",
+ "txguardVersion": "2.1.7",
  "cases": [
   {
    "id": "T1",
