@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.8";
+const VERSION = "2.1.9";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -635,6 +635,18 @@ async function preflight(p, full) {
       const own = lc(String(a[1] || ""));
       if (isBurnA(own)) addCode(2, pre + "Lido " + fn + "() assigns withdrawal NFT to zero/burn owner " + own, "LIDO_WITHDRAWAL_BURN_OWNER");
       else if (txFrom && own && own !== txFrom && !lookupKnownProtocol(own)) addCode(2, pre + "Lido " + fn + "() assigns withdrawal NFT to third-party owner " + own + " (can claim your unstaked ETH)", "LIDO_WITHDRAWAL_THIRD_PARTY_OWNER");
+    } else if (fn === "swap" && a.length === 3 && a[1] && typeof a[1] === "object") {
+      const desc = a[1];
+      const dst = lc(String(desc.dstReceiver || desc[3] || ""));
+      let minRet = null; try { minRet = toBigLoose(desc.minReturnAmount ?? desc[5]); } catch {}
+      if (isBurnA(dst)) addCode(2, pre + "1inch swap() routes swap output to zero/burn dstReceiver " + dst, "SWAP_BURN_RECIPIENT");
+      else if (txFrom && dst && dst !== txFrom && !lookupKnownProtocol(dst)) addCode(2, pre + "1inch swap() routes swap output to unverified third-party dstReceiver " + dst, "ONEINCH_THIRD_PARTY_RECEIVER");
+      if (minRet === 0n) addCode(1, pre + "1inch swap() sets minReturnAmount=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+    } else if (fn === "permitTransferFrom" && a.length === 4 && a[1] && typeof a[1] === "object") {
+      const td = a[1];
+      const toA = lc(String(td.to || td[0] || ""));
+      if (isBurnA(toA)) addCode(2, pre + "Permit2 permitTransferFrom() transfers tokens to zero/burn recipient " + toA, "PERMIT2_TRANSFER_BURN_RECIPIENT");
+      else if (txFrom && toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(nested ? 2 : 1, pre + "Permit2 permitTransferFrom() transfers tokens to unverified recipient " + toA, "PERMIT2_TRANSFER_UNKNOWN_RECIPIENT");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2203,6 +2215,7 @@ const DEC_ABI = parseAbi([
   "function exactOutputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountOut, uint256 amountInMaximum, uint160 sqrtPriceLimitX96))", "function approveAndCall(address spender, uint256 value, bytes data)",
   "function safeBatchTransferFrom(address from, address to, uint256[] ids, uint256[] amounts, bytes data)", "function setFallbackHandler(address handler)", "function diamondCut((address facetAddress, uint8 action, bytes4[] functionSelectors)[] _diamondCut, address _init, bytes _calldata)",
   "function requestWithdrawals(uint256[] _amounts, address _owner)", "function requestWithdrawalsWstETH(uint256[] _amounts, address _owner)",
+  "function swap(address executor, (address srcToken, address dstToken, address srcReceiver, address dstReceiver, uint256 amount, uint256 minReturnAmount, uint256 flags) desc, bytes data)", "function permitTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes signature)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
@@ -3031,7 +3044,7 @@ async function a2a(env, req, origin, ctx) {
       protocol: "A2A JSON-RPC 2.0",
       endpoint: origin + "/a2a",
       agentCard: origin + "/.well-known/agent-card.json",
-      skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"],
+      skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"],
       usage: "Send a JSON-RPC 2.0 message/send (or SendMessage) request with a data part (or JSON text part) containing your check payload and optional skill field.",
       exampleDataPart: { skill: "tx_verdict", chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x2222222222222222222222222222222222222222", value: "0x0", data: "0x" },
       docs: origin + "/docs",
@@ -3127,7 +3140,7 @@ export default {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
       if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
-      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
+      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }

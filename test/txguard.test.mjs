@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.1.8"));
+    assert.ok(body.includes("TxGuard 2.1.9"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.1.8");
+    assert.equal(j.version, "2.1.9");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.1.8");
+    assert.equal(card.version, "2.1.9");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.1.8");
+    assert.equal(j.serverInfo.version, "2.1.9");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.1.8");
+    assert.equal(h.version, "2.1.9");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.1.8");
+    assert.equal(info.version, "2.1.9");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.8", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.1.9", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4178,5 +4178,74 @@ describe("v2.1.8 Lido withdrawal NFT hijack firewall & SDK guardAndEscalate fixe
     assert.equal(out.verdict, "ALLOW");
     assert.equal(out.escalated, false);
     assert.equal(calls[0], "https://txguard.test/v1/guard");
+  });
+});
+
+describe("v2.1.9 1inch Router v6 swap() & Permit2 permitTransferFrom() firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ROUTER = "0x111111125421cA6dc452d289314280a0f8842A65";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const WETH = "0x4200000000000000000000000000000000000006";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
+
+  function mockSim() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+
+  it("BLOCKS 1inch v6 swap() routing output to unverified third-party dstReceiver", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function swap(address executor, (address srcToken, address dstToken, address srcReceiver, address dstReceiver, uint256 amount, uint256 minReturnAmount, uint256 flags) desc, bytes data)"]),
+      functionName: "swap",
+      args: [ROUTER, { srcToken: USDC, dstToken: WETH, srcReceiver: ROUTER, dstReceiver: ATTACKER, amount: 1000000n, minReturnAmount: 100n, flags: 0n }, "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: ROUTER, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ONEINCH_THIRD_PARTY_RECEIVER"));
+  });
+
+  it("ALLOWS 1inch v6 swap() when dstReceiver equals signing wallet and minReturnAmount > 0", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function swap(address executor, (address srcToken, address dstToken, address srcReceiver, address dstReceiver, uint256 amount, uint256 minReturnAmount, uint256 flags) desc, bytes data)"]),
+      functionName: "swap",
+      args: [ROUTER, { srcToken: USDC, dstToken: WETH, srcReceiver: ROUTER, dstReceiver: FROM, amount: 1000000n, minReturnAmount: 100n, flags: 0n }, "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: ROUTER, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+  });
+
+  it("WARNS on 1inch v6 swap() with minReturnAmount=0 (zero slippage protection)", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function swap(address executor, (address srcToken, address dstToken, address srcReceiver, address dstReceiver, uint256 amount, uint256 minReturnAmount, uint256 flags) desc, bytes data)"]),
+      functionName: "swap",
+      args: [ROUTER, { srcToken: USDC, dstToken: WETH, srcReceiver: ROUTER, dstReceiver: FROM, amount: 1000000n, minReturnAmount: 0n, flags: 0n }, "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: ROUTER, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "WARN");
+    assert.ok(j.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+  });
+
+  it("BLOCKS Permit2 permitTransferFrom() to burn address", async () => {
+    mockSim();
+    const data = encodeFunctionData({
+      abi: parseAbi(["function permitTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes signature)"]),
+      functionName: "permitTransferFrom",
+      args: [{ permitted: { token: USDC, amount: 1000000n }, nonce: 1n, deadline: 9999999999n }, { to: "0x000000000000000000000000000000000000dEaD", requestedAmount: 1000000n }, FROM, "0x"],
+    });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: PERMIT2, data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PERMIT2_TRANSFER_BURN_RECIPIENT"));
   });
 });
