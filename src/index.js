@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.2.0";
+const VERSION = "2.2.1";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -332,7 +332,6 @@ const KNOWN_PROTOCOLS = {
   "0x40a2accbd92bca938b02010e17a5b8929b49130d": { name: "Gnosis Safe MultiSendCallOnly 1.3.0", category: "safe-batch" },
   "0x9641d764fc13c8b624c04430c7356c1c7c8102e2": { name: "Safe MultiSendCallOnly 1.4.1", category: "safe-batch" },
   "0x66a9893cc07d91d95644aedd05d03f95e1dba8af": { name: "Uniswap Universal Router v4", category: "dex-router" },
-  "0x111111125421ca6dc452d289314280a0f8842a65": { name: "1inch Aggregation Router v6", category: "dex-router" },
   "0x889edc2edab5f40e902b864ad4d7ade8e412f9b1": { name: "Lido stETH Withdrawal Queue", category: "staking" },
   "0x1682ae6375c4e4c97e4b583bc394c861a46d8962": { name: "Circle CCTP TokenMessenger (Base)", category: "bridge" },
   "0xbd3fa81b58ba92a82136038b25adec7066af3155": { name: "Circle CCTP TokenMessenger (Ethereum)", category: "bridge" },
@@ -665,6 +664,16 @@ async function preflight(p, full) {
       const toA = lc(String(fn === "depositERC20To" ? a[2] : a[1] || ""));
       if (isBurnA(toA)) addCode(2, pre + "OP/Base Standard Bridge " + fn + "() sends bridged tokens to zero/burn address " + toA, "BRIDGE_BURN_RECIPIENT");
       else if (txFrom && toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(2, pre + "OP/Base Standard Bridge " + fn + "() sends bridged tokens to unverified third-party recipient " + toA, "BRIDGE_THIRD_PARTY_RECIPIENT");
+    } else if (fn === "send" && a.length === 3 && a[0] && typeof a[0] === "object") {
+      const sp = a[0];
+      const rawB32 = lc(String(sp.to || sp[1] || ""));
+      const isZero32 = /^0x0{64}$/.test(rawB32);
+      const isEvmPadded = /^0x0{24}[0-9a-f]{40}$/.test(rawB32);
+      const toAddr = isEvmPadded ? ("0x" + rawB32.slice(-40)) : "";
+      let minAmt = null; try { minAmt = toBigLoose(sp.minAmountLD ?? sp[3]); } catch {}
+      if (isZero32 || (toAddr && isBurnA(toAddr))) addCode(2, pre + "LayerZero OFT send() bridges tokens to zero/burn recipient " + rawB32, "OFT_BURN_RECIPIENT");
+      else if (toAddr && txFrom && toAddr !== txFrom && !lookupKnownProtocol(toAddr)) addCode(2, pre + "LayerZero OFT send() bridges tokens to third-party recipient " + toAddr + " (cross-chain hijack risk)", "OFT_THIRD_PARTY_RECIPIENT");
+      if (minAmt === 0n) addCode(1, pre + "LayerZero OFT send() sets minAmountLD=0 (zero bridge slippage protection)", "BRIDGE_ZERO_SLIPPAGE");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2234,7 +2243,7 @@ const DEC_ABI = parseAbi([
   "function safeBatchTransferFrom(address from, address to, uint256[] ids, uint256[] amounts, bytes data)", "function setFallbackHandler(address handler)", "function diamondCut((address facetAddress, uint8 action, bytes4[] functionSelectors)[] _diamondCut, address _init, bytes _calldata)",
   "function requestWithdrawals(uint256[] _amounts, address _owner)", "function requestWithdrawalsWstETH(uint256[] _amounts, address _owner)",
   "function swap(address executor, (address srcToken, address dstToken, address srcReceiver, address dstReceiver, uint256 amount, uint256 minReturnAmount, uint256 flags) desc, bytes data)", "function permitTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes signature)",
-  "function depositForBurn(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken)", "function depositForBurnWithCaller(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller)", "function depositERC20To(address _l1Token, address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)", "function withdrawTo(address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)",
+  "function depositForBurn(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken)", "function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)", "function depositForBurnWithCaller(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller)", "function depositERC20To(address _l1Token, address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)", "function withdrawTo(address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);

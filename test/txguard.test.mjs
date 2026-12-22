@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.2.0"));
+    assert.ok(body.includes("TxGuard 2.2.1"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.2.0");
+    assert.equal(j.version, "2.2.1");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.2.0");
+    assert.equal(card.version, "2.2.1");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.2.0");
+    assert.equal(j.serverInfo.version, "2.2.1");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2364,11 +2364,11 @@ describe("v1.6.9 public benchmark & comparison consistency", () => {
     const bj = JSON.parse(readFileSync("public/benchmark.json", "utf8"));
     const iface = bj.featureComparison.find((f) => f.feature === "Interfaces");
     const lat = bj.featureComparison.find((f) => f.feature.startsWith("Median latency"));
-    assert.ok(iface && iface.txguard.includes("13 tools"), "Interfaces should report 13 MCP tools");
+    assert.ok(iface && iface.txguard.includes("14 tools"), "Interfaces should report 13 MCP tools");
     assert.ok(lat && lat.txguard === bj.txguardSummary.medianLatencyMs + " ms", "featureComparison median latency should match txguardSummary");
     const idx = readFileSync("public/index.html", "utf8");
     assert.ok(!idx.includes("MCP (4 tools)"), "index.html must not report stale 4 tools");
-    assert.ok(idx.includes("13 tools"), "index.html should report 13 tools");
+    assert.ok(idx.includes("14 tools"), "index.html should report 13 tools");
   });
 });
 
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.2.0");
+    assert.equal(h.version, "2.2.1");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.2.0");
+    assert.equal(info.version, "2.2.1");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2634,7 +2634,7 @@ describe("v1.7.3 normGuard flat-tx ergonomics, expanded ADMIN_SELECTORS & llms.t
   it("public/llms.txt lists all 13 MCP tools, /.well-known/x402.json, and SafeTx", async () => {
     const fs = await import("node:fs");
     const txt = fs.readFileSync("public/llms.txt", "utf8");
-    assert.ok(txt.includes("13 tools"));
+    assert.ok(txt.includes("14 tools"));
     assert.ok(txt.includes("/.well-known/x402.json"));
     assert.ok(txt.includes("SafeTx"));
   });
@@ -2927,7 +2927,7 @@ describe("v1.8.1 agent framework adapters & install docs", () => {
   });
   it("public/llms-install.md and public/docs.html are aligned on 13 MCP tools and framework adapters", () => {
     const inst = readFileSync("public/llms-install.md", "utf8");
-    assert.ok(inst.includes("13 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
+    assert.ok(inst.includes("14 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
     const docs = readFileSync("public/docs.html", "utf8");
     assert.ok(docs.includes("Vercel AI SDK") && docs.includes("OpenAI Agents SDK"));
   });
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.2.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.2.1", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4315,5 +4315,43 @@ describe("v2.2.0 Cross-Chain Bridge Hijack Firewall (Circle CCTP & OP/Base Stand
     const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: BRIDGE, data, value: "0" } });
     const j = await r.json();
     assert.equal(j.verdict, "ALLOW");
+  });
+});
+
+describe("v2.2.1 LayerZero OFT send() cross-chain hijack firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const OFT = "0x27a16dc786820B16E5c9028b75B99F6f604b5d26";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const pad32 = (a) => "0x" + "0".repeat(24) + a.slice(2).toLowerCase();
+  function mockSim() {
+    mockFetch((_u, { bodyJson }) => {
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      if (bodyJson?.method === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] };
+      if (bodyJson?.method === "eth_getStorageAt") return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(64) };
+      return { jsonrpc: "2.0", id: 1, result: "0x" };
+    });
+  }
+  it("BLOCKS LayerZero OFT send() to third-party recipient", async () => {
+    mockSim();
+    const data = encodeFunctionData({ abi: parseAbi(["function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)"]), functionName: "send", args: [{ dstEid: 30101, to: pad32(ATTACKER), amountLD: 1000000n, minAmountLD: 990000n, extraOptions: "0x", composeMsg: "0x", oftCmd: "0x" }, { nativeFee: 1000n, lzTokenFee: 0n }, FROM] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: OFT, data, value: "1000" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("OFT_THIRD_PARTY_RECIPIENT"));
+  });
+  it("ALLOWS LayerZero OFT send() to signing wallet with minAmountLD > 0", async () => {
+    mockSim();
+    const data = encodeFunctionData({ abi: parseAbi(["function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)"]), functionName: "send", args: [{ dstEid: 30101, to: pad32(FROM), amountLD: 1000000n, minAmountLD: 990000n, extraOptions: "0x", composeMsg: "0x", oftCmd: "0x" }, { nativeFee: 1000n, lzTokenFee: 0n }, FROM] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: OFT, data, value: "1000" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "ALLOW");
+  });
+  it("BLOCKS LayerZero OFT send() to burn bytes32 recipient", async () => {
+    mockSim();
+    const data = encodeFunctionData({ abi: parseAbi(["function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)"]), functionName: "send", args: [{ dstEid: 30101, to: "0x" + "00".repeat(32), amountLD: 1000000n, minAmountLD: 990000n, extraOptions: "0x", composeMsg: "0x", oftCmd: "0x" }, { nativeFee: 1000n, lzTokenFee: 0n }, FROM] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: OFT, data, value: "1000" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("OFT_BURN_RECIPIENT"));
   });
 });
