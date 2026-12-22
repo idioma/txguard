@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.1.1";
+const VERSION = "2.1.2";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -570,7 +570,7 @@ async function preflight(p, full) {
       const op = lc(String(a[0] || ""));
       if (isBurnA(op)) addCode(2, pre + "EigenLayer delegateTo() delegates restaked collateral to zero/burn operator " + op, "RESTAKING_DELEGATE_BURN_OPERATOR");
       else if (op && !lookupKnownProtocol(op)) addCode(nested ? 2 : 1, pre + "EigenLayer delegateTo() delegates restaked collateral to unverified operator " + op, nested ? "NESTED_RESTAKING_DELEGATE" : "RESTAKING_DELEGATE_UNKNOWN_OPERATOR");
-    } else if (fn === "withdrawTo" && a.length === 2) {
+    } else if (fn === "withdrawTo" && (a.length === 2 || a.length === 3)) {
       const toA = lc(String(a[0] || ""));
       if (isBurnA(toA)) addCode(2, pre + "withdrawTo() sends withdrawn funds to zero/burn address " + toA, "WITHDRAW_TO_BURN_RECIPIENT");
       else if (txFrom && toA && toA !== txFrom && !lookupKnownProtocol(toA)) addCode(nested ? 2 : 1, pre + "withdrawTo() redirects withdrawn funds to third-party address " + toA + " instead of signer " + txFrom, "WITHDRAW_TO_THIRD_PARTY");
@@ -597,6 +597,10 @@ async function preflight(p, full) {
       else if (acc && !lookupKnownProtocol(acc)) addCode(nested ? 2 : 1, pre + "AccessControl grantRole() grants privileged role to unverified account " + acc, nested ? "NESTED_GRANT_ROLE_UNKNOWN" : "GRANT_ROLE_UNKNOWN_ACCOUNT");
     } else if (fn === "renounceOwnership" && a.length === 0) {
       addCode(nested ? 2 : 1, pre + "renounceOwnership() permanently strips contract ownership (irreversible)", nested ? "NESTED_RENOUNCE_OWNERSHIP" : "RENOUNCE_OWNERSHIP");
+    
+    } else if ((fn === "burn" && a.length === 1) || (fn === "burnFrom" && a.length === 2)) {
+      if (nested) addCode(2, pre + fn + "() permanently destroys tokens inside a batch call", "NESTED_TOKEN_BURN");
+      else addCode(1, fn + "() permanently destroys tokens (irreversible)", "DIRECT_TOKEN_BURN");
     }
     for (const c of node.calls || []) walkDefi(c, depth + 1, true);
   };
@@ -2079,6 +2083,7 @@ const DEC_ABI = parseAbi([
   "function delegateTo(address operator, (bytes signature, uint256 expiry) approverSignatureAndExpiry, bytes32 approverSalt)", "function withdrawTo(address to, uint256 amount)",
   "function changeAdmin(address newAdmin)", "function upgradeAndCall(address proxy, address implementation, bytes data)",
   "function sweepToken(address token, uint256 amountMinimum, address recipient)", "function unwrapWETH9(uint256 amountMinimum, address recipient)",
+  "function withdrawTo(address to, address asset, uint256 amount)", "function burn(uint256 amount)", "function burnFrom(address account, uint256 amount)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
 ]);
