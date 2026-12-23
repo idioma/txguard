@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.11.0"));
+    assert.ok(body.includes("TxGuard 2.12.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.11.0");
+    assert.equal(j.version, "2.12.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.11.0");
+    assert.equal(card.version, "2.12.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.11.0");
+    assert.equal(j.serverInfo.version, "2.12.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.11.0");
+    assert.equal(h.version, "2.12.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.11.0");
+    assert.equal(info.version, "2.12.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.11.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.12.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.11.0");
+    assert.equal(spec.info.version, "2.12.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -4983,5 +4983,47 @@ describe("SDK paidFetch & direct x402 paid forensic report methods", () => {
       calls.map((x) => new URL(x.url).pathname),
       ["/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report"]
     );
+  });
+});
+
+describe("v2.12.0 x402 v2 PAYMENT-REQUIRED header integrity & size bounds", () => {
+  it("returns valid non-truncated base64 JSON (<3600 bytes) PAYMENT-REQUIRED header on all 7 paid endpoints", async () => {
+    const paidPaths = [
+      "/v1/preflight",
+      "/v1/token-verdict",
+      "/v1/batch-token-verdict",
+      "/v1/address-report",
+      "/v1/typed-data-report",
+      "/v1/guard-report",
+      "/v1/batch-guard-report",
+    ];
+    for (const p of paidPaths) {
+      const r = await callWorker(p, { method: "GET" });
+      assert.equal(r.status, 402, p + " must return HTTP 402");
+      const hdr = r.headers.get("payment-required");
+      assert.ok(hdr && hdr.length > 100, p + " must include PAYMENT-REQUIRED header");
+      assert.ok(hdr.length < 3600, p + " PAYMENT-REQUIRED header must stay <3600 bytes (got " + hdr.length + ") to avoid 4096-byte proxy truncation");
+      const decoded = JSON.parse(Buffer.from(hdr, "base64").toString("utf8"));
+      assert.equal(decoded.x402Version, 2, p + " PAYMENT-REQUIRED must be x402Version 2");
+      assert.equal(decoded.accepts?.[0]?.network, "eip155:8453", p + " must use CAIP-2 eip155:8453");
+      assert.equal(decoded.extensions?.bazaar?.info?.discoverable, true, p + " must declare discoverable:true");
+      assert.ok(decoded.extensions?.bazaar?.schema?.properties?.input, p + " must include Bazaar input schema");
+      const body = await r.json();
+      assert.equal(body.x402Version, 1);
+      assert.equal(body.accepts?.[0]?.discoverable, true);
+      assert.equal(body.facilitator, "https://facilitator.payai.network");
+    }
+  });
+});
+
+describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
+  it("returns full machine-readable 7-endpoint x402 catalog when Accept: application/json", async () => {
+    const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.version, "2.12.0");
+    assert.equal(j.network, "eip155:8453");
+    assert.equal(j.facilitator, "https://facilitator.payai.network");
+    assert.equal(j.endpoints.length, 7);
   });
 });

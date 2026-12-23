@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.11.0";
+const VERSION = "2.12.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3136,10 +3136,23 @@ function bazaarAccept(a, R) {
     input: { ...a.outputSchema.input, schema: { type: "object", properties: { method: { type: "string", const: "POST" }, bodyFields: R.schema } } },
     output: { ...a.outputSchema.output, score: "integer 0-100 (alias of riskScore)", simulation: "object: simulated state changes / logs", schema: { type: "object", required: ["verdict", "reasons"], properties: { verdict: { type: "string", enum: ["ALLOW", "WARN", "BLOCK"] }, score: { type: "integer", minimum: 0, maximum: 100 }, reasons: { type: "array", items: { type: "string" } }, simulation: { type: "object" } } } } } };
 }
+function compactSchema(s, depth = 0) {
+  if (!s || typeof s !== "object") return s;
+  const out = {};
+  if (s.type) out.type = s.type;
+  if (s.required && depth === 0) out.required = s.required;
+  if (s.enum) out.enum = s.enum;
+  if (s.items && depth < 1) out.items = compactSchema(s.items, depth + 1);
+  if (s.properties && typeof s.properties === "object" && depth < 1) {
+    out.properties = {};
+    for (const [k, v] of Object.entries(s.properties)) out.properties[k] = compactSchema(v, depth + 1);
+  }
+  return out;
+}
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
-    extensions: { bazaar: { info: { input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(R.schema) } } };
-  return J({ x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+    extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
+  return J({ x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
@@ -3588,6 +3601,7 @@ export default {
       if (p === "/compare") { const r = await env.ASSETS.fetch(new Request(origin + "/compare.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
+      if (p === "/x402") { if ((req.headers.get("accept") || "").includes("application/json")) return J({ service: "TxGuard", version: VERSION, network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, facilitator: FACILITATOR, pricing: origin + "/v1/pricing", wellKnown: origin + "/.well-known/x402", endpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: R.price === "30000" ? "0.03" : "0.01", amount: R.price || PRICE, description: R.descr, freeAlternative: R.free })) }); const r = await env.ASSETS.fetch(new Request(origin + "/x402-guide.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.py") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.py")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/x-python; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.d.ts") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.d.ts")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/typescript; charset=utf-8", ...CORS } }); }

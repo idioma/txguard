@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TxGuard x402 — Pay-Per-Call Forensic Security Reports ($0.01 USDC on Base)</title>
+<meta name="description" content="Integrate TxGuard paid x402 forensic reports in 1 command. 7 paid endpoints on Base USDC (eip155:8453), pay-after-success guarantee, EIP-191 signed audit receipts, Verified Provider on x402-trust.com.">
+<meta name="theme-color" content="#107850">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--g:#107850;--gd:#0b5438;--ink:#14201b;--mut:#55635c;--line:#d9e3dd;--bg:#f6faf7}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+header{background:var(--bg);border-bottom:3px solid var(--g)}
+.wrap{max-width:900px;margin:0 auto;padding:0 18px}
+.brand{display:flex;align-items:center;gap:14px;padding:22px 0 6px}
+.brand h1{margin:0;font-size:30px;letter-spacing:-.5px;color:var(--gd)}
+.tag{margin:0 0 14px;font-size:17px;color:var(--ink)}
+nav{display:flex;flex-wrap:wrap;gap:6px 16px;padding:0 0 14px;font-size:14px}
+a{color:var(--gd)}
+main{padding:12px 0 40px}
+h2{color:var(--gd);font-size:21px;margin-top:30px;border-bottom:1px solid var(--line);padding-bottom:4px}
+code,pre{background:#eef4f0;border-radius:4px;padding:2px 5px;font-size:13.5px}
+pre{padding:14px;overflow:auto;line-height:1.45}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14.5px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--bg);color:var(--gd)}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.badge{display:inline-block;border:1px solid var(--g);background:var(--bg);color:var(--gd);border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600;text-decoration:none}
+.box{border:1px solid var(--line);border-left:4px solid var(--g);background:var(--bg);padding:12px 16px;border-radius:4px;margin:16px 0}
+footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+  <div class="brand">
+    <img src="/logo.png" alt="TxGuard" width="42" height="42" style="border-radius:8px">
+    <h1>TxGuard x402 Paid Reports</h1>
+  </div>
+  <p class="tag">Pay-after-success forensic security reports for autonomous AI agents — <strong>$0.01–$0.03 USDC on Base</strong> (<code>eip155:8453</code>), zero API keys, EIP-191 signed audit receipts.</p>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/try">Playground</a>
+    <a href="/docs">Docs</a>
+    <a href="/x402"><strong>x402 Paid API</strong></a>
+    <a href="/v1/pricing">Pricing JSON</a>
+    <a href="/.well-known/x402">.well-known/x402</a>
+    <a href="/openapi.json">OpenAPI</a>
+    <a href="https://github.com/idioma/txguard">GitHub</a>
+  </nav>
+</div>
+</header>
+
+<main class="wrap">
+  <div class="badges">
+    <a class="badge" href="https://x402-trust.com/providers/txguard.aiutino-sfida.workers.dev">x402-trust: Verified Provider (100% 30d Uptime)</a>
+    <a class="badge" href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan: 18 Endpoints Indexed</a>
+    <a class="badge" href="https://402index.io">402index.io: 7/7 Domain-Verified</a>
+    <a class="badge" href="https://agent402.tools">Agent402: 7/7 Routable (Health 1.0)</a>
+    <a class="badge" href="https://www.gethandora.com/directory.json?q=txguard">Handora: 7/7 Live</a>
+  </div>
+
+  <div class="box">
+    <strong>Pay-After-Success Guarantee:</strong> Payment is verified first, live simulation runs, and USDC settlement happens <em>only after</em> the report is computed. If simulation fails, your agent is <strong>not charged</strong>. Every report is signed (EIP-191) by <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code>.
+  </div>
+
+  <h2>Why upgrade from Free Verdicts to $0.01 Paid Forensic Reports?</h2>
+  <table>
+    <thead><tr><th>Capability</th><th>Free Verdicts (<code>/v1/verdict</code>, <code>/v1/guard</code>, etc.)</th><th>Paid x402 Forensic Reports ($0.01–$0.03 USDC)</th></tr></thead>
+    <tbody>
+      <tr><td>Verdict &amp; Risk Score</td><td><code>ALLOW / WARN / BLOCK</code> + <code>riskScore</code> + <code>reasonCodes</code></td><td><code>ALLOW / WARN / BLOCK</code> + <code>riskScore</code> + <code>reasonCodes</code></td></tr>
+      <tr><td>Full Simulated Asset &amp; Approval Deltas</td><td>Summary counts only</td><td>Exact native, ERC-20, NFT &amp; SPL Token-2022 balance deltas + spender/allowance matrix</td></tr>
+      <tr><td>Same-Block Honeypot Sell-Back Forensics</td><td>Verdict only</td><td>Buy quote, sell-back output, measured buy/sell tax %, slippage &amp; revert trace</td></tr>
+      <tr><td>Contract &amp; EIP-712 Deep Inspection</td><td>Verdict only</td><td>Proxy/implementation/admin/owner/paused probes + full decoded Permit2/Seaport/Safe/ERC-4337/EIP-7702 intent</td></tr>
+      <tr><td>Batch Screening (1–5 Tokens or 1–5 Txs)</td><td>Single item per call</td><td>Atomic parallel bundle screening at $0.03 USDC (40% savings vs 5 calls)</td></tr>
+      <tr><td>EIP-191 Signed Audit Receipt</td><td>Verdict attestation</td><td>Full forensic report + input hash + block number + EIP-191 signature for compliance/audit logs</td></tr>
+    </tbody>
+  </table>
+
+  <h2>All 7 Paid x402 Endpoints (Base USDC · <code>eip155:8453</code>)</h2>
+  <table>
+    <thead><tr><th>Endpoint</th><th>MCP Tool</th><th>Price (USDC)</th><th>What It Returns</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /v1/preflight</code></td><td><code>tx_preflight</code></td><td>$0.01</td><td>Full EVM/Solana tx simulation, asset deltas, approvals, sell-back honeypot test + signed report</td></tr>
+      <tr><td><code>POST /v1/token-verdict</code></td><td><code>token_verdict</code></td><td>$0.01</td><td>Live buy + sell-back honeypot &amp; hidden-tax simulation (10 EVM chains + Solana Token-2022/Jupiter)</td></tr>
+      <tr><td><code>POST /v1/guard-report</code></td><td><code>guard_report</code></td><td>$0.01</td><td>One-shot Wallet Policy Guard (<code>strict</code>/<code>balanced</code>/<code>defi-trader</code>) + full simulation + optional token check</td></tr>
+      <tr><td><code>POST /v1/address-report</code></td><td><code>address_report</code></td><td>$0.01</td><td>Deep contract/address forensics: bytecode, proxy, ERC-20 metadata, owner/paused/admin probes, balance &amp; nonce</td></tr>
+      <tr><td><code>POST /v1/typed-data-report</code></td><td><code>typed_data_report</code></td><td>$0.01</td><td>Full EIP-712 signature forensics (Permit, Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, lending)</td></tr>
+      <tr><td><code>POST /v1/batch-token-verdict</code></td><td><code>batch_token_verdict</code></td><td>$0.03</td><td>Parallel honeypot &amp; hidden-tax forensic reports for 1–5 tokens in one call</td></tr>
+      <tr><td><code>POST /v1/batch-guard-report</code></td><td><code>batch_guard_report</code></td><td>$0.03</td><td>Parallel policy &amp; simulation forensic bundle report for 1–5 EVM/Solana transactions</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Payment details:</strong> Network <code>eip155:8453</code> (Base) · Asset <code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code> (USDC) · Recipient <code>0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60</code> · Facilitator <code>https://facilitator.payai.network</code> · Supports x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) and v1 (<code>X-PAYMENT</code>).</p>
+
+  <h2>1-Command Quickstarts</h2>
+  <h3>1. Node.js / TypeScript (<code>@x402/fetch</code> v2 + TxGuard SDK)</h3>
+<pre>npm install @x402/fetch @x402/evm viem
+# Download zero-dep SDK or import directly:
+curl -sO https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs
+
+node -e '
+import { wrapFetchWithPayment } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+import { TxGuardClient } from "./txguard.mjs";
+
+const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY);
+const paidFetch = wrapFetchWithPayment(fetch, new ExactEvmScheme(account));
+const tg = new TxGuardClient({ paidFetch });
+
+const report = await tg.guardReport({
+  chain: "base",
+  preset: "balanced",
+  tx: { from: account.address, to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x", value: "0" }
+});
+console.log(report.verdict, report.billing);
+'</pre>
+
+  <h3>2. Python (<code>x402</code> + <code>httpx</code> + TxGuard Python SDK)</h3>
+<pre>pip install x402 eth-account httpx
+export EVM_PRIVATE_KEY=0x... # Base wallet with USDC
+python3 examples/x402-paid-client.py        # Live $0.01 paid call
+python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection</pre>
+
+  <h3>3. MCP over x402 (<code>@x402/mcp</code> Streamable HTTP)</h3>
+<pre># Connect any MCP client to https://txguard.aiutino-sfida.workers.dev/mcp
+# See runnable client: https://github.com/idioma/txguard/blob/main/examples/x402-mcp-client.mjs</pre>
+
+  <h3>4. Dry-Run Live HTTP 402 Challenge (<code>curl</code>)</h3>
+<pre>curl -i https://txguard.aiutino-sfida.workers.dev/v1/guard-report</pre>
+</main>
+
+<footer>
+<div class="wrap">
+  TxGuard · Pre-sign transaction firewall for AI agents · <a href="/v1/pricing">/v1/pricing</a> · <a href="/.well-known/x402">/.well-known/x402</a> · <a href="/llms.txt">/llms.txt</a> · <a href="https://github.com/idioma/txguard">idioma/txguard</a>
+</div>
+</footer>
+</body>
+</html>
