@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.10.0";
+const VERSION = "2.11.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3265,14 +3265,14 @@ async function mcp(env, req, origin, ctx) {
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
   if (m.method === "resources/list") return ok({ resources: [
-    { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 6 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
+    { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 7 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
     { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", description: "Built-in policy presets (strict, balanced, defi-trader) and calibrated 0-100 riskScore bands.", mimeType: "application/json" },
     { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana capabilities.", mimeType: "application/json" },
   ] });
   if (m.method === "resources/read") {
     const uri = m.params?.uri;
     if (uri === "txguard://pricing") {
-      const data = { service: "TxGuard " + VERSION, protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO || null, paidEndpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: (Number(R.price) / 1e6).toFixed(2), description: R.descr })) };
+      const data = { service: "TxGuard " + VERSION, protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO || null, paidEndpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: (Number(R.price || PRICE) / 1e6).toFixed(2), description: R.descr })) };
       return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
     }
     if (uri === "txguard://policies") {
@@ -3299,79 +3299,77 @@ async function mcp(env, req, origin, ctx) {
   }
   if (m.method === "tools/call") {
     const a = m.params?.arguments || {}; const name = m.params?.name;
+    const metaPay = m.params?._meta?.["x402/payment"];
+    const metaSig2 = metaPay ? (typeof metaPay === "string" ? metaPay : b64(metaPay)) : null;
+    const PAID_TOOLS = {
+      tx_preflight: RES.preflight,
+      token_verdict: RES.token,
+      batch_token_verdict: RES.batchToken,
+      address_report: RES.addressReport,
+      typed_data_report: RES.typedDataReport,
+      guard_report: RES.guardReport,
+      batch_guard_report: RES.batchGuardReport
+    };
     try {
       let out;
+      if (PAID_TOOLS[name]) {
+        const R = PAID_TOOLS[name];
+        const s2 = metaSig2 || a.x402_payment || req.headers.get("payment-signature");
+        const s1 = req.headers.get("x-payment");
+        const clean = (({ x402_payment, ...r }) => r)(a);
+        if (!s2 && !s1) {
+          const x402Challenge = {
+            x402Version: 2,
+            error: "Payment required to access this resource",
+            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json" },
+            accepts: [reqs(env, origin, 2, R)]
+          };
+          const payload = {
+            ...x402Challenge,
+            payment_required: true,
+            url: origin + R.path,
+            method: "POST",
+            price_usdc: (Number(R.price || PRICE) / 1e6).toFixed(2),
+            network: "base (eip155:8453)",
+            asset: USDC_BASE,
+            payTo: env.PAY_TO,
+            body: clean,
+            how: "Retry this MCP tool with _meta['x402/payment'] (official @x402/mcp) or x402_payment argument, or POST body to url with any x402 client. Charged only after the report is produced."
+          };
+          return ok({
+            isError: true,
+            content: [{ type: "text", text: JSON.stringify(payload) }],
+            structuredContent: payload,
+            _meta: { "x402/payment-required": x402Challenge }
+          });
+        }
+        const r = await paid(env, origin, clean, s2, s1, R, req);
+        out = await r.json();
+        if (r.status === 402) {
+          const x402Challenge = {
+            x402Version: 2,
+            error: out.error || "Payment required",
+            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json" },
+            accepts: [reqs(env, origin, 2, R)]
+          };
+          return ok({
+            isError: true,
+            content: [{ type: "text", text: JSON.stringify(x402Challenge) }],
+            structuredContent: x402Challenge,
+            _meta: { "x402/payment-required": x402Challenge }
+          });
+        }
+        const meta = out?.billing?.settlement ? { "x402/payment-response": out.billing.settlement } : undefined;
+        return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, ...(meta ? { _meta: meta } : {}) });
+      }
       if (name === "tx_verdict") { out = await preflight(a, false); await signReport(env, origin, "tx-verdict", a, out); bg(ctx, countCheck(env, req, "tx", out.verdict, false)); }
       else if (name === "token_check") { out = await tokenCheck(a, false); await signReport(env, origin, "token-check", a, out); bg(ctx, countCheck(env, req, "token", out.verdict, false)); }
-      else if (name === "token_verdict") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { normToken(clean); out = { payment_required: true, url: origin + "/v1/token-verdict", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.token, req); out = await r.json(); }
-      }
-      else if (name === "tx_preflight") {
-        const sig2 = a.x402_payment || req.headers.get("payment-signature"), sig1 = req.headers.get("x-payment");
-        if (!sig2 && !sig1) { norm(a); out = { payment_required: true, url: origin + "/v1/preflight", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: (({ x402_payment, ...r }) => r)(a), how: "POST body to url with any x402 client (x402-fetch, x402-axios, awal), or retry this tool with x402_payment set to the PAYMENT-SIGNATURE payload. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, (({ x402_payment, ...r }) => r)(a), sig2, sig1); out = await r.json(); }
-      }
-            else if (name === "batch_token_verdict") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { normBatchToken(clean); out = { payment_required: true, url: origin + "/v1/batch-token-verdict", method: "POST", price_usdc: "0.03", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.batchToken, req); out = await r.json(); }
-      }
       else if (name === "x402_check") { out = await x402Check(a); await signReport(env, origin, "x402-check", a, out); }
       else if (name === "batch_wallet_guard") { out = await batchWalletGuard(a); await signReport(env, origin, "batch-guard", a, out); }
       else if (name === "wallet_guard") { out = await walletGuard(a, false); await signReport(env, origin, "guard", a, out); }
       else if (name === "address_check") { out = await addressCheck(a); await signReport(env, origin, "address-check", a, out); }
-      else if (name === "address_report") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { normAddressInput(clean); out = { payment_required: true, url: origin + "/v1/address-report", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.addressReport, req); out = await r.json(); }
-      }
-      else if (name === "typed_data_report") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { normTypedDataInput(clean); out = { payment_required: true, url: origin + "/v1/typed-data-report", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.typedDataReport, req); out = await r.json(); }
-      }
       else if (name === "typed_data_check") { out = await typedDataCheck(a); await signReport(env, origin, "typed-data-check", a, out); }
-      else if (name === "guard_report") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { out = { payment_required: true, url: origin + "/v1/guard-report", method: "POST", price_usdc: "0.01", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.guardReport, req); out = await r.json(); }
-      }
-      else if (name === "batch_guard_report") {
-        const s2 = a.x402_payment || req.headers.get("payment-signature"), s1 = req.headers.get("x-payment");
-        const clean = (({ x402_payment, ...r }) => r)(a);
-        if (!s2 && !s1) { out = { payment_required: true, url: origin + "/v1/batch-guard-report", method: "POST", price_usdc: "0.03", network: "base (eip155:8453)", asset: USDC_BASE, payTo: env.PAY_TO, body: clean, how: "POST body to url with any x402 client, or retry this tool with x402_payment. Charged only after the report is produced." }; }
-        else { const r = await paid(env, origin, clean, s2, s1, RES.batchGuardReport, req); out = await r.json(); }
-      }
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
-      if (out && out.payment_required && !out.x402Version) {
-        const resMap = {
-          tx_preflight: RES.preflight, token_verdict: RES.token, batch_token_verdict: RES.batchToken,
-          address_report: RES.addressReport, typed_data_report: RES.typedDataReport,
-          guard_report: RES.guardReport, batch_guard_report: RES.batchGuardReport
-        };
-        const R = resMap[name];
-        if (R) {
-          const x402Challenge = {
-            x402Version: 2,
-            error: "PAYMENT-SIGNATURE header or x402_payment argument is required",
-            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json" },
-            accepts: [reqs(env, origin, 2, R)]
-          };
-          out = { ...out, ...x402Challenge };
-          return ok({
-            content: [{ type: "text", text: JSON.stringify(out) }],
-            structuredContent: out,
-            _meta: { "x402/payment-required": x402Challenge }
-          });
-        }
-      }
       return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
     } catch (e) { return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true }); }
   }
@@ -3703,7 +3701,7 @@ export default {
             method: "POST",
             path: R.path,
             url: origin + R.path,
-            priceUsdc: (Number(R.price) / 1e6).toFixed(2),
+            priceUsdc: (Number(R.price || PRICE) / 1e6).toFixed(2),
             amountBaseUnits: R.price,
             network: "eip155:8453",
             asset: USDC_BASE,
