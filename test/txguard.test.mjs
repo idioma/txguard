@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.3.0"));
+    assert.ok(body.includes("TxGuard 2.4.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.3.0");
+    assert.equal(j.version, "2.4.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.3.0");
+    assert.equal(card.version, "2.4.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.3.0");
+    assert.equal(j.serverInfo.version, "2.4.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.3.0");
+    assert.equal(h.version, "2.4.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.3.0");
+    assert.equal(info.version, "2.4.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.3.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.4.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4356,7 +4356,7 @@ describe("v2.2.1 LayerZero OFT send() cross-chain hijack firewall", () => {
   });
 });
 
-describe("v2.3.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
+describe("v2.4.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const AAVE = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
@@ -4397,7 +4397,7 @@ describe("v2.3.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewa
   });
 });
 
-describe("v2.3.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
+describe("v2.4.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4486,5 +4486,66 @@ describe("v2.3.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe 
     const j2 = await r2.json();
     assert.equal(j2.verdict, "BLOCK");
     assert.ok(j2.reasonCodes.includes("LP_THIRD_PARTY_RECIPIENT"));
+  });
+});
+
+describe("v2.4.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EIP-7702 Authorization firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ATTACKER = "0x1111111111111111111111111111111111111111";
+  const BURN = "0x000000000000000000000000000000000000dead";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const WETH = "0x4200000000000000000000000000000000000006";
+  const ODOS = "0x19cEeAd7105607Cd444F5ad10dd51356436095a1";
+  const WORMHOLE = "0x8d2de8d2f73F1F4cAB472AC9A881C9b123C79627";
+
+  it("blocks Odos Router V2 swap() to burn outputReceiver & flags zero slippage and third-party receiver", async () => {
+    const odosAbi = parseAbi(["function swap((address,uint256,address,address,uint256,uint256,address),bytes,address,uint32)"]);
+    const d1 = encodeFunctionData({ abi: odosAbi, functionName: "swap", args: [[USDC, 1000000n, ODOS, WETH, 500n, 0n, BURN], "0x", ODOS, 0] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: ODOS, data: d1, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("SWAP_BURN_RECIPIENT"));
+    assert.ok(j1.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+
+    const d2 = encodeFunctionData({ abi: odosAbi, functionName: "swap", args: [[USDC, 1000000n, ODOS, WETH, 500n, 400n, ATTACKER], "0x", ODOS, 0] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: ODOS, data: d2, value: "0" } });
+    const j2 = await r2.json();
+    assert.ok(j2.verdict === "WARN" || j2.verdict === "BLOCK");
+    assert.ok(j2.reasonCodes.includes("ODOS_THIRD_PARTY_RECEIVER"));
+  });
+
+  it("blocks Wormhole transferTokens() to third-party recipient or 100% arbiterFee drain", async () => {
+    const whAbi = parseAbi(["function transferTokens(address,uint256,uint16,bytes32,uint256,uint32)"]);
+    const pad32 = (a) => "0x" + a.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+    const d1 = encodeFunctionData({ abi: whAbi, functionName: "transferTokens", args: [USDC, 1000000n, 2, pad32(ATTACKER), 0n, 1] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: WORMHOLE, data: d1, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("WORMHOLE_THIRD_PARTY_RECIPIENT"));
+
+    const d2 = encodeFunctionData({ abi: whAbi, functionName: "transferTokens", args: [USDC, 1000000n, 2, pad32(FROM), 1000000n, 1] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: WORMHOLE, data: d2, value: "0" } });
+    const j2 = await r2.json();
+    assert.equal(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("WORMHOLE_EXCESSIVE_ARBITER_FEE"));
+  });
+
+  it("blocks unrestricted ERC-7710 Delegation (zero caveats) and burn delegate", async () => {
+    const r1 = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "DelegationManager", version: "1", chainId: 8453, verifyingContract: "0x2222222222222222222222222222222222222222" }, primaryType: "Delegation", message: { delegate: ATTACKER, delegator: FROM, authority: "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", caveats: [], salt: "0" } } } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("DELEGATION_UNRESTRICTED_NO_CAVEATS"));
+  });
+
+  it("blocks EIP-7702 cross-chain (chainId=0) Authorization typed data and allows zero-address revocation", async () => {
+    const r1 = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "EIP7702", version: "1", chainId: 8453 }, primaryType: "Authorization", message: { chainId: 0, address: ATTACKER, nonce: 0 } } } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("EIP7702_CROSS_CHAIN_DELEGATE"));
+
+    const r2 = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "EIP7702", version: "1", chainId: 8453 }, primaryType: "Authorization", message: { chainId: 8453, address: "0x0000000000000000000000000000000000000000", nonce: 1 } } } });
+    const j2 = await r2.json();
+    assert.notEqual(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("EIP7702_REVOCATION"));
   });
 });

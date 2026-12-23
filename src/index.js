@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.3.0";
+const VERSION = "2.4.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -337,6 +337,10 @@ const KNOWN_PROTOCOLS = {
   "0xbd3fa81b58ba92a82136038b25adec7066af3155": { name: "Circle CCTP TokenMessenger (Ethereum)", category: "bridge" },
   "0x4bfb41d5b3570defd03c39a9a4d8de6bd8b8982e": { name: "Polymarket CTF Exchange (Polygon)", category: "prediction-market" },
   "0xc5d563a36ae78145c45a50134d48a1215220f80a": { name: "Polymarket NegRisk CTF Exchange (Polygon)", category: "prediction-market" },
+  "0x19ceead7105607cd444f5ad10dd51356436095a1": { name: "Odos Router V2 (Base)", category: "dex" },
+  "0xcf5540fffcdc3d510b18bfca6d2b9987b0772559": { name: "Odos Router V2 (Ethereum)", category: "dex" },
+  "0x8d2de8d2f73f1f4cab472ac9a881c9b123c79627": { name: "Wormhole Token Bridge (Base)", category: "bridge" },
+  "0x3ee18b2214aff97000d974cf647e7c347e8fa585": { name: "Wormhole Token Bridge (Ethereum)", category: "bridge" },
 };
 // EIP-7702: delegated EOA code is exactly 0xef0100 || 20-byte delegate address (23 bytes)
 function parseEip7702Delegation(bytecode) {
@@ -715,6 +719,25 @@ async function preflight(p, full) {
       const rcv = lc(String(p0.recipient || p0[1] || ""));
       if (isBurnA(rcv)) addCode(2, pre + "Uniswap V3 collect() routes LP fees to zero/burn recipient " + rcv, "LP_BURN_RECIPIENT");
       else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + "Uniswap V3 collect() routes LP fees to third-party recipient " + rcv, "LP_THIRD_PARTY_RECIPIENT");
+    } else if (fn === "swap" && a.length === 4 && a[0] && typeof a[0] === "object") {
+      const ti = a[0];
+      const outRcv = lc(String(ti.outputReceiver || ti[6] || ""));
+      let outMin = null; try { outMin = toBigLoose(ti.outputMin ?? ti[5]); } catch {}
+      if (isBurnA(outRcv)) addCode(2, pre + "Odos Router swap() routes swap output to zero/burn outputReceiver " + outRcv, "SWAP_BURN_RECIPIENT");
+      else if (txFrom && outRcv && outRcv !== txFrom && !lookupKnownProtocol(outRcv)) addCode(nested ? 2 : 1, pre + "Odos Router swap() routes swap output to third-party outputReceiver " + outRcv, "ODOS_THIRD_PARTY_RECEIVER");
+      if (outMin === 0n) addCode(1, pre + "Odos Router swap() sets outputMin=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+    } else if ((fn === "transferTokens" || fn === "transferTokensWithPayload") && a.length === 6) {
+      const amt = (() => { try { return toBigLoose(a[1]); } catch { return null; } })();
+      const rawB32 = lc(String(a[3] || ""));
+      const isZero32 = /^0x0{64}$/.test(rawB32);
+      const isEvmPadded = /^0x0{24}[0-9a-f]{40}$/.test(rawB32);
+      const toAddr = isEvmPadded ? ("0x" + rawB32.slice(-40)) : "";
+      if (isZero32 || (toAddr && isBurnA(toAddr))) addCode(2, pre + "Wormhole " + fn + "() bridges tokens to zero/burn recipient " + rawB32, "WORMHOLE_BURN_RECIPIENT");
+      else if (toAddr && txFrom && toAddr !== txFrom && !lookupKnownProtocol(toAddr)) addCode(2, pre + "Wormhole " + fn + "() bridges tokens to third-party recipient " + toAddr + " (cross-chain hijack risk)", "WORMHOLE_THIRD_PARTY_RECIPIENT");
+      if (fn === "transferTokens") {
+        const fee = (() => { try { return toBigLoose(a[4]); } catch { return null; } })();
+        if (amt !== null && fee !== null && amt > 0n && fee >= amt) addCode(2, pre + "Wormhole transferTokens() sets arbiterFee >= amount (100% fee drain)", "WORMHOLE_EXCESSIVE_ARBITER_FEE");
+      }
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2005,6 +2028,21 @@ async function typedDataCheck(b) {
     if (price !== null && price === 0n && side !== 0) bump(2, "NFT_ORDER_ZERO_PRICE", "NFT marketplace sell order (" + pt + ") has price=0 (zero-consideration drainer signature)");
     if (expT !== null && expT > 0n && expT <= now) bump(2, "ORDER_EXPIRED", "NFT order expiration (" + expT.toString() + ") is already expired");
     else if (expT !== null && expT > now + 2592000n) bump(1, "NFT_ORDER_LONG_EXPIRATION", "NFT order expiration is more than 30 days in the future");
+  } else if (pt === "Delegation" && (msg.delegate !== undefined || msg.delegator !== undefined)) {
+    const del = isAddr(msg.delegate) ? lc(msg.delegate) : null;
+    const cavs = Array.isArray(msg.caveats) ? msg.caveats : null;
+    summary.delegate = del; summary.delegator = isAddr(msg.delegator) ? lc(msg.delegator) : null; summary.caveatsCount = cavs ? cavs.length : null;
+    if (!del || BURN_ADDRS.has(del)) bump(2, "DELEGATION_BURN_DELEGATE", "ERC-7710 Delegation delegates wallet authority to zero/burn address " + (del || "(missing)"));
+    else if (cavs && cavs.length === 0) bump(2, "DELEGATION_UNRESTRICTED_NO_CAVEATS", "ERC-7710 Delegation to " + del + " has zero caveats (unrestricted wallet execution takeover)");
+    else if (!lookupKnownProtocol(del)) bump(1, "DELEGATION_VERIFY_CAVEATS", "ERC-7710 Delegation grants scoped execution to unverified delegate " + del + " — verify caveats carefully");
+  } else if (pt === "Authorization" && (msg.address !== undefined || msg.contractAddress !== undefined)) {
+    const del = isAddr(msg.address) ? lc(msg.address) : (isAddr(msg.contractAddress) ? lc(msg.contractAddress) : null);
+    const cid = toBigOpt(msg.chainId);
+    summary.delegate = del; summary.authChainId = cid !== null ? cid.toString() : null;
+    if (del === ZERO_ADDR) bump(0, "EIP7702_REVOCATION", "EIP-7702 Authorization revokes EOA code delegation (zero address)");
+    else if (!del || BURN_ADDRS.has(del)) bump(2, "EIP7702_BURN_DELEGATE", "EIP-7702 Authorization delegates EOA execution to burn address " + (del || "(missing)"));
+    else if (cid === 0n && !lookupKnownProtocol(del)) bump(2, "EIP7702_CROSS_CHAIN_DELEGATE", "EIP-7702 cross-chain (chainId=0) Authorization delegates EOA to unverified contract " + del + " (classic replay drainer)");
+    else if (!lookupKnownProtocol(del)) bump(1, "EIP7702_UNVERIFIED_DELEGATE", "EIP-7702 Authorization delegates EOA execution to unverified contract " + del);
   } else {
     bump(0, "TYPED_DATA_UNKNOWN_TYPE", "unrecognized EIP-712 primaryType '" + pt + "'; only domain sanity checks were applied");
   }
@@ -2297,6 +2335,9 @@ const DEC_ABI = parseAbi([
   "function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline)",
   "function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline)",
   "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params)",
+  "function swap((address inputToken, uint256 inputAmount, address inputReceiver, address outputToken, uint256 outputQuote, uint256 outputMin, address outputReceiver) tokenInfo, bytes pathDefinition, address executor, uint32 referralCode)",
+  "function transferTokens(address token, uint256 amount, uint16 recipientChain, bytes32 recipient, uint256 arbiterFee, uint32 nonce)",
+  "function transferTokensWithPayload(address token, uint256 amount, uint16 recipientChain, bytes32 recipient, uint32 nonce, bytes payload)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
 // selectors shared by different functions: never guess

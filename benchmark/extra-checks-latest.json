@@ -1,10 +1,10 @@
 {
- "generatedAt": "2026-12-23T08:16:53.705Z",
+ "generatedAt": "2026-12-23T08:27:22.216Z",
  "base": "https://txguard.aiutino-sfida.workers.dev",
  "summary": {
-  "cases": 97,
-  "passed": 97,
-  "medianLatencyMs": 236
+  "cases": 101,
+  "passed": 101,
+  "medianLatencyMs": 153
  },
  "note": "Q/P inputs use a throwaway key that holds no funds; nothing is signed on-chain and nothing is paid. P3 expects WARN because the throwaway owner has not approved Permit2 (PERMIT2_ALLOWANCE_MISSING), which is correct.",
  "cases": [
@@ -44,7 +44,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3618,
+   "latencyMs": 3568,
    "pass": true
   },
   {
@@ -82,7 +82,7 @@
     },
     "signed": true
    },
-   "latencyMs": 126,
+   "latencyMs": 173,
    "pass": true
   },
   {
@@ -148,7 +148,7 @@
     },
     "signed": true
    },
-   "latencyMs": 132,
+   "latencyMs": 119,
    "pass": true
   },
   {
@@ -202,7 +202,7 @@
     },
     "signed": true
    },
-   "latencyMs": 145,
+   "latencyMs": 128,
    "pass": true
   },
   {
@@ -244,7 +244,7 @@
     },
     "signed": true
    },
-   "latencyMs": 236,
+   "latencyMs": 132,
    "pass": true
   },
   {
@@ -277,7 +277,7 @@
     },
     "signed": true
    },
-   "latencyMs": 165,
+   "latencyMs": 91,
    "pass": true
   },
   {
@@ -308,7 +308,7 @@
     },
     "signed": true
    },
-   "latencyMs": 82,
+   "latencyMs": 141,
    "pass": true
   },
   {
@@ -323,9 +323,9 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1798013973",
+     "validBefore": "1798014597",
      "nonce": "0xabababababababababababababababababababababababababababababababab",
-     "signature": "0x4c07d765922b443fe6d7e17cd96a37060a98bf15615ef254bc5f84584510b2ed3321c03290d8b4133308edd8cf1a2351d157f35c06cd235898be8b97bc9c60671c"
+     "signature": "0x08387e42510e319f6bf32e1c2b8bb5437e5614f3dee72b1c6adffa8a110f5df6285c4892f26e4215544d8b28f2ced6d7f846bede7d20016b131304dde1b68ae01c"
     },
     "expected_quote": {
      "scheme": "exact",
@@ -358,7 +358,7 @@
     },
     "signed": true
    },
-   "latencyMs": 62,
+   "latencyMs": 121,
    "pass": true
   },
   {
@@ -373,7 +373,7 @@
      "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1798013973",
+     "validBefore": "1798014597",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -408,7 +408,7 @@
     },
     "signed": true
    },
-   "latencyMs": 525,
+   "latencyMs": 2272,
    "pass": true
   },
   {
@@ -423,7 +423,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "100000",
      "validAfter": "0",
-     "validBefore": "1798013973",
+     "validBefore": "1798014597",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -458,7 +458,7 @@
     },
     "signed": true
    },
-   "latencyMs": 157,
+   "latencyMs": 41,
    "pass": true
   },
   {
@@ -473,7 +473,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1798013663",
+     "validBefore": "1798014287",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     },
     "expected_quote": {
@@ -508,7 +508,7 @@
     },
     "signed": true
    },
-   "latencyMs": 146,
+   "latencyMs": 1209,
    "pass": true
   },
   {
@@ -523,7 +523,7 @@
      "to": "0x4200000000000000000000000000000000000006",
      "value": "10000",
      "validAfter": "0",
-     "validBefore": "1798013973",
+     "validBefore": "1798014597",
      "nonce": "0xabababababababababababababababababababababababababababababababab"
     }
    },
@@ -542,7 +542,7 @@
     },
     "signed": true
    },
-   "latencyMs": 168,
+   "latencyMs": 1000,
    "pass": true
   },
   {
@@ -565,10 +565,10 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1798014273"
+      "deadline": "1798014897"
      }
     },
-    "signature": "0xf3038d199f45fa30cfbf50c497425068a8e1b6c2a29e5c1444219abf9ed419505b010893582d7abb3a1c1728d62766396fe49e8f1b00fb00e06e02d7d37bdbb41c",
+    "signature": "0x309b487c7fb70c3367a3b9d3d6f4c35b6161fdcec82031a7f1c9356a603ea5b0749bed35856e25839179a93ff96a0325c45b3506d61f288a0bc19376e8febcf61b",
     "expected_quote": {
      "network": "eip155:8453",
      "amount": "10000",
@@ -599,7 +599,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3188,
+   "latencyMs": 62,
    "pass": true
   },
   {
@@ -622,7 +622,7 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1798014273"
+      "deadline": "1798014897"
      }
     },
     "expected_quote": {
@@ -655,7 +655,7 @@
     },
     "signed": true
    },
-   "latencyMs": 205,
+   "latencyMs": 1226,
    "pass": true
   },
   {
@@ -678,14 +678,14 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1798014273",
+      "deadline": "1798014897",
       "witness": {
        "to": "0x4200000000000000000000000000000000000006",
        "validAfter": "0"
       }
      }
     },
-    "signature": "0x4c06116dfd0eaa95a70349094458c0700cf125b3b15c39dd6c0784a03b90c8890a81d544bfca23533948a132402579ed46aef2f3f2434a0d5443f2f0282536de1c",
+    "signature": "0x8b61ca691824f721d16ae426af59c3475a76897e8feb2ca658056aa23b461f631b088364569744b3c3ae194c4cda5bafdbdf790e4609f86e918327b9790ac96f1c",
     "expected_quote": {
      "network": "eip155:8453",
      "amount": "10000",
@@ -716,7 +716,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3164,
+   "latencyMs": 978,
    "pass": true
   },
   {
@@ -739,7 +739,7 @@
       },
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "nonce": "7",
-      "deadline": "1798014273",
+      "deadline": "1798014897",
       "witness": {
        "to": "0xcA11bde05977b3631167028862bE2a173976CA11",
        "validAfter": "0"
@@ -759,7 +759,8 @@
    "result": {
     "verdict": "BLOCK",
     "reasonCodes": [
-     "X402_RECIPIENT_MISMATCH"
+     "X402_RECIPIENT_MISMATCH",
+     "PERMIT2_ALLOWANCE_MISSING"
     ],
     "checks": {
      "scheme": "permit2-witness",
@@ -769,12 +770,12 @@
      "network": "match",
      "timeWindow": "valid",
      "nonce": "unused",
-     "permit2Allowance": "unknown",
+     "permit2Allowance": "insufficient",
      "signature": "not_provided"
     },
     "signed": true
    },
-   "latencyMs": 3310,
+   "latencyMs": 48,
    "pass": true
   },
   {
@@ -798,7 +799,7 @@
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "value": "1000000",
       "nonce": 0,
-      "deadline": "1798017273"
+      "deadline": "1798017897"
      }
     }
    },
@@ -812,7 +813,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 179,
+   "latencyMs": 58,
    "pass": true
   },
   {
@@ -834,7 +835,7 @@
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
       "nonce": 0,
-      "deadline": "1798017273"
+      "deadline": "1798017897"
      }
     }
    },
@@ -848,7 +849,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 238,
+   "latencyMs": 821,
    "pass": true
   },
   {
@@ -878,7 +879,7 @@
        }
       ],
       "consideration": [],
-      "endTime": "1798017273"
+      "endTime": "1798017897"
      }
     }
    },
@@ -892,7 +893,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 46,
+   "latencyMs": 38,
    "pass": true
   },
   {
@@ -914,7 +915,7 @@
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "value": "1000000",
       "nonce": 0,
-      "deadline": "1798017273"
+      "deadline": "1798017897"
      }
     }
    },
@@ -928,7 +929,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 292,
+   "latencyMs": 53,
    "pass": true
   },
   {
@@ -950,7 +951,7 @@
       "spender": "0x000000000000000000000000000000000000dead",
       "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
       "nonce": 0,
-      "deadline": "1798017273"
+      "deadline": "1798017897"
      }
     }
    },
@@ -965,7 +966,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 173,
+   "latencyMs": 42,
    "pass": true
   },
   {
@@ -991,7 +992,7 @@
     },
     "signed": true
    },
-   "latencyMs": 303,
+   "latencyMs": 4055,
    "pass": true
   },
   {
@@ -1015,7 +1016,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 157,
+   "latencyMs": 153,
    "pass": true
   },
   {
@@ -1041,7 +1042,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 432,
+   "latencyMs": 769,
    "pass": true
   },
   {
@@ -1062,7 +1063,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 4861,
+   "latencyMs": 4840,
    "pass": true
   },
   {
@@ -1085,7 +1086,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 844,
+   "latencyMs": 3089,
    "pass": true
   },
   {
@@ -1108,7 +1109,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 169,
+   "latencyMs": 101,
    "pass": true
   },
   {
@@ -1143,7 +1144,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 40,
+   "latencyMs": 731,
    "pass": true
   },
   {
@@ -1180,7 +1181,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 155,
+   "latencyMs": 179,
    "pass": true
   },
   {
@@ -1202,7 +1203,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 38,
+   "latencyMs": 41,
    "pass": true
   },
   {
@@ -1235,7 +1236,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 210,
+   "latencyMs": 30,
    "pass": true
   },
   {
@@ -1271,7 +1272,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 59,
+   "latencyMs": 31,
    "pass": true
   },
   {
@@ -1291,13 +1292,11 @@
      "KNOWN_PROTOCOL_OR_TOKEN"
     ],
     "proxy": {
-     "isProxy": true,
-     "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779",
-     "detectedVia": "zeppelinOsImplementation"
+     "isProxy": false
     },
     "signed": true
    },
-   "latencyMs": 283,
+   "latencyMs": 6504,
    "pass": true
   },
   {
@@ -1340,7 +1339,7 @@
     },
     "signed": true
    },
-   "latencyMs": 640,
+   "latencyMs": 3539,
    "pass": true
   },
   {
@@ -1383,7 +1382,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 164,
+   "latencyMs": 279,
    "pass": true
   },
   {
@@ -1400,7 +1399,7 @@
    "result": {
     "signed": false
    },
-   "latencyMs": 19,
+   "latencyMs": 17,
    "pass": true
   },
   {
@@ -1441,7 +1440,7 @@
     },
     "signed": true
    },
-   "latencyMs": 306,
+   "latencyMs": 459,
    "pass": true
   },
   {
@@ -1463,7 +1462,7 @@
       "spender": "0xcA11bde05977b3631167028862bE2a173976CA11",
       "value": "100",
       "nonce": 0,
-      "deadline": "1798017273"
+      "deadline": "1798017897"
      }
     }
    },
@@ -1477,7 +1476,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 22,
+   "latencyMs": 19,
    "pass": true
   },
   {
@@ -1533,7 +1532,7 @@
     },
     "signed": true
    },
-   "latencyMs": 283,
+   "latencyMs": 93,
    "pass": true
   },
   {
@@ -1598,7 +1597,7 @@
     },
     "signed": true
    },
-   "latencyMs": 291,
+   "latencyMs": 133,
    "pass": true
   },
   {
@@ -1650,7 +1649,7 @@
     },
     "signed": true
    },
-   "latencyMs": 149,
+   "latencyMs": 96,
    "pass": true
   },
   {
@@ -1705,7 +1704,7 @@
     },
     "signed": true
    },
-   "latencyMs": 510,
+   "latencyMs": 96,
    "pass": true
   },
   {
@@ -1740,7 +1739,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 190,
+   "latencyMs": 114,
    "pass": true
   },
   {
@@ -1775,7 +1774,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 40,
+   "latencyMs": 22,
    "pass": true
   },
   {
@@ -1812,7 +1811,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 44,
+   "latencyMs": 812,
    "pass": true
   },
   {
@@ -1834,7 +1833,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 40,
+   "latencyMs": 49,
    "pass": true
   },
   {
@@ -1856,7 +1855,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 38,
+   "latencyMs": 39,
    "pass": true
   },
   {
@@ -1878,7 +1877,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 44,
+   "latencyMs": 1839,
    "pass": true
   },
   {
@@ -1900,7 +1899,7 @@
     },
     "signed": true
    },
-   "latencyMs": 56,
+   "latencyMs": 53,
    "pass": true
   },
   {
@@ -1922,7 +1921,7 @@
     },
     "signed": true
    },
-   "latencyMs": 55,
+   "latencyMs": 75,
    "pass": true
   },
   {
@@ -1963,7 +1962,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1648,
+   "latencyMs": 95,
    "pass": true
   },
   {
@@ -2004,7 +2003,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1476,
+   "latencyMs": 130,
    "pass": true
   },
   {
@@ -2045,7 +2044,7 @@
     },
     "signed": true
    },
-   "latencyMs": 877,
+   "latencyMs": 200,
    "pass": true
   },
   {
@@ -2068,7 +2067,7 @@
       "receiver": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
       "sellAmount": "1000000000",
       "buyAmount": "0",
-      "validTo": "1798017273"
+      "validTo": "1798017897"
      }
     }
    },
@@ -2082,7 +2081,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 50,
+   "latencyMs": 45,
    "pass": true
   },
   {
@@ -2123,7 +2122,7 @@
     },
     "signed": true
    },
-   "latencyMs": 803,
+   "latencyMs": 66,
    "pass": true
   },
   {
@@ -2164,7 +2163,7 @@
     },
     "signed": true
    },
-   "latencyMs": 890,
+   "latencyMs": 1418,
    "pass": true
   },
   {
@@ -2194,7 +2193,7 @@
       "receiver": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
       "sellAmount": "1000000",
       "buyAmount": "0",
-      "validTo": "1798017273"
+      "validTo": "1798017897"
      }
     }
    },
@@ -2208,7 +2207,7 @@
     ],
     "signed": true
    },
-   "latencyMs": 896,
+   "latencyMs": 2502,
    "pass": true
   },
   {
@@ -2219,7 +2218,7 @@
     "chain": "base",
     "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
     "to": "0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24",
-    "data": "0x38ed173900000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000000000000000000000000000000000006b2b90f90000000000000000000000000000000000000000000000000000000000000002000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000004200000000000000000000000000000000000006",
+    "data": "0x38ed173900000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000000000000000000000000000000000006b2b93690000000000000000000000000000000000000000000000000000000000000002000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda029130000000000000000000000004200000000000000000000000000000000000006",
     "value": "0"
    },
    "expected": [
@@ -2246,7 +2245,7 @@
        "0x4200000000000000000000000000000000000006"
       ],
       "0x000000000000000000000000000000000000dEaD",
-      "1798017273"
+      "1798017897"
      ]
     },
     "proxy": {
@@ -2254,7 +2253,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1501,
+   "latencyMs": 876,
    "pass": true
   },
   {
@@ -2296,7 +2295,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3075,
+   "latencyMs": 3176,
    "pass": true
   },
   {
@@ -2337,7 +2336,7 @@
     },
     "signed": true
    },
-   "latencyMs": 97,
+   "latencyMs": 325,
    "pass": true
   },
   {
@@ -2392,7 +2391,7 @@
     },
     "signed": true
    },
-   "latencyMs": 122,
+   "latencyMs": 149,
    "pass": true
   },
   {
@@ -2403,7 +2402,7 @@
     "chain": "base",
     "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
     "to": "0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64",
-    "data": "0x7b939232000000000000000000000000f6c8eda067cad4784f1dfb0bf17498795d6c3d60000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006b2b82e9000000000000000000000000000000000000000000000000000000006b2b90f9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000000",
+    "data": "0x7b939232000000000000000000000000f6c8eda067cad4784f1dfb0bf17498795d6c3d60000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000f4240000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006b2b8559000000000000000000000000000000000000000000000000000000006b2b9369000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000000",
     "value": "0"
    },
    "expected": [
@@ -2431,8 +2430,8 @@
       "0",
       "1",
       "0x0000000000000000000000000000000000000000",
-      1798013673,
-      1798017273,
+      1798014297,
+      1798017897,
       0,
       "0x"
      ]
@@ -2444,7 +2443,7 @@
     },
     "signed": true
    },
-   "latencyMs": 241,
+   "latencyMs": 684,
    "pass": true
   },
   {
@@ -2481,7 +2480,7 @@
     },
     "signed": true
    },
-   "latencyMs": 995,
+   "latencyMs": 149,
    "pass": true
   },
   {
@@ -2537,7 +2536,7 @@
     },
     "signed": true
    },
-   "latencyMs": 904,
+   "latencyMs": 161,
    "pass": true
   },
   {
@@ -2579,7 +2578,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1678,
+   "latencyMs": 993,
    "pass": true
   },
   {
@@ -2596,7 +2595,7 @@
    "result": {
     "signed": false
    },
-   "latencyMs": 16,
+   "latencyMs": 18,
    "pass": true
   },
   {
@@ -2641,7 +2640,7 @@
     },
     "signed": true
    },
-   "latencyMs": 768,
+   "latencyMs": 786,
    "pass": true
   },
   {
@@ -2682,7 +2681,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1678,
+   "latencyMs": 645,
    "pass": true
   },
   {
@@ -2724,7 +2723,7 @@
     },
     "signed": true
    },
-   "latencyMs": 2087,
+   "latencyMs": 282,
    "pass": true
   },
   {
@@ -2763,7 +2762,7 @@
     },
     "signed": true
    },
-   "latencyMs": 902,
+   "latencyMs": 171,
    "pass": true
   },
   {
@@ -2802,7 +2801,7 @@
     },
     "signed": true
    },
-   "latencyMs": 1371,
+   "latencyMs": 353,
    "pass": true
   },
   {
@@ -2855,7 +2854,7 @@
     },
     "signed": true
    },
-   "latencyMs": 2483,
+   "latencyMs": 304,
    "pass": true
   },
   {
@@ -2910,7 +2909,7 @@
     },
     "signed": true
    },
-   "latencyMs": 877,
+   "latencyMs": 147,
    "pass": true
   },
   {
@@ -2962,7 +2961,7 @@
     },
     "signed": true
    },
-   "latencyMs": 899,
+   "latencyMs": 172,
    "pass": true
   },
   {
@@ -3004,7 +3003,7 @@
     },
     "signed": true
    },
-   "latencyMs": 3287,
+   "latencyMs": 288,
    "pass": true
   },
   {
@@ -3058,7 +3057,7 @@
     },
     "signed": true
    },
-   "latencyMs": 165,
+   "latencyMs": 150,
    "pass": true
   },
   {
@@ -3112,7 +3111,7 @@
     },
     "signed": true
    },
-   "latencyMs": 159,
+   "latencyMs": 153,
    "pass": true
   },
   {
@@ -3214,7 +3213,7 @@
     },
     "signed": true
    },
-   "latencyMs": 357,
+   "latencyMs": 413,
    "pass": true
   },
   {
@@ -3271,7 +3270,7 @@
     },
     "signed": true
    },
-   "latencyMs": 186,
+   "latencyMs": 153,
    "pass": true
   },
   {
@@ -3335,7 +3334,7 @@
     },
     "signed": true
    },
-   "latencyMs": 154,
+   "latencyMs": 149,
    "pass": true
   },
   {
@@ -3373,7 +3372,7 @@
     },
     "signed": true
    },
-   "latencyMs": 156,
+   "latencyMs": 151,
    "pass": true
   },
   {
@@ -3424,7 +3423,7 @@
     },
     "signed": true
    },
-   "latencyMs": 284,
+   "latencyMs": 291,
    "pass": true
   },
   {
@@ -3479,7 +3478,7 @@
     },
     "signed": true
    },
-   "latencyMs": 313,
+   "latencyMs": 803,
    "pass": true
   },
   {
@@ -3535,7 +3534,7 @@
     },
     "signed": true
    },
-   "latencyMs": 642,
+   "latencyMs": 318,
    "pass": true
   },
   {
@@ -3578,7 +3577,7 @@
     },
     "signed": true
    },
-   "latencyMs": 646,
+   "latencyMs": 1042,
    "pass": true
   },
   {
@@ -3626,7 +3625,7 @@
     },
     "signed": true
    },
-   "latencyMs": 298,
+   "latencyMs": 3139,
    "pass": true
   },
   {
@@ -3677,7 +3676,7 @@
     },
     "signed": true
    },
-   "latencyMs": 669,
+   "latencyMs": 126,
    "pass": true
   },
   {
@@ -3717,7 +3716,7 @@
     },
     "signed": true
    },
-   "latencyMs": 150,
+   "latencyMs": 92,
    "pass": true
   },
   {
@@ -3762,7 +3761,7 @@
     },
     "signed": true
    },
-   "latencyMs": 642,
+   "latencyMs": 69,
    "pass": true
   },
   {
@@ -3815,12 +3814,12 @@
     },
     "signed": true
    },
-   "latencyMs": 294,
+   "latencyMs": 170,
    "pass": true
   },
   {
    "id": "AAVEBORROW1",
-   "what": "Nested Aave V3 borrow() inside executeBatch blocked (2.3.0)",
+   "what": "Nested Aave V3 borrow() inside executeBatch blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -3873,12 +3872,12 @@
     },
     "signed": true
    },
-   "latencyMs": 150,
+   "latencyMs": 196,
    "pass": true
   },
   {
    "id": "COWPRE1",
-   "what": "Nested CoW Protocol setPreSignature(true) inside executeBatch blocked (2.3.0)",
+   "what": "Nested CoW Protocol setPreSignature(true) inside executeBatch blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -3928,12 +3927,12 @@
     },
     "signed": true
    },
-   "latencyMs": 157,
+   "latencyMs": 127,
    "pass": true
   },
   {
    "id": "AERO1",
-   "what": "Aerodrome swapExactTokensForTokens to burn recipient & amountOutMin=0 blocked (2.3.0)",
+   "what": "Aerodrome swapExactTokensForTokens to burn recipient & amountOutMin=0 blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -3978,12 +3977,12 @@
     },
     "signed": true
    },
-   "latencyMs": 302,
+   "latencyMs": 109,
    "pass": true
   },
   {
    "id": "MORPHO2",
-   "what": "Morpho Blue withdrawCollateral() to burn receiver blocked (2.3.0)",
+   "what": "Morpho Blue withdrawCollateral() to burn receiver blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -4025,12 +4024,12 @@
     },
     "signed": true
    },
-   "latencyMs": 194,
+   "latencyMs": 163,
    "pass": true
   },
   {
    "id": "SAFE4",
-   "what": "Safe changeThreshold(0) blocked (2.3.0)",
+   "what": "Safe changeThreshold(0) blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -4062,12 +4061,12 @@
     },
     "signed": true
    },
-   "latencyMs": 60,
+   "latencyMs": 57,
    "pass": true
   },
   {
    "id": "LP1",
-   "what": "Uniswap V3 collect() fee hijack inside multicall blocked (2.3.0)",
+   "what": "Uniswap V3 collect() fee hijack inside multicall blocked (2.4.0)",
    "endpoint": "/v1/verdict",
    "input": {
     "chain": "base",
@@ -4120,7 +4119,173 @@
     },
     "signed": true
    },
-   "latencyMs": 93,
+   "latencyMs": 172,
+   "pass": true
+  },
+  {
+   "id": "ODOS1",
+   "what": "Odos Router V2 swap() to burn outputReceiver & outputMin=0 blocked (2.4.0)",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x19cEeAd7105607Cd444F5ad10dd51356436095a1",
+    "data": "0x3b635ce4000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000f424000000000000000000000000019ceead7105607cd444f5ad10dd51356436095a1000000000000000000000000420000000000000000000000000000000000000600000000000000000000000000000000000000000000000000000000000001f40000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000dead000000000000000000000000000000000000000000000000000000000000014000000000000000000000000019ceead7105607cd444f5ad10dd51356436095a100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "value": "0"
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TX_REVERTS",
+     "SWAP_BURN_RECIPIENT",
+     "SWAP_ZERO_SLIPPAGE_PROTECTION"
+    ],
+    "decodedCall": {
+     "to": "0x19cEeAd7105607Cd444F5ad10dd51356436095a1",
+     "selector": "0x3b635ce4",
+     "kind": "decoded",
+     "signature": "swap((address,uint256,address,address,uint256,uint256,address),bytes,address,uint32)",
+     "function": "swap",
+     "args": [
+      {
+       "inputToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+       "inputAmount": "1000000",
+       "inputReceiver": "0x19cEeAd7105607Cd444F5ad10dd51356436095a1",
+       "outputToken": "0x4200000000000000000000000000000000000006",
+       "outputQuote": "500",
+       "outputMin": "0",
+       "outputReceiver": "0x000000000000000000000000000000000000dEaD"
+      },
+      "0x",
+      "0x19cEeAd7105607Cd444F5ad10dd51356436095a1",
+      0
+     ]
+    },
+    "proxy": {
+     "isProxy": false
+    },
+    "signed": true
+   },
+   "latencyMs": 195,
+   "pass": true
+  },
+  {
+   "id": "WORM1",
+   "what": "Wormhole transferTokens() to third-party recipient blocked (2.4.0)",
+   "endpoint": "/v1/verdict",
+   "input": {
+    "chain": "base",
+    "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+    "to": "0x8d2de8d2f73F1F4cAB472AC9A881C9b123C79627",
+    "data": "0x0f5287b0000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000f42400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+    "value": "0"
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TX_REVERTS",
+     "WORMHOLE_THIRD_PARTY_RECIPIENT"
+    ],
+    "decodedCall": {
+     "to": "0x8d2de8d2f73F1F4cAB472AC9A881C9b123C79627",
+     "selector": "0x0f5287b0",
+     "kind": "decoded",
+     "signature": "transferTokens(address,uint256,uint16,bytes32,uint256,uint32)",
+     "function": "transferTokens",
+     "args": [
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "1000000",
+      2,
+      "0x0000000000000000000000001111111111111111111111111111111111111111",
+      "0",
+      1
+     ]
+    },
+    "proxy": {
+     "isProxy": true,
+     "implementation": "0x24850c6f61c438823f01b7a3bf2b89b72174fa9d",
+     "detectedVia": "eip1967Implementation"
+    },
+    "signed": true
+   },
+   "latencyMs": 282,
+   "pass": true
+  },
+  {
+   "id": "DEL7710",
+   "what": "ERC-7710 Delegation with zero caveats blocked (2.4.0)",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "base",
+    "typedData": {
+     "domain": {
+      "name": "DelegationManager",
+      "version": "1",
+      "chainId": 8453,
+      "verifyingContract": "0x2222222222222222222222222222222222222222"
+     },
+     "primaryType": "Delegation",
+     "message": {
+      "delegate": "0x1111111111111111111111111111111111111111",
+      "delegator": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "authority": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "caveats": [],
+      "salt": "0"
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "VERIFYING_CONTRACT_NO_CODE",
+     "DELEGATION_UNRESTRICTED_NO_CAVEATS"
+    ],
+    "signed": true
+   },
+   "latencyMs": 146,
+   "pass": true
+  },
+  {
+   "id": "AUTH7702",
+   "what": "EIP-7702 cross-chain (chainId=0) Authorization typed data blocked (2.4.0)",
+   "endpoint": "/v1/typed-data-check",
+   "input": {
+    "chain": "base",
+    "typedData": {
+     "domain": {
+      "name": "EIP7702",
+      "version": "1",
+      "chainId": 8453
+     },
+     "primaryType": "Authorization",
+     "message": {
+      "chainId": 0,
+      "address": "0x9999999999999999999999999999999999999999",
+      "nonce": 0
+     }
+    }
+   },
+   "expected": [
+    "BLOCK"
+   ],
+   "result": {
+    "verdict": "BLOCK",
+    "reasonCodes": [
+     "TYPED_DATA_INVALID_VERIFYING_CONTRACT",
+     "EIP7702_CROSS_CHAIN_DELEGATE"
+    ],
+    "signed": true
+   },
+   "latencyMs": 22,
    "pass": true
   }
  ]
