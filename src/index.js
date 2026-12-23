@@ -3160,7 +3160,9 @@ function compactSchema(s, depth = 0) {
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard", tags: R.tags, iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
-  return J({ x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example }, 402, { "PAYMENT-REQUIRED": b64(pr2) });
+  const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example };
+  if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
+  return J(body402, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
