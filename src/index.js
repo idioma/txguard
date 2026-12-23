@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.5.0";
+const VERSION = "2.6.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -198,7 +198,44 @@ function b58enc(bytes) {
   return out;
 }
 const SOL_SYSTEM_PROG = "11111111111111111111111111111111", SOL_STAKE_PROG = "Stake11111111111111111111111111111111111111", SOL_BPF_UPG_PROG = "BPFLoaderUpgradeab1e11111111111111111111111";
+const SOL_INCINERATOR = "1nc1nerator11111111111111111111111111111111";
 const SOL_TOKEN_PROGS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
+const SOL_KNOWN_PROGRAMS = {
+  "11111111111111111111111111111111": "System Program",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA": "SPL Token Program",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb": "SPL Token-2022 Program",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": "Associated Token Program",
+  "ComputeBudget111111111111111111111111111111": "Compute Budget Program",
+  "Stake11111111111111111111111111111111111111": "Stake Program",
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr": "Memo Program v2",
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6",
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium AMM v4",
+  "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C": "Raydium CPMM",
+  "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc": "Orca Whirlpool",
+  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": "Pump.fun",
+  "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf": "Squads Multisig v4",
+  "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s": "Metaplex Token Metadata",
+};
+function readU64LE(d, off) {
+  let v = 0n;
+  for (let i = 0; i < 8; i++) v |= BigInt(d[off + i]) << BigInt(i * 8);
+  return v;
+}
+function solanaDecodedDetails(msg) {
+  const programs = [], seen = new Set(), solTransfers = [];
+  for (const ix of msg?.instructions || []) {
+    const p = ix.programId, d = ix.data; if (!p) continue;
+    if (!seen.has(p)) { seen.add(p); programs.push({ programId: p, name: SOL_KNOWN_PROGRAMS[p] || null }); }
+    const u32 = d.length >= 4 ? (d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)) >>> 0 : null;
+    if (p === SOL_SYSTEM_PROG && u32 === 2 && d.length >= 12) {
+      const lamports = readU64LE(d, 4);
+      const from = msg.keys?.[ix.accounts?.[0]] || null;
+      const to = msg.keys?.[ix.accounts?.[1]] || null;
+      solTransfers.push({ from, to, lamports: lamports.toString(), sol: Number(lamports) / 1e9 });
+    }
+  }
+  return { programs, solTransfers };
+}
 // Parse a legacy or v0 Solana message (static part). Returns null on malformed input.
 function parseSolanaMessage(raw, off) {
   let pos = off;
@@ -239,6 +276,12 @@ function solanaInstructionFindings(msg) {
     if (p === SOL_SYSTEM_PROG) {
       if (u32 === 1 || u32 === 10) f.push([2, "SOLANA_SYSTEM_ASSIGN", "System Program Assign" + (u32 === 10 ? "WithSeed" : "") + " instruction decoded: transfers account ownership to another program (classic drainer)"]);
       else if (u32 === 7) f.push([2, "SOLANA_NONCE_TAKEOVER", "System Program AuthorizeNonceAccount instruction decoded: transfers durable nonce authority (offline-signing drainer)"]);
+      else if (u32 === 2 && d.length >= 12) {
+        const lamports = readU64LE(d, 4);
+        const to = msg.keys?.[ix.accounts?.[1]] || "";
+        if (to === SOL_INCINERATOR) f.push([2, "SOLANA_BURN_RECIPIENT", "System Program Transfer sends " + (Number(lamports) / 1e9) + " SOL to Solana incinerator burn address"]);
+        else if (lamports >= 10000000000n) f.push([1, "SOLANA_LARGE_SOL_TRANSFER", "System Program Transfer moves " + (Number(lamports) / 1e9) + " SOL to " + (to || "unknown recipient") + " — verify destination"]);
+      }
     } else if (SOL_TOKEN_PROGS.has(p)) {
       const prog = p.startsWith("Tokenz") ? "SPL Token-2022" : "SPL Token";
       const t = d[0];
@@ -290,7 +333,8 @@ async function solPreflight(txB64, full) {
   else if (wire.isVersioned && !wire.message) bump(1, "SOLANA_V0_VERSIONED_TX", "Solana VersionedTransaction (" + wire.version + ") may load dynamic Address Lookup Table (ALT) accounts — verify resolved counterparties");
   if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
-  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, staticInstructions: wire.message ? wire.message.instructions.length : null, addressTableLookups: wire.message ? wire.message.addressTableLookupsCount : null, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
+  const decodedSol = solanaDecodedDetails(wire.message);
+  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, staticInstructions: wire.message ? wire.message.instructions.length : null, addressTableLookups: wire.message ? wire.message.addressTableLookupsCount : null, programs: decodedSol.programs, solTransfers: decodedSol.solTransfers, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
   const base = { verdict, findings: reasons.filter((x) => !x.startsWith("INFO:")).length, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, simulation, service: "TxGuard " + VERSION };
   if (!full) return { ...base, note: "Free verdict only. The full signed report costs 0.01 USDC on Base via x402 at POST /v1/preflight (same body)." };
   return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };

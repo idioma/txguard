@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.5.0"));
+    assert.ok(body.includes("TxGuard 2.6.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.5.0");
+    assert.equal(j.version, "2.6.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.5.0");
+    assert.equal(card.version, "2.6.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.5.0");
+    assert.equal(j.serverInfo.version, "2.6.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.5.0");
+    assert.equal(h.version, "2.6.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.5.0");
+    assert.equal(info.version, "2.6.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.5.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.6.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4356,7 +4356,7 @@ describe("v2.2.1 LayerZero OFT send() cross-chain hijack firewall", () => {
   });
 });
 
-describe("v2.5.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
+describe("v2.6.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const AAVE = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
@@ -4397,7 +4397,7 @@ describe("v2.5.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewa
   });
 });
 
-describe("v2.5.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
+describe("v2.6.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4489,7 +4489,7 @@ describe("v2.5.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe 
   });
 });
 
-describe("v2.5.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EIP-7702 Authorization firewall", () => {
+describe("v2.6.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EIP-7702 Authorization firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4550,7 +4550,7 @@ describe("v2.5.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EI
   });
 });
 
-describe("v2.5.0 Stargate V2 sendToken, 0x transformERC20, Aave collateral toggle, 0x LimitOrder, Governance delegateBySig & MetaTransaction", () => {
+describe("v2.6.0 Stargate V2 sendToken, 0x transformERC20, Aave collateral toggle, 0x LimitOrder, Governance delegateBySig & MetaTransaction", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4605,5 +4605,52 @@ describe("v2.5.0 Stargate V2 sendToken, 0x transformERC20, Aave collateral toggl
     const j = await r.json();
     assert.ok(j.verdict === "WARN" || j.verdict === "BLOCK");
     assert.ok(j.reasonCodes.includes("META_TX_UNLIMITED_APPROVAL"));
+  });
+});
+
+describe("v2.6.0 Solana Program Directory, System Transfer SOL outflow & incinerator burn firewall", () => {
+  const b58dec = (s) => {
+    const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let n = 0n;
+    for (const c of s) n = n * 58n + BigInt(A.indexOf(c));
+    const bytes = [];
+    while (n > 0n) { bytes.push(Number(n % 256n)); n /= 256n; }
+    for (const c of s) { if (c === "1") bytes.push(0); else break; }
+    bytes.reverse();
+    while (bytes.length < 32) bytes.unshift(0);
+    return Uint8Array.from(bytes.slice(-32));
+  };
+  const buildSolTransferTx = (toB58, lamportsBig) => {
+    const sig = new Uint8Array(64);
+    const k0 = new Uint8Array(32).fill(0x41);
+    const k1 = b58dec(toB58);
+    const k2 = new Uint8Array(32); // System Program = 32 zero bytes
+    const bh = new Uint8Array(32).fill(0x42);
+    const data = new Uint8Array(12);
+    data[0] = 2; // System Transfer
+    let v = lamportsBig;
+    for (let i = 0; i < 8; i++) { data[4 + i] = Number(v & 0xffn); v >>= 8n; }
+    const msg = Uint8Array.from([1, 0, 1, 3, ...k0, ...k1, ...k2, ...bh, 1, 2, 2, 0, 1, 12, ...data]);
+    const tx = Uint8Array.from([1, ...sig, ...msg]);
+    return Buffer.from(tx).toString("base64");
+  };
+
+  it("blocks Solana System Transfer to incinerator burn address and reports solTransfers & programs", async () => {
+    const txB64 = buildSolTransferTx("1nc1nerator11111111111111111111111111111111", 500000000n);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_BURN_RECIPIENT"));
+    assert.equal(j.simulation.solTransfers.length, 1);
+    assert.equal(j.simulation.solTransfers[0].sol, 0.5);
+    assert.equal(j.simulation.programs[0].name, "System Program");
+  });
+
+  it("flags large Solana native SOL transfer (>= 10 SOL) with SOLANA_LARGE_SOL_TRANSFER", async () => {
+    const txB64 = buildSolTransferTx("So11111111111111111111111111111111111111112", 15000000000n);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.ok(j.reasonCodes.includes("SOLANA_LARGE_SOL_TRANSFER"));
+    assert.equal(j.simulation.solTransfers[0].sol, 15);
   });
 });
