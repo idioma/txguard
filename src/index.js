@@ -3709,7 +3709,8 @@ export default {
           x402Guide: origin + "/x402",
           pricingCatalog: origin + "/v1/pricing",
           verifiedDirectories: {
-            x402Trust: "https://x402-trust.com/providers/txguard.aiutino-sfida.workers.dev",
+            x402Trust: "https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev",
+        a2aRegistry: "https://www.a2a-registry.org/agent/dev.workers.txguard",
             x402scan: "https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac",
             handora: "https://www.gethandora.com/directory.json?q=txguard",
             agent402: "https://agent402.tools/api/index?seller=txguard.aiutino-sfida.workers.dev",
