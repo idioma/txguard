@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.2.2";
+const VERSION = "2.3.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -532,8 +532,11 @@ async function preflight(p, full) {
       const toIdx = isEthIn ? 2 : 3;
       const rcv = lc(String(a[toIdx] || ""));
       let minOut = null; try { minOut = BigInt(String(a[minIdx])); } catch {}
-      if (isBurnA(rcv)) addCode(2, pre + fn + "() swap routes output tokens to zero/burn recipient " + rcv, "SWAP_BURN_RECIPIENT");
-      if (minOut === 0n) addCode(1, pre + fn + "() swap sets amountOutMin=0 (zero slippage protection; 100% sandwich/MEV drain risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+      const routeArg = a[isEthIn ? 1 : 2];
+      const isAerodromeRoute = Array.isArray(routeArg) && routeArg.length > 0 && routeArg[0] && typeof routeArg[0] === "object";
+      if (isBurnA(rcv)) addCode(2, pre + (isAerodromeRoute ? "Aerodrome/Solidly " : "") + fn + "() swap routes output tokens to zero/burn recipient " + rcv, "SWAP_BURN_RECIPIENT");
+      else if (isAerodromeRoute && txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + "Aerodrome/Solidly " + fn + "() routes swap output to unverified third-party recipient " + rcv, "SWAP_THIRD_PARTY_RECIPIENT");
+      if (minOut === 0n) addCode(1, pre + (isAerodromeRoute ? "Aerodrome/Solidly " : "") + fn + "() swap sets amountOutMin=0 (zero slippage protection; 100% sandwich/MEV drain risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
     
     } else if (fn === "transferFrom" && a.length === 4) {
       const toA = lc(String(a[1] || ""));
@@ -674,6 +677,15 @@ async function preflight(p, full) {
       if (isZero32 || (toAddr && isBurnA(toAddr))) addCode(2, pre + "LayerZero OFT send() bridges tokens to zero/burn recipient " + rawB32, "OFT_BURN_RECIPIENT");
       else if (toAddr && txFrom && toAddr !== txFrom && !lookupKnownProtocol(toAddr)) addCode(2, pre + "LayerZero OFT send() bridges tokens to third-party recipient " + toAddr + " (cross-chain hijack risk)", "OFT_THIRD_PARTY_RECIPIENT");
       if (minAmt === 0n) addCode(1, pre + "LayerZero OFT send() sets minAmountLD=0 (zero bridge slippage protection)", "BRIDGE_ZERO_SLIPPAGE");
+    } else if (fn === "borrow" && a.length === 5 && a[0] && typeof a[0] === "object") {
+      const rcv = lc(String(a[4] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + "Morpho Blue borrow() sends borrowed funds to zero/burn receiver " + rcv, "MORPHO_BORROW_BURN_RECIPIENT");
+      else if (nested) addCode(2, pre + "Morpho Blue borrow() opens debt against collateral inside a batch call", "NESTED_MORPHO_BORROW");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(1, "Morpho Blue borrow() sends borrowed funds to third-party receiver " + rcv, "MORPHO_BORROW_THIRD_PARTY");
+    } else if (fn === "withdrawCollateral" && a.length === 4 && a[0] && typeof a[0] === "object") {
+      const rcv = lc(String(a[3] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + "Morpho Blue withdrawCollateral() sends collateral to zero/burn receiver " + rcv, "MORPHO_WITHDRAW_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + "Morpho Blue withdrawCollateral() routes collateral to third-party receiver " + rcv, "MORPHO_WITHDRAW_THIRD_PARTY");
     } else if (fn === "borrow" && a.length === 5) {
       const ob = lc(String(a[4] || ""));
       if (nested) addCode(2, pre + "Aave V3 borrow() opens debt against collateral inside a batch call", "NESTED_AAVE_BORROW");
@@ -681,6 +693,28 @@ async function preflight(p, full) {
     } else if (fn === "setPreSignature" && a.length === 2 && (a[1] === true || String(a[1]) === "true")) {
       if (nested) addCode(2, pre + "CoW Protocol setPreSignature(true) authorizes an off-chain swap order inside a batch call", "NESTED_COW_PRESIGNATURE");
       else addCode(1, "CoW Protocol setPreSignature(true) authorizes an on-chain pre-signed swap order — verify orderUid", "COW_ONCHAIN_PRESIGNATURE");
+    } else if (fn === "removeOwner" && a.length === 3) {
+      const own = lc(String(a[1] || ""));
+      let th = null; try { th = toBigLoose(a[2]); } catch {}
+      if (th === 0n) addCode(2, pre + "Safe removeOwner() sets invalid zero signing threshold", "SAFE_ZERO_THRESHOLD");
+      else addCode(nested ? 2 : 1, pre + "Safe removeOwner() removes multisig owner " + own + (th !== null ? " (new threshold " + th + ")" : ""), nested ? "NESTED_SAFE_REMOVE_OWNER" : "SAFE_REMOVE_OWNER");
+    } else if (fn === "changeThreshold" && a.length === 1) {
+      let th = null; try { th = toBigLoose(a[0]); } catch {}
+      if (th === 0n) addCode(2, pre + "Safe changeThreshold() sets invalid zero signing threshold", "SAFE_ZERO_THRESHOLD");
+      else addCode(nested ? 2 : 1, pre + "Safe changeThreshold() alters multisig signing threshold to " + (th !== null ? th : "?"), nested ? "NESTED_SAFE_CHANGE_THRESHOLD" : "SAFE_CHANGE_THRESHOLD");
+    } else if ((fn === "removeLiquidity" && a.length === 7) || (fn === "removeLiquidityETH" && a.length === 6)) {
+      const isEth = fn === "removeLiquidityETH";
+      const minA = (() => { try { return toBigLoose(a[isEth ? 2 : 3]); } catch { return null; } })();
+      const minB = (() => { try { return toBigLoose(a[isEth ? 3 : 4]); } catch { return null; } })();
+      const rcv = lc(String(a[isEth ? 4 : 5] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + fn + "() routes withdrawn LP assets to zero/burn recipient " + rcv, "LP_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + fn + "() routes withdrawn LP assets to third-party recipient " + rcv, "LP_THIRD_PARTY_RECIPIENT");
+      if (minA === 0n && minB === 0n) addCode(1, pre + fn + "() sets both min amounts to 0 (zero LP withdrawal slippage protection)", "LP_ZERO_SLIPPAGE_PROTECTION");
+    } else if (fn === "collect" && a.length === 1 && a[0] && typeof a[0] === "object") {
+      const p0 = a[0];
+      const rcv = lc(String(p0.recipient || p0[1] || ""));
+      if (isBurnA(rcv)) addCode(2, pre + "Uniswap V3 collect() routes LP fees to zero/burn recipient " + rcv, "LP_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(nested ? 2 : 1, pre + "Uniswap V3 collect() routes LP fees to third-party recipient " + rcv, "LP_THIRD_PARTY_RECIPIENT");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2254,6 +2288,15 @@ const DEC_ABI = parseAbi([
   "function depositForBurn(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken)", "function send((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)", "function depositForBurnWithCaller(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller)", "function depositERC20To(address _l1Token, address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)", "function withdrawTo(address _l2Token, address _to, uint256 _amount, uint32 _minGasLimit, bytes _extraData)",
   "function deposit(uint256 assets, address receiver)", "function mint(uint256 shares, address receiver)",
   "function withdraw(uint256 assets, address receiver, address owner)", "function redeem(uint256 shares, address receiver, address owner)",
+  "function swapExactTokensForTokens(uint256 amountIn, uint256 amountOutMin, (address from, address to, bool stable, address factory)[] routes, address to, uint256 deadline)",
+  "function swapExactETHForTokens(uint256 amountOutMin, (address from, address to, bool stable, address factory)[] routes, address to, uint256 deadline)",
+  "function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, (address from, address to, bool stable, address factory)[] routes, address to, uint256 deadline)",
+  "function borrow((address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams, uint256 assets, uint256 shares, address onBehalf, address receiver)",
+  "function withdrawCollateral((address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams, uint256 assets, address onBehalf, address receiver)",
+  "function removeOwner(address prevOwner, address owner, uint256 _threshold)", "function changeThreshold(uint256 _threshold)",
+  "function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline)",
+  "function removeLiquidityETH(address token, uint256 liquidity, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline)",
+  "function collect((uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
 // selectors shared by different functions: never guess

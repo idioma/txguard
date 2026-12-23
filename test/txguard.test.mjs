@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.2.2"));
+    assert.ok(body.includes("TxGuard 2.3.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.2.2");
+    assert.equal(j.version, "2.3.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.2.2");
+    assert.equal(card.version, "2.3.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.2.2");
+    assert.equal(j.serverInfo.version, "2.3.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.2.2");
+    assert.equal(h.version, "2.3.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.2.2");
+    assert.equal(info.version, "2.3.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.2.2", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.3.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4356,7 +4356,7 @@ describe("v2.2.1 LayerZero OFT send() cross-chain hijack firewall", () => {
   });
 });
 
-describe("v2.2.2 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
+describe("v2.3.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const AAVE = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
@@ -4394,5 +4394,97 @@ describe("v2.2.2 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewa
     const j = await r.json();
     assert.equal(j.verdict, "WARN");
     assert.ok(j.reasonCodes.includes("COW_ONCHAIN_PRESIGNATURE"));
+  });
+});
+
+describe("v2.3.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ATTACKER = "0x1111111111111111111111111111111111111111";
+  const BURN = "0x000000000000000000000000000000000000dead";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const WETH = "0x4200000000000000000000000000000000000006";
+  const AERO_ROUTER = "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43";
+  const MORPHO = "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb";
+  const MARKET = [USDC, WETH, ATTACKER, ATTACKER, 860000000000000000n];
+
+  it("blocks Aerodrome swapExactTokensForTokens to burn recipient and warns on third-party + zero slippage", async () => {
+    const aeroAbi = parseAbi(["function swapExactTokensForTokens(uint256,uint256,(address,address,bool,address)[],address,uint256)"]);
+    const routes = [[USDC, WETH, false, "0x420DD381b31aEf6683db6B902084cB0FFECe40Da"]];
+    const dataBurn = encodeFunctionData({ abi: aeroAbi, functionName: "swapExactTokensForTokens", args: [1000000n, 0n, routes, BURN, 9999999999n] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: AERO_ROUTER, data: dataBurn, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("SWAP_BURN_RECIPIENT"));
+    assert.ok(j1.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+
+    const dataThird = encodeFunctionData({ abi: aeroAbi, functionName: "swapExactTokensForTokens", args: [1000000n, 500n, routes, ATTACKER, 9999999999n] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: AERO_ROUTER, data: dataThird, value: "0" } });
+    const j2 = await r2.json();
+    assert.ok(j2.verdict === "WARN" || j2.verdict === "BLOCK");
+    assert.ok(j2.reasonCodes.includes("SWAP_THIRD_PARTY_RECIPIENT"));
+  });
+
+  it("blocks Morpho Blue borrow() inside multicall and withdrawCollateral() to burn or third-party", async () => {
+    const morphoAbi = parseAbi([
+      "function borrow((address,address,address,address,uint256),uint256,uint256,address,address)",
+      "function withdrawCollateral((address,address,address,address,uint256),uint256,address,address)",
+    ]);
+    const borrowData = encodeFunctionData({ abi: morphoAbi, functionName: "borrow", args: [MARKET, 1000000n, 0n, FROM, FROM] });
+    const mcAbi = parseAbi(["function multicall(bytes[])"]);
+    const nestedBorrow = encodeFunctionData({ abi: mcAbi, functionName: "multicall", args: [[borrowData]] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: MORPHO, data: nestedBorrow, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("NESTED_MORPHO_BORROW"));
+
+    const wdBurn = encodeFunctionData({ abi: morphoAbi, functionName: "withdrawCollateral", args: [MARKET, 1000000n, FROM, BURN] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: MORPHO, data: wdBurn, value: "0" } });
+    const j2 = await r2.json();
+    assert.equal(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("MORPHO_WITHDRAW_BURN_RECIPIENT"));
+
+    const wdThird = encodeFunctionData({ abi: morphoAbi, functionName: "withdrawCollateral", args: [MARKET, 1000000n, FROM, ATTACKER] });
+    const r3 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: MORPHO, data: wdThird, value: "0" } });
+    const j3 = await r3.json();
+    assert.ok(j3.verdict === "WARN" || j3.verdict === "BLOCK");
+    assert.ok(j3.reasonCodes.includes("MORPHO_WITHDRAW_THIRD_PARTY"));
+  });
+
+  it("blocks nested Safe removeOwner() and zero changeThreshold()", async () => {
+    const safeAbi = parseAbi(["function removeOwner(address,address,uint256)", "function changeThreshold(uint256)"]);
+    const mcAbi = parseAbi(["function multicall(bytes[])"]);
+    const rmData = encodeFunctionData({ abi: safeAbi, functionName: "removeOwner", args: ["0x0000000000000000000000000000000000000001", ATTACKER, 1n] });
+    const nestedRm = encodeFunctionData({ abi: mcAbi, functionName: "multicall", args: [[rmData]] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: FROM, data: nestedRm, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("NESTED_SAFE_REMOVE_OWNER"));
+
+    const zeroTh = encodeFunctionData({ abi: safeAbi, functionName: "changeThreshold", args: [0n] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: FROM, data: zeroTh, value: "0" } });
+    const j2 = await r2.json();
+    assert.equal(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("SAFE_ZERO_THRESHOLD"));
+  });
+
+  it("blocks LP removeLiquidity() and Uniswap V3 collect() fee hijack to burn or nested third-party", async () => {
+    const lpAbi = parseAbi([
+      "function removeLiquidity(address,address,uint256,uint256,uint256,address,uint256)",
+      "function collect((uint256,address,uint128,uint128))",
+    ]);
+    const rmBurn = encodeFunctionData({ abi: lpAbi, functionName: "removeLiquidity", args: [USDC, WETH, 1000n, 0n, 0n, BURN, 9999999999n] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: AERO_ROUTER, data: rmBurn, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("LP_BURN_RECIPIENT"));
+    assert.ok(j1.reasonCodes.includes("LP_ZERO_SLIPPAGE_PROTECTION"));
+
+    const collectThird = encodeFunctionData({ abi: lpAbi, functionName: "collect", args: [[12345n, ATTACKER, 1000n, 1000n]] });
+    const mcAbi = parseAbi(["function multicall(bytes[])"]);
+    const nestedCollect = encodeFunctionData({ abi: mcAbi, functionName: "multicall", args: [[collectThird]] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: AERO_ROUTER, data: nestedCollect, value: "0" } });
+    const j2 = await r2.json();
+    assert.equal(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("LP_THIRD_PARTY_RECIPIENT"));
   });
 });
