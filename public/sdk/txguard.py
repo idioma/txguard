@@ -25,12 +25,13 @@ class TxGuardBlockedError(RuntimeError):
 
 
 class TxGuardClient:
-    def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: float = 20.0) -> None:
+    def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: float = 20.0, paid_post: Optional[Any] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.paid_post = paid_post
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.1.8"}
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.11.0"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")
@@ -142,6 +143,52 @@ class TxGuardClient:
             payload["policy"] = policy
         return self._post("/v1/batch-guard", payload)
 
+
+    def _post_paid(
+        self,
+        path: str,
+        payload: Dict[str, Any],
+        paid_post: Optional[Any] = None,
+        payment: Optional[Any] = None,
+        headers: Optional[Dict[str, str]] = None,
+    ) -> Dict[str, Any]:
+        req_headers: Dict[str, str] = dict(headers or {})
+        if payment is not None:
+            req_headers["PAYMENT-SIGNATURE"] = payment(path, payload) if callable(payment) else str(payment)
+        handler = paid_post or self.paid_post
+        if handler is not None:
+            return handler(f"{self.base_url}{path}", payload, req_headers)
+        return self._post(path, payload, req_headers)
+
+    def preflight_report(self, payload: Dict[str, Any], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/preflight", payload, paid_post=paid_post, payment=payment)
+
+    def token_verdict(self, token: str, chain: str = "base", amount_native: Optional[str] = None, paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"chain": chain, "token": token}
+        if amount_native is not None:
+            payload["amountNative"] = str(amount_native)
+        return self._post_paid("/v1/token-verdict", payload, paid_post=paid_post, payment=payment)
+
+    def batch_token_verdict(self, items: List[Dict[str, Any]], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/batch-token-verdict", {"items": items}, paid_post=paid_post, payment=payment)
+
+    def address_report(self, address: str, chain: str = "base", paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/address-report", {"chain": chain, "address": address}, paid_post=paid_post, payment=payment)
+
+    def typed_data_report(self, payload: Dict[str, Any], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/typed-data-report", payload, paid_post=paid_post, payment=payment)
+
+    def guard_report(self, payload: Dict[str, Any], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/guard-report", payload, paid_post=paid_post, payment=payment)
+
+    def batch_guard_report(self, txs: List[Dict[str, Any]], preset: Optional[str] = None, policy: Optional[Dict[str, Any]] = None, paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"txs": txs}
+        if preset is not None:
+            payload["preset"] = preset
+        if policy is not None:
+            payload["policy"] = policy
+        return self._post_paid("/v1/batch-guard-report", payload, paid_post=paid_post, payment=payment)
+
     def guard_and_escalate(
         self,
         input: Dict[str, Any],
@@ -170,13 +217,14 @@ class TxGuardClient:
         score = free.get("riskScore", free.get("score", 0)) or 0
         needs = free.get("verdict") != "ALLOW" or score >= escalate_threshold
         endpoint = (free.get("upgrade") or {}).get("endpoint")
-        if not needs or not endpoint or (paid_post is None and payment is None):
+        eff_paid = paid_post or self.paid_post
+        if not needs or not endpoint or (eff_paid is None and payment is None):
             return {"escalated": False, "free": free, "result": free, "verdict": free.get("verdict"), "verdictHash": free.get("verdictHash")}
         headers: Dict[str, str] = {}
         if payment is not None:
             headers["PAYMENT-SIGNATURE"] = payment(free.get("upgrade"), input) if callable(payment) else str(payment)
-        if paid_post is not None:
-            paid = paid_post(endpoint, input, headers)
+        if eff_paid is not None:
+            paid = eff_paid(endpoint, input, headers)
         else:
             path = endpoint[len(self.base_url):] if endpoint.startswith(self.base_url) else endpoint
             paid = self._post(path, input, headers)
