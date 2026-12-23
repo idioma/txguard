@@ -13,9 +13,25 @@ export class TxGuardBlockedError extends Error {
 }
 
 export class TxGuardClient {
-  constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch } = {}) {
+  constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch, paidFetch = null } = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.fetch = fetchImpl;
+    this.paidFetch = paidFetch;
+  }
+
+  async _postPaid(path, body, { paidFetch, payment, headers = {} } = {}) {
+    const f = paidFetch || this.paidFetch || this.fetch;
+    const hdrs = { "content-type": "application/json", ...headers };
+    if (payment) hdrs["PAYMENT-SIGNATURE"] = typeof payment === "function" ? await payment(path, body) : payment;
+    const res = await f(this.baseUrl + path, { method: "POST", headers: hdrs, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({ error: "HTTP " + res.status }));
+    if (!res.ok) {
+      const err = new Error(data.error || "TxGuard HTTP " + res.status);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
   }
 
   async _get(path, headers = {}) {
@@ -97,6 +113,15 @@ export class TxGuardClient {
     });
   }
 
+
+  preflightReport(input, opts) { return this._postPaid("/v1/preflight", input, opts); }
+  tokenVerdict(input, opts) { return this._postPaid("/v1/token-verdict", input, opts); }
+  batchTokenVerdict(input, opts) { return this._postPaid("/v1/batch-token-verdict", input, opts); }
+  addressReport(input, opts) { return this._postPaid("/v1/address-report", input, opts); }
+  typedDataReport(input, opts) { return this._postPaid("/v1/typed-data-report", input, opts); }
+  guardReport(input, opts) { return this._postPaid("/v1/guard-report", input, opts); }
+  batchGuardReport(input, opts) { return this._postPaid("/v1/batch-guard-report", input, opts); }
+
   async guardOrThrow(checkPromise, { blockOnWarn = false } = {}) {
     const result = await checkPromise;
     if (result.verdict === "BLOCK" || (blockOnWarn && result.verdict === "WARN")) {
@@ -108,10 +133,11 @@ export class TxGuardClient {
     const free = kind === "token" ? await this.checkToken(input) : kind === "address" ? await this.checkAddress(input) : kind === "typed-data" ? await this.checkTypedData(input) : kind === "guard" ? await this._post("/v1/guard", input) : kind === "batch-guard" ? await this._post("/v1/batch-guard", input) : await this.checkTx(input);
     const score = Number(free?.riskScore ?? free?.score ?? 0);
     const needs = free?.verdict !== "ALLOW" || score >= escalateThreshold;
-    if (!needs || (!paidFetch && !payment)) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };
+    const effPaidFetch = paidFetch || this.paidFetch;
+    if (!needs || (!effPaidFetch && !payment)) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };
     const ep = free?.upgrade?.endpoint;
     if (!ep) return { escalated: false, free, result: free, verdict: free?.verdict, verdictHash: free?.verdictHash };
-    const f = paidFetch || this.fetch;
+    const f = effPaidFetch || this.fetch;
     const headers = { "content-type": "application/json" };
     if (payment) headers["PAYMENT-SIGNATURE"] = typeof payment === "function" ? await payment(free.upgrade, input) : payment;
     const r = await f(ep, { method: "POST", headers, body: JSON.stringify(input) });
@@ -123,7 +149,7 @@ export class TxGuardClient {
   async escalate(freeResult, body, paidFetch) {
     const ep = freeResult?.upgrade?.endpoint;
     if (!ep) throw new Error("No upgrade.endpoint present on TxGuard response");
-    const f = paidFetch || this.fetch;
+    const f = paidFetch || this.paidFetch || this.fetch;
     const r = await f(ep, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error("TxGuard paid escalation HTTP " + r.status);
     return r.json();

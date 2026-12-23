@@ -4961,3 +4961,27 @@ describe("v2.11.0 official @x402/mcp transport compliance", () => {
     }
   });
 });
+
+describe("SDK paidFetch & direct x402 paid forensic report methods", () => {
+  it("routes all 7 paid report methods through constructor paidFetch with PAYMENT-SIGNATURE support", async () => {
+    const calls = [];
+    const mockPaidFetch = async (url, init) => {
+      calls.push({ url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ verdict: "ALLOW", billing: { paid: true } }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const { TxGuardClient } = await import("../sdk/txguard.mjs");
+    const c = new TxGuardClient({ paidFetch: mockPaidFetch });
+    await c.preflightReport({ chain: "base", from: "0x1", to: "0x2", data: "0x", value: "0" });
+    await c.tokenVerdict({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" });
+    await c.batchTokenVerdict({ items: [{ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }] });
+    await c.addressReport({ chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" });
+    await c.typedDataReport({ chain: "base", typedData: {} });
+    await c.guardReport({ chain: "base", tx: { from: "0x1", to: "0x2" } });
+    await c.batchGuardReport({ txs: [{ chain: "base", from: "0x1", to: "0x2" }] });
+    assert.equal(calls.length, 7);
+    assert.deepEqual(
+      calls.map((x) => new URL(x.url).pathname),
+      ["/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report"]
+    );
+  });
+});

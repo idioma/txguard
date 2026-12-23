@@ -40,7 +40,8 @@ export interface WalletPolicy {
 
 export class TxGuardClient {
   baseUrl: string;
-  constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch });
+  paidFetch: typeof fetch | null;
+  constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null });
   getHealth(): Promise<{ ok: boolean; version: string }>;
   getInfo(): Promise<Record<string, unknown>>;
   checkToken(input: { chain?: Chain; token: string; amountNative?: string }): Promise<TxGuardResult>;
