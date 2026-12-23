@@ -1,209 +1,11 @@
 {
- "title": "TxGuard benchmark",
- "generatedAt": "2026-12-22T15:03:05Z",
- "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
- "limitations": [
-  "Small sample (14 cases), chosen by us; not a statistically representative audit.",
-  "Labels for the honeypot cases rely on our own direct-pool simulation plus market data; SKYAI still showed 5 sells in 24h on DexScreener, so treat it as \"sell reverts for a fresh buyer in simulation\".",
-  "Token Verdict describes itself as entertainment, so grading it on security detection compares different goals; the comparison shows what a paying agent gets, not a claim that Token Verdict is broken.",
-  "Latency depends on public RPC and routing providers and varies between runs."
- ],
- "txguardSummary": {
+ "generatedAt": "2026-12-23T14:31:24.056Z",
+ "summary": {
   "cases": 14,
   "passed": 14,
-  "medianLatencyMs": 269
+  "medianLatencyMs": 3310
  },
- "competitor": {
-  "name": "Token Verdict (AX1 Console, console.ax1.vc)",
-  "price": "0.02 USDC per call (x402, Base)",
-  "documented": {
-   "what_it_returns": "AI grade (BASED, MID, COOKED, RADIOACTIVE), a one-liner, a roast, live on-chain metrics (liquidity, volume, buys, sells), shareable page and card image",
-   "stated_purpose": "Its own docs say: \"Entertainment, not trading advice\" and \"Do not use it for trading decisions.\"",
-   "chains": "Base and Solana tokens (quote lists supported_token_chains base, solana)",
-   "sources": [
-    "https://console.ax1.vc/agents.md",
-    "https://console.ax1.vc/openapi.json",
-    "https://console.ax1.vc/llms.txt"
-   ]
-  },
-  "measured": {
-   "calls": [
-    {
-     "token": "USDC",
-     "chain": "base",
-     "grade": "BASED",
-     "one_liner": "This stablecoin is boringly BASED.",
-     "metrics": {
-      "pair_count": "30",
-      "liquidity_usd": "1720046.58",
-      "volume_24h_usd": "20931798.86",
-      "buys_24h": "41633",
-      "sells_24h": "41150",
-      "price_change_24h_pct": "2.04",
-      "market_cap_usd": "14989755",
-      "fdv_usd": "14989755",
-      "market_age_days": "1198"
-     },
-     "operation_id": "1a0c8cc6-32e6-48d0-b4ad-76dd4335389f",
-     "generatedAt": "2026-12-16T20:17:40.943Z",
-     "latencyMs": 5785
-    },
-    {
-     "token": "KEYCAT",
-     "chain": "base",
-     "grade": "MID",
-     "one_liner": "Long-term player, low liquidity. The cat's out of the bag.",
-     "metrics": {
-      "pair_count": "16",
-      "liquidity_usd": "495049.6",
-      "volume_24h_usd": "26698.15",
-      "buys_24h": "502",
-      "sells_24h": "498",
-      "price_change_24h_pct": "-3.38",
-      "market_cap_usd": "3315287",
-      "fdv_usd": "3315287",
-      "market_age_days": "995.7"
-     },
-     "operation_id": "517bdcbd-c482-4e3e-aebd-e502783f3078",
-     "generatedAt": "2026-12-16T20:19:30.680Z",
-     "latencyMs": 5575
-    },
-    {
-     "token": "BEANIE",
-     "chain": "base",
-     "grade": "RADIOACTIVE",
-     "one_liner": "Volume on life support, liquidity DOA.",
-     "metrics": {
-      "pair_count": "2",
-      "liquidity_usd": "0.01",
-      "volume_24h_usd": "42983.17",
-      "buys_24h": "104",
-      "sells_24h": "81",
-      "price_change_24h_pct": null,
-      "market_cap_usd": null,
-      "fdv_usd": null,
-      "market_age_days": "0"
-     },
-     "operation_id": "3fc1be68-90ac-4e1b-b78c-10ed19e8c431",
-     "generatedAt": "2026-12-16T20:19:24.424Z",
-     "latencyMs": 5332
-    }
-   ],
-   "latency_note": "Wall-clock time of the paid request from our server: USDC 5785 ms, BEANIE 5575 ms, KEYCAT 5332 ms.",
-   "payments": [
-    {
-     "tx": "0xefa7a0de7403c8a8bf841de0c0bb030b6446bdbd807bf30ee50c67e7b17db9d6",
-     "amountUSDC": 0.02
-    },
-    {
-     "tx": "0xdebe5df44ed29624ba741517d69523e7d7cb89fbd58fd74e7f6a045f2817a913",
-     "amountUSDC": 0.02
-    },
-    {
-     "tx": "0xc220f52d2db5141f58f44e6e1b615a6c8825248fc263e0a4aa7d65a070da57f7",
-     "amountUSDC": 0.02
-    }
-   ],
-   "observed": "The paid output contains market metrics and a humorous grade. It contains no buy/sell simulation, no honeypot or tax measurement, and no transaction or approval analysis."
-  }
- },
- "featureComparison": [
-  {
-   "feature": "Price per full report",
-   "txguard": "0.01 USDC",
-   "token_verdict": "0.02 USDC"
-  },
-  {
-   "feature": "Free tier",
-   "txguard": "Yes: /v1/verdict and /v1/token-check return the signed verdict for free",
-   "token_verdict": "No free verdict documented"
-  },
-  {
-   "feature": "Checks the exact unsigned transaction the agent will sign",
-   "txguard": "Yes (eth_simulateV1 on live state)",
-   "token_verdict": "No (token-level only, per its docs)"
-  },
-  {
-   "feature": "Dangerous approvals (unlimited, NFT setApprovalForAll, spender is an EOA)",
-   "txguard": "Yes",
-   "token_verdict": "Not in documented output"
-  },
-  {
-   "feature": "Honeypot / sell restriction test by simulated resale",
-   "txguard": "Yes, same-block buy+sell simulation; falls back to direct V2/V3 pool swaps to confirm",
-   "token_verdict": "Not in documented output or in the 3 paid responses we bought"
-  },
-  {
-   "feature": "Hidden buy/sell tax measurement vs quote",
-   "txguard": "Yes",
-   "token_verdict": "Not in documented output"
-  },
-  {
-   "feature": "Chains",
-   "txguard": "10 EVM + Solana",
-   "token_verdict": "Base, Solana"
-  },
-  {
-   "feature": "Machine-readable reason codes",
-   "txguard": "Yes (reasonCodes)",
-   "token_verdict": "Grade + text"
-  },
-  {
-   "feature": "Signed result an agent can verify later",
-   "txguard": "Yes, EIP-191 by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25, includes chain, block, input hash",
-   "token_verdict": "Not documented"
-  },
-  {
-   "feature": "Charged only after result",
-   "txguard": "Yes: payment verified, simulation run, then settled; failures are not charged",
-   "token_verdict": "Documented: result saved before settlement"
-  },
-  {
-   "feature": "Interfaces",
-   "txguard": "HTTP JSON, MCP (/mcp, 14 tools), A2A (/a2a), OpenAPI, llms.txt",
-   "token_verdict": "HTTP JSON (x402), AgentCash"
-  },
-  {
-   "feature": "Median latency on this benchmark (free endpoints, from our server)",
-   "txguard": "269 ms",
-   "token_verdict": "~5.3-5.8 s for the 3 paid calls"
-  }
- ],
- "previousRun": {
-  "generatedAt": "2026-12-16T20:23:52.065Z",
-  "txguardSummary": {
-   "cases": 14,
-   "passed": 14,
-   "medianLatencyMs": 4067
-  }
- },
- "latencyChanges": "Run of 2026-12-21T08:25:55.861Z on TxGuard 1.7.6 (multi-chain direct V2/V3 fast-path across all 6 EVM chains + A2A + SafeTx). Passed 14/14 cases with median latency 198 ms (down from 4067 ms in initial run).",
- "previousRuns": [
-  {
-   "generatedAt": "2026-12-16T20:51:31.585Z",
-   "txguardSummary": {
-    "cases": 14,
-    "passed": 14,
-    "medianLatencyMs": 1169
-   }
-  }
- ],
- "labelChanges": [
-  "T9 (BSC 0x15e1cc94...7777): expected label changed from BLOCK/WARN to ALLOW in 0.4.0. The earlier BLOCK came from the KyberSwap sell route, which sent about 99% of the sold value to a third-party fee receiver (0x1111...a902), not from the token. A direct PancakeSwap V2 buy+sell round trip loses about 0.01%, and GoPlus reports buy/sell tax 0 and is_honeypot 0. TxGuard now re-measures on the direct V2 pool before flagging a severe round-trip loss."
- ],
- "extraChecks": {
-  "description": "Live extra-checks for TxGuard 2.2.0: calldata decoding, Uniswap Universal Router, 1inch v6, Circle CCTP & OP/Base Standard Bridge hijack firewall, proxy & diamondCut detection, x402 EIP-3009/Permit2, EIP-712 Signature Firewall, nested executeBatch/MultiSend/ERC-7579 DeFi/NFT/governance/Safe/ERC-1155/Lido firewall, Solana preflight, and One-Shot Agent Wallet Policy Guard. Free endpoints only.",
-  "generatedAt": "2026-12-22T15:03:05.092Z",
-  "summary": {
-   "cases": 91,
-   "passed": 91,
-   "medianLatencyMs": 167
-  },
-  "details": "/extra-checks.json",
-  "reproduce": "node benchmark/run-extra-checks.mjs"
- },
- "txguardVersion": "2.2.1",
- "cases": [
+ "results": [
   {
    "id": "T1",
    "category": "legit token",
@@ -222,8 +24,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 73744307,
-    "latencyMs": 3700,
+    "block": 74229227,
+    "latencyMs": 6053,
     "attempts": 1,
     "signed": true
    },
@@ -247,8 +49,8 @@
      "ROUND_TRIP_OK",
      "TOKEN_PROXY_KNOWN_ISSUER"
     ],
-    "block": 140825582,
-    "latencyMs": 86,
+    "block": 141041024,
+    "latencyMs": 273,
     "attempts": 1,
     "signed": true
    },
@@ -271,8 +73,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 26685668,
-    "latencyMs": 3072,
+    "block": 26693692,
+    "latencyMs": 6146,
     "attempts": 1,
     "signed": true
    },
@@ -296,7 +98,7 @@
      "WRAPPED_NATIVE"
     ],
     "block": null,
-    "latencyMs": 183,
+    "latencyMs": 2287,
     "attempts": 1,
     "signed": true
    },
@@ -319,8 +121,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 73744334,
-    "latencyMs": 3425,
+    "block": 74229327,
+    "latencyMs": 4328,
     "attempts": 1,
     "signed": true
    },
@@ -343,8 +145,8 @@
     "reasonCodes": [
      "HONEYPOT_SELL_REVERTS"
     ],
-    "block": 140825597,
-    "latencyMs": 54,
+    "block": 141041067,
+    "latencyMs": 563,
     "attempts": 1,
     "signed": true
    },
@@ -367,8 +169,8 @@
     "reasonCodes": [
      "BUY_REVERTS"
     ],
-    "block": 140825597,
-    "latencyMs": 111,
+    "block": 141041075,
+    "latencyMs": 2252,
     "attempts": 1,
     "signed": true
    },
@@ -390,10 +192,10 @@
    "txguard": {
     "verdict": "BLOCK",
     "reasonCodes": [
-     "HONEYPOT_SELL_REVERTS"
+     "ROUND_TRIP_LOSS_SEVERE"
     ],
-    "block": 73744376,
-    "latencyMs": 4955,
+    "block": 74229406,
+    "latencyMs": 5901,
     "attempts": 1,
     "signed": true
    },
@@ -416,8 +218,8 @@
     "reasonCodes": [
      "ROUND_TRIP_OK"
     ],
-    "block": 140825609,
-    "latencyMs": 65,
+    "block": 141041096,
+    "latencyMs": 103,
     "attempts": 1,
     "signed": true
    },
@@ -441,7 +243,7 @@
      "NOT_A_CONTRACT"
     ],
     "block": null,
-    "latencyMs": 54,
+    "latencyMs": 90,
     "attempts": 1,
     "signed": true
    },
@@ -468,8 +270,8 @@
      "UNLIMITED_APPROVAL_TO_EOA",
      "APPROVAL_TO_EOA"
     ],
-    "block": 73744377,
-    "latencyMs": 202,
+    "block": 74229441,
+    "latencyMs": 1117,
     "attempts": 1,
     "signed": true
    },
@@ -494,8 +296,8 @@
    "txguard": {
     "verdict": "ALLOW",
     "reasonCodes": [],
-    "block": 73744378,
-    "latencyMs": 3551,
+    "block": 74229450,
+    "latencyMs": 4078,
     "attempts": 1,
     "signed": true
    },
@@ -522,8 +324,8 @@
      "TX_REVERTS",
      "OTHER"
     ],
-    "block": 73744404,
-    "latencyMs": 1564,
+    "block": 74229481,
+    "latencyMs": 3310,
     "attempts": 1,
     "signed": true
    },
@@ -550,8 +352,8 @@
      "OUTFLOW_ONLY",
      "OTHER"
     ],
-    "block": 73744404,
-    "latencyMs": 335,
+    "block": 74229506,
+    "latencyMs": 6708,
     "attempts": 1,
     "signed": true
    },

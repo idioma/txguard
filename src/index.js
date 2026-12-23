@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.6.0";
+const VERSION = "2.8.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -198,7 +198,10 @@ function b58enc(bytes) {
   return out;
 }
 const SOL_SYSTEM_PROG = "11111111111111111111111111111111", SOL_STAKE_PROG = "Stake11111111111111111111111111111111111111", SOL_BPF_UPG_PROG = "BPFLoaderUpgradeab1e11111111111111111111111";
+const SOL_COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
 const SOL_INCINERATOR = "1nc1nerator11111111111111111111111111111111";
+const SOL_U64_MAX = 18446744073709551615n;
+const SOL_AUTH_TYPES = ["MintTokens", "FreezeAccount", "AccountOwner", "CloseAccount"];
 const SOL_TOKEN_PROGS = new Set(["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]);
 const SOL_KNOWN_PROGRAMS = {
   "11111111111111111111111111111111": "System Program",
@@ -208,6 +211,7 @@ const SOL_KNOWN_PROGRAMS = {
   "ComputeBudget111111111111111111111111111111": "Compute Budget Program",
   "Stake11111111111111111111111111111111111111": "Stake Program",
   "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr": "Memo Program v2",
+  "AddressLookupTab1e1111111111111111111111111": "Address Lookup Table Program",
   "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": "Jupiter Aggregator v6",
   "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium AMM v4",
   "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C": "Raydium CPMM",
@@ -215,26 +219,83 @@ const SOL_KNOWN_PROGRAMS = {
   "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": "Pump.fun",
   "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf": "Squads Multisig v4",
   "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s": "Metaplex Token Metadata",
+  "T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt": "Jito Tip Payment",
+  "4R3gSG8BpU4t19KYj8CfnbtRpnT8gtk4dvTHxVRwc2r7": "Jito Tip Distribution",
+  "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo": "Meteora DLMM",
+  "Eo7WjKq67rjJQSZxS6z3YkapzY3eMj6Xy8X5EQVn5UaB": "Meteora Pools",
+  "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD": "Kamino Lending",
+  "dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH": "Drift Protocol v2",
+  "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA": "Marginfi v2",
+  "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD": "Marinade Finance",
+  "PhoeNiXZ8ByJGLkxNfZRnkUfjvmuYqLR89jjFHGqdXY": "Phoenix DEX",
+  "TSWAPaqyCSx2KABk68Shruf4rp7CxcNi8hAsbdwmHbN": "Tensor Swap",
+  "M2mx93ekt1fmXSVkTrUL9xVFHkmME8HTUi5Cyc5aF7K": "Magic Eden v2",
+  "worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth": "Wormhole Core Bridge",
+  "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ": "Pyth Price Receiver",
 };
 function readU64LE(d, off) {
   let v = 0n;
   for (let i = 0; i < 8; i++) v |= BigInt(d[off + i]) << BigInt(i * 8);
   return v;
 }
+function readU32LE(d, off) {
+  return (d[off] | (d[off + 1] << 8) | (d[off + 2] << 16) | (d[off + 3] << 24)) >>> 0;
+}
 function solanaDecodedDetails(msg) {
-  const programs = [], seen = new Set(), solTransfers = [];
+  const programs = [], seen = new Set(), solTransfers = [], tokenTransfers = [], tokenApprovals = [], authorityChanges = [];
+  let unitLimit = null, microLamportsPerCu = null;
   for (const ix of msg?.instructions || []) {
     const p = ix.programId, d = ix.data; if (!p) continue;
     if (!seen.has(p)) { seen.add(p); programs.push({ programId: p, name: SOL_KNOWN_PROGRAMS[p] || null }); }
-    const u32 = d.length >= 4 ? (d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)) >>> 0 : null;
-    if (p === SOL_SYSTEM_PROG && u32 === 2 && d.length >= 12) {
-      const lamports = readU64LE(d, 4);
-      const from = msg.keys?.[ix.accounts?.[0]] || null;
-      const to = msg.keys?.[ix.accounts?.[1]] || null;
-      solTransfers.push({ from, to, lamports: lamports.toString(), sol: Number(lamports) / 1e9 });
+    const u32 = d.length >= 4 ? readU32LE(d, 0) : null;
+    if (p === SOL_SYSTEM_PROG) {
+      if ((u32 === 2 || u32 === 0 || u32 === 11) && d.length >= 12) {
+        const lamports = readU64LE(d, 4);
+        const from = msg.keys?.[ix.accounts?.[0]] || null;
+        const to = msg.keys?.[ix.accounts?.[u32 === 11 ? 2 : 1]] || null;
+        solTransfers.push({ instruction: u32 === 2 ? "Transfer" : u32 === 0 ? "CreateAccount" : "TransferWithSeed", from, to, lamports: lamports.toString(), sol: Number(lamports) / 1e9 });
+      }
+    } else if (SOL_TOKEN_PROGS.has(p) && d.length >= 1) {
+      const prog = p.startsWith("Tokenz") ? "SPL Token-2022" : "SPL Token";
+      const t = d[0];
+      if ((t === 3 || t === 12) && d.length >= 9) {
+        const amount = readU64LE(d, 1);
+        const source = msg.keys?.[ix.accounts?.[0]] || null;
+        const mint = t === 12 ? (msg.keys?.[ix.accounts?.[1]] || null) : null;
+        const destination = msg.keys?.[ix.accounts?.[t === 12 ? 2 : 1]] || null;
+        const decimals = t === 12 && d.length >= 10 ? d[9] : null;
+        tokenTransfers.push({ program: prog, instruction: t === 12 ? "TransferChecked" : "Transfer", source, destination, ...(mint ? { mint } : {}), amount: amount.toString(), ...(decimals !== null ? { decimals } : {}) });
+      } else if ((t === 4 || t === 13) && d.length >= 9) {
+        const amount = readU64LE(d, 1);
+        const source = msg.keys?.[ix.accounts?.[0]] || null;
+        const mint = t === 13 ? (msg.keys?.[ix.accounts?.[1]] || null) : null;
+        const delegate = msg.keys?.[ix.accounts?.[t === 13 ? 2 : 1]] || null;
+        const decimals = t === 13 && d.length >= 10 ? d[9] : null;
+        tokenApprovals.push({ program: prog, instruction: t === 13 ? "ApproveChecked" : "Approve", source, delegate, ...(mint ? { mint } : {}), amount: amount.toString(), unlimited: amount === SOL_U64_MAX, ...(decimals !== null ? { decimals } : {}) });
+      } else if (t === 6 && d.length >= 3) {
+        const authorityType = SOL_AUTH_TYPES[d[1]] || ("Type" + d[1]);
+        const hasNew = d[2] === 1 && d.length >= 35;
+        const newAuthority = hasNew ? b58enc(d.subarray(3, 35)) : null;
+        const account = msg.keys?.[ix.accounts?.[0]] || null;
+        authorityChanges.push({ program: prog, account, authorityType, action: hasNew ? "transfer" : "revoke", newAuthority });
+      }
+    } else if (p === SOL_COMPUTE_BUDGET && d.length >= 5) {
+      if (d[0] === 2) unitLimit = readU32LE(d, 1);
+      else if (d[0] === 3 && d.length >= 9) microLamportsPerCu = readU64LE(d, 1);
     }
   }
-  return { programs, solTransfers };
+  let computeBudget = null;
+  if (unitLimit !== null || microLamportsPerCu !== null) {
+    const cu = BigInt(unitLimit ?? 200000);
+    const estLamports = microLamportsPerCu !== null ? (microLamportsPerCu * cu) / 1000000n : null;
+    computeBudget = {
+      unitLimit,
+      microLamportsPerCu: microLamportsPerCu !== null ? microLamportsPerCu.toString() : null,
+      estimatedPriorityFeeLamports: estLamports !== null ? estLamports.toString() : null,
+      estimatedPriorityFeeSol: estLamports !== null ? Number(estLamports) / 1e9 : null,
+    };
+  }
+  return { programs, solTransfers, tokenTransfers, tokenApprovals, authorityChanges, computeBudget };
 }
 // Parse a legacy or v0 Solana message (static part). Returns null on malformed input.
 function parseSolanaMessage(raw, off) {
@@ -267,34 +328,67 @@ function inspectSolanaWire(txB64) {
     return { version: isV0 ? 'v' + (first & 0x7f) : 'legacy', isVersioned: isV0, numSignatures: sigCount, message: msg };
   } catch { return { version: 'unknown', numSignatures: 0 }; }
 }
-// Static instruction risk rules (1.9.7): apply to every instruction whose program id resolves to a static account key.
+// Static instruction risk rules (1.9.7..2.7.0): apply to every instruction whose program id resolves to a static account key.
 function solanaInstructionFindings(msg) {
   const f = [];
+  let unitLimit = null, microLamportsPerCu = null;
   for (const ix of msg?.instructions || []) {
     const p = ix.programId, d = ix.data; if (!p) continue;
-    const u32 = d.length >= 4 ? (d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)) >>> 0 : null;
+    const u32 = d.length >= 4 ? readU32LE(d, 0) : null;
     if (p === SOL_SYSTEM_PROG) {
       if (u32 === 1 || u32 === 10) f.push([2, "SOLANA_SYSTEM_ASSIGN", "System Program Assign" + (u32 === 10 ? "WithSeed" : "") + " instruction decoded: transfers account ownership to another program (classic drainer)"]);
       else if (u32 === 7) f.push([2, "SOLANA_NONCE_TAKEOVER", "System Program AuthorizeNonceAccount instruction decoded: transfers durable nonce authority (offline-signing drainer)"]);
-      else if (u32 === 2 && d.length >= 12) {
+      else if (u32 === 4) f.push([1, "SOLANA_DURABLE_NONCE_EXEC", "System Program AdvanceNonceAccount instruction decoded: durable-nonce transactions never expire (common in offline phishing/drainer flows)"]);
+      else if ((u32 === 2 || u32 === 0 || u32 === 11) && d.length >= 12) {
         const lamports = readU64LE(d, 4);
-        const to = msg.keys?.[ix.accounts?.[1]] || "";
-        if (to === SOL_INCINERATOR) f.push([2, "SOLANA_BURN_RECIPIENT", "System Program Transfer sends " + (Number(lamports) / 1e9) + " SOL to Solana incinerator burn address"]);
-        else if (lamports >= 10000000000n) f.push([1, "SOLANA_LARGE_SOL_TRANSFER", "System Program Transfer moves " + (Number(lamports) / 1e9) + " SOL to " + (to || "unknown recipient") + " — verify destination"]);
+        const to = msg.keys?.[ix.accounts?.[u32 === 11 ? 2 : 1]] || "";
+        const label = u32 === 2 ? "Transfer" : u32 === 0 ? "CreateAccount" : "TransferWithSeed";
+        if (to === SOL_INCINERATOR) f.push([2, "SOLANA_BURN_RECIPIENT", "System Program " + label + " sends " + (Number(lamports) / 1e9) + " SOL to Solana incinerator burn address"]);
+        else if (lamports >= 10000000000n) f.push([1, "SOLANA_LARGE_SOL_TRANSFER", "System Program " + label + " moves " + (Number(lamports) / 1e9) + " SOL to " + (to || "unknown recipient") + " — verify destination"]);
       }
     } else if (SOL_TOKEN_PROGS.has(p)) {
       const prog = p.startsWith("Tokenz") ? "SPL Token-2022" : "SPL Token";
       const t = d[0];
-      if (t === 6) f.push([2, "SOLANA_SET_AUTHORITY", prog + " SetAuthority instruction decoded: hands token account / mint authority to another key (takeover)"]);
-      else if (t === 4 || t === 13) f.push([2, "SOLANA_TOKEN_DELEGATE", prog + " Approve" + (t === 13 ? "Checked" : "") + " instruction decoded: grants a delegate spending authority over your tokens"]);
-      else if (t === 9) f.push([1, "SOLANA_CLOSE_ACCOUNT", prog + " CloseAccount instruction decoded: closes a token account and sweeps its rent lamports"]);
-      else if (t === 8 || t === 15) f.push([1, "SOLANA_TOKEN_BURN", prog + " Burn" + (t === 15 ? "Checked" : "") + " instruction decoded: permanently destroys tokens"]);
+      if (t === 6) {
+        const authType = d.length >= 2 ? (SOL_AUTH_TYPES[d[1]] || ("Type" + d[1])) : "Unknown";
+        const hasNew = d.length >= 35 && d[2] === 1;
+        const isRevoke = d.length >= 3 && d[2] === 0;
+        if (isRevoke && (d[1] === 0 || d[1] === 1)) {
+          f.push([1, "SOLANA_SET_AUTHORITY_REVOKE", prog + " SetAuthority revokes " + authType + " authority permanently (irreversible)"]);
+        } else {
+          const newAuth = hasNew ? (" to " + b58enc(d.subarray(3, 35))) : "";
+          f.push([2, "SOLANA_SET_AUTHORITY", prog + " SetAuthority (" + authType + ") hands authority" + newAuth + " (account/mint takeover)"]);
+        }
+      } else if (t === 4 || t === 13) {
+        const amt = d.length >= 9 ? readU64LE(d, 1) : null;
+        const delegate = msg.keys?.[ix.accounts?.[t === 13 ? 2 : 1]] || "unknown delegate";
+        if (amt === SOL_U64_MAX) f.push([2, "SOLANA_UNLIMITED_TOKEN_DELEGATE", prog + " Approve" + (t === 13 ? "Checked" : "") + " grants UNLIMITED (u64::MAX) token delegate authority to " + delegate]);
+        f.push([2, "SOLANA_TOKEN_DELEGATE", prog + " Approve" + (t === 13 ? "Checked" : "") + " instruction decoded: grants delegate " + delegate + " spending authority over your tokens"]);
+      } else if (t === 9) {
+        const dest = msg.keys?.[ix.accounts?.[1]] || "";
+        if (dest === SOL_INCINERATOR) f.push([2, "SOLANA_CLOSE_TO_BURN", prog + " CloseAccount sweeps rent lamports to Solana incinerator burn address"]);
+        else f.push([1, "SOLANA_CLOSE_ACCOUNT", prog + " CloseAccount instruction decoded: closes a token account and sweeps its rent lamports"]);
+      } else if (t === 8 || t === 15) f.push([1, "SOLANA_TOKEN_BURN", prog + " Burn" + (t === 15 ? "Checked" : "") + " instruction decoded: permanently destroys tokens"]);
       else if (t === 10) f.push([1, "SOLANA_FREEZE_ACCOUNT", prog + " FreezeAccount instruction decoded: freezes a token account"]);
-      else if (t === 3 || t === 12) f.push([0, "SOLANA_TOKEN_TRANSFER", prog + " Transfer" + (t === 12 ? "Checked" : "") + " instruction decoded: verify recipient and amount"]);
+      else if (t === 3 || t === 12) {
+        const dest = msg.keys?.[ix.accounts?.[t === 12 ? 2 : 1]] || "";
+        if (dest === SOL_INCINERATOR) f.push([2, "SOLANA_TOKEN_BURN_RECIPIENT", prog + " Transfer" + (t === 12 ? "Checked" : "") + " sends tokens to Solana incinerator burn address"]);
+        else f.push([0, "SOLANA_TOKEN_TRANSFER", prog + " Transfer" + (t === 12 ? "Checked" : "") + " instruction decoded: verify recipient and amount"]);
+      }
+    } else if (p === SOL_COMPUTE_BUDGET && d.length >= 5) {
+      if (d[0] === 2) unitLimit = readU32LE(d, 1);
+      else if (d[0] === 3 && d.length >= 9) microLamportsPerCu = readU64LE(d, 1);
     } else if (p === SOL_STAKE_PROG) {
       if (u32 === 1 || u32 === 8 || u32 === 10 || u32 === 11) f.push([2, "SOLANA_STAKE_AUTHORIZE_TAKEOVER", "Stake Program " + ({ 1: "Authorize", 8: "AuthorizeWithSeed", 10: "AuthorizeChecked", 11: "AuthorizeCheckedWithSeed" })[u32] + " instruction decoded: hands stake/withdraw authority to another key (stake hijack)"]);
       else if (u32 === 4) f.push([1, "SOLANA_STAKE_WITHDRAW", "Stake Program Withdraw instruction decoded: withdraws lamports from a stake account"]);
     } else if (p === SOL_BPF_UPG_PROG) f.push([2, "SOLANA_PROGRAM_UPGRADE", "BPF Upgradeable Loader instruction decoded: modifies program authority/bytecode"]);
+  }
+  if (microLamportsPerCu !== null) {
+    const cu = BigInt(unitLimit ?? 200000);
+    const estLamports = (microLamportsPerCu * cu) / 1000000n;
+    const estSol = Number(estLamports) / 1e9;
+    if (estLamports >= 500000000n) f.push([2, "SOLANA_EXCESSIVE_PRIORITY_FEE", "ComputeBudget sets abusive priority fee (~" + estSol.toFixed(4) + " SOL for " + cu.toString() + " CU) — possible priority-fee siphon"]);
+    else if (estLamports >= 100000000n) f.push([1, "SOLANA_HIGH_PRIORITY_FEE", "ComputeBudget sets high priority fee (~" + estSol.toFixed(4) + " SOL for " + cu.toString() + " CU) — verify fee"]);
   }
   return f;
 }
@@ -334,7 +428,7 @@ async function solPreflight(txB64, full) {
   if (level === 0 && !codes.length) bump(0, "SOLANA_SIMULATION_OK", "Solana transaction simulated cleanly with no high-risk authority or ownership instructions");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   const decodedSol = solanaDecodedDetails(wire.message);
-  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, staticInstructions: wire.message ? wire.message.instructions.length : null, addressTableLookups: wire.message ? wire.message.addressTableLookupsCount : null, programs: decodedSol.programs, solTransfers: decodedSol.solTransfers, unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
+  const simulation = { txVersion: wire.version, numSignatures: wire.numSignatures, staticInstructions: wire.message ? wire.message.instructions.length : null, addressTableLookups: wire.message ? wire.message.addressTableLookupsCount : null, programs: decodedSol.programs, solTransfers: decodedSol.solTransfers, tokenTransfers: decodedSol.tokenTransfers, tokenApprovals: decodedSol.tokenApprovals, authorityChanges: decodedSol.authorityChanges, ...(decodedSol.computeBudget ? { computeBudget: decodedSol.computeBudget } : {}), unitsConsumed, logsCount: logs.length, logs: logs.slice(0, 40), err };
   const base = { verdict, findings: reasons.filter((x) => !x.startsWith("INFO:")).length, reasonCodes: codes, chain: "solana", chainId: null, simulatedAtBlock: slot, simulation, service: "TxGuard " + VERSION };
   if (!full) return { ...base, note: "Free verdict only. The full signed report costs 0.01 USDC on Base via x402 at POST /v1/preflight (same body)." };
   return { ...base, reasons, limits: "Simulation against current Solana state with sigVerify:false and replaceRecentBlockhash:true. Not financial advice." };
@@ -344,6 +438,7 @@ async function solPreflight(txB64, full) {
 // ---------- Verified DeFi Protocol Directory & Drainer/Admin Selector Intelligence (1.3.0) ----------
 const KNOWN_PROTOCOLS = {
   "0x000000000022d473030f116ddee9f6b43ac78ba3": { name: "Uniswap Permit2", category: "approval-router" },
+  "0x888888888889758f76e7103c6cbf23abbf58f946": { name: "Pendle Router V4", category: "yield-router" },
   "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { name: "Uniswap Universal Router", category: "dex-router" },
   "0x6ff5693b99212da76ad316178a184ab56d299b43": { name: "Uniswap Universal Router (Base)", category: "dex-router" },
   "0x2626664c2603336e57b271c5c0b26f421741e481": { name: "Uniswap SwapRouter02 (Base)", category: "dex-router" },
@@ -789,6 +884,21 @@ async function preflight(p, full) {
     } else if (fn === "setUserUseReserveAsCollateral" && a.length === 2 && (a[1] === false || String(a[1]) === "false")) {
       if (nested) addCode(2, pre + "Aave V3 setUserUseReserveAsCollateral(false) disables collateral inside a batch call (liquidation risk)", "NESTED_AAVE_DISABLE_COLLATERAL");
       else addCode(1, "Aave V3 setUserUseReserveAsCollateral(false) disables reserve collateral — verify health factor", "AAVE_DISABLE_COLLATERAL");
+    } else if (fn === "setAccountOperator" && a.length === 3 && (a[2] === true || String(a[2]) === "true")) {
+      const op = lc(String(a[1] || ""));
+      if (isBurnA(op)) addCode(2, pre + "Euler EVC setAccountOperator() grants vault operator control to zero/burn address " + op, "EVC_OPERATOR_BURN");
+      else if (op && !lookupKnownProtocol(op)) addCode(2, pre + "Euler EVC setAccountOperator() grants full multi-vault operator control to unverified address " + op + " (can withdraw/borrow all collateral)", "EVC_OPERATOR_UNKNOWN");
+    } else if (fn === "hope" && a.length === 1) {
+      const usr = lc(String(a[0] || ""));
+      if (isBurnA(usr)) addCode(2, pre + "Maker/Sky Vat hope() grants full vault control to zero/burn address " + usr, "MAKER_VAT_HOPE_BURN");
+      else if (usr && !lookupKnownProtocol(usr)) addCode(2, pre + "Maker/Sky Vat hope() grants full CDP collateral & DAI minting control to unverified address " + usr, "MAKER_VAT_HOPE_UNKNOWN");
+    } else if (fn === "redeemPyToToken" && a.length === 4) {
+      const rcv = lc(String(a[0] || ""));
+      const out = a[3] && typeof a[3] === "object" ? a[3] : null;
+      const minOut = out && out.minTokenOut != null ? toBigOpt(out.minTokenOut) : null;
+      if (isBurnA(rcv)) addCode(2, pre + "Pendle redeemPyToToken() sends redeemed tokens to zero/burn receiver " + rcv, "PENDLE_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(2, pre + "Pendle redeemPyToToken() redirects redeemed yield tokens to third-party receiver " + rcv + " instead of signer " + txFrom, "PENDLE_THIRD_PARTY_RECIPIENT");
+      if (minOut === 0n) addCode(1, pre + "Pendle redeemPyToToken() sets minTokenOut=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2086,6 +2196,35 @@ async function typedDataCheck(b) {
     if (!del || BURN_ADDRS.has(del)) bump(2, "DELEGATION_BURN_DELEGATE", "ERC-7710 Delegation delegates wallet authority to zero/burn address " + (del || "(missing)"));
     else if (cavs && cavs.length === 0) bump(2, "DELEGATION_UNRESTRICTED_NO_CAVEATS", "ERC-7710 Delegation to " + del + " has zero caveats (unrestricted wallet execution takeover)");
     else if (!lookupKnownProtocol(del)) bump(1, "DELEGATION_VERIFY_CAVEATS", "ERC-7710 Delegation grants scoped execution to unverified delegate " + del + " — verify caveats carefully");
+  } else if (pt === "DelegationWithSig" && msg.delegatee !== undefined) {
+    const del = isAddr(msg.delegatee) ? lc(msg.delegatee) : null;
+    const val = toBigOpt(msg.value);
+    const dl = toBigOpt(msg.deadline);
+    summary.delegatee = del; summary.value = val !== null ? val.toString() : null; summary.deadline = dl !== null ? dl.toString() : null;
+    if (!del || BURN_ADDRS.has(del)) bump(2, "CREDIT_DELEGATION_BURN", "Aave V3 DelegationWithSig delegates borrowing power to zero/burn address " + (del || "(missing)"));
+    else if (val !== null && val >= (1n << 128n) && !lookupKnownProtocol(del)) bump(2, "CREDIT_DELEGATION_UNLIMITED", "Aave V3 DelegationWithSig grants UNLIMITED credit delegation to unverified delegatee " + del + " (can borrow against your collateral)");
+    else if (val !== null && val > 0n && !lookupKnownProtocol(del)) bump(1, "CREDIT_DELEGATION_UNKNOWN", "Aave V3 DelegationWithSig delegates credit (" + val.toString() + ") to unverified delegatee " + del);
+    checkDeadline(dl, "DelegationWithSig deadline");
+  } else if (pt === "Authorization" && msg.authorized !== undefined && msg.isAuthorized !== undefined) {
+    const auth = isAddr(msg.authorized) ? lc(msg.authorized) : null;
+    const on = msg.isAuthorized === true || String(msg.isAuthorized) === "true";
+    const dl = toBigOpt(msg.deadline);
+    summary.authorized = auth; summary.isAuthorized = on; summary.deadline = dl !== null ? dl.toString() : null;
+    if (on) {
+      if (!auth || BURN_ADDRS.has(auth)) bump(2, "MORPHO_AUTH_BURN", "Morpho Blue Authorization grants full market control to zero/burn address " + (auth || "(missing)"));
+      else if (!lookupKnownProtocol(auth)) bump(2, "MORPHO_AUTH_UNKNOWN", "Morpho Blue Authorization grants full borrow & collateral withdrawal control to unverified address " + auth);
+    }
+    checkDeadline(dl, "Morpho Authorization deadline");
+  } else if (pt === "Authorization" && msg.manager !== undefined && msg.isAllowed !== undefined) {
+    const mgr = isAddr(msg.manager) ? lc(msg.manager) : null;
+    const on = msg.isAllowed === true || String(msg.isAllowed) === "true";
+    const expT = toBigOpt(msg.expiry);
+    summary.manager = mgr; summary.isAllowed = on; summary.expiry = expT !== null ? expT.toString() : null;
+    if (on) {
+      if (!mgr || BURN_ADDRS.has(mgr)) bump(2, "COMET_AUTH_BURN", "Compound V3 Comet Authorization grants full account control to zero/burn manager " + (mgr || "(missing)"));
+      else if (!lookupKnownProtocol(mgr)) bump(2, "COMET_AUTH_UNKNOWN", "Compound V3 Comet Authorization grants full borrow & collateral control to unverified manager " + mgr);
+    }
+    checkDeadline(expT, "Compound Comet Authorization expiry");
   } else if (pt === "Authorization" && (msg.address !== undefined || msg.contractAddress !== undefined)) {
     const del = isAddr(msg.address) ? lc(msg.address) : (isAddr(msg.contractAddress) ? lc(msg.contractAddress) : null);
     const cid = toBigOpt(msg.chainId);
@@ -2419,6 +2558,9 @@ const DEC_ABI = parseAbi([
   "function sendToken((uint32 dstEid, bytes32 to, uint256 amountLD, uint256 minAmountLD, bytes extraOptions, bytes composeMsg, bytes oftCmd) _sendParam, (uint256 nativeFee, uint256 lzTokenFee) _fee, address _refundAddress)",
   "function transformERC20(address inputToken, address outputToken, uint256 inputTokenAmount, uint256 minOutputTokenAmount, (uint32 deploymentNonce, bytes data)[] transformations)",
   "function setUserUseReserveAsCollateral(address asset, bool useAsCollateral)",
+  "function setAccountOperator(address account, address operator, bool authorized)",
+  "function hope(address usr)",
+  "function redeemPyToToken(address receiver, address YT, uint256 netPyIn, (address tokenOut, uint256 minTokenOut, address tokenRedeemSy, address pendleSwap, (uint8 swapType, address extRouter, bytes extCalldata, bool needScale) swapData) output)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
 // selectors shared by different functions: never guess

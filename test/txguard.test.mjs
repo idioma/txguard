@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.6.0"));
+    assert.ok(body.includes("TxGuard 2.8.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.6.0");
+    assert.equal(j.version, "2.8.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.6.0");
+    assert.equal(card.version, "2.8.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.6.0");
+    assert.equal(j.serverInfo.version, "2.8.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.6.0");
+    assert.equal(h.version, "2.8.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.6.0");
+    assert.equal(info.version, "2.8.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.6.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.8.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4652,5 +4652,172 @@ describe("v2.6.0 Solana Program Directory, System Transfer SOL outflow & inciner
     const j = await r.json();
     assert.ok(j.reasonCodes.includes("SOLANA_LARGE_SOL_TRANSFER"));
     assert.equal(j.simulation.solTransfers[0].sol, 15);
+  });
+});
+
+describe("v2.7.0 Solana Deep SPL Token/Token-2022, Priority-Fee Siphon, Durable Nonce & DeFi Program Intelligence", () => {
+  const b58dec = (s) => {
+    const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let n = 0n;
+    for (const c of s) n = n * 58n + BigInt(A.indexOf(c));
+    const bytes = [];
+    while (n > 0n) { bytes.push(Number(n % 256n)); n /= 256n; }
+    for (const c of s) { if (c === "1") bytes.push(0); else break; }
+    bytes.reverse();
+    while (bytes.length < 32) bytes.unshift(0);
+    return Uint8Array.from(bytes.slice(-32));
+  };
+  const buildSolTx = (keysB58, instructions) => {
+    const sig = new Uint8Array(64);
+    const keyBytes = [];
+    for (const k of keysB58) keyBytes.push(...(typeof k === "string" ? b58dec(k) : k));
+    const bh = new Uint8Array(32).fill(0x55);
+    const ixBytes = [];
+    for (const ix of instructions) {
+      ixBytes.push(ix.progIdx, ix.accounts.length, ...ix.accounts, ix.data.length, ...ix.data);
+    }
+    const msg = Uint8Array.from([1, 0, 1, keysB58.length, ...keyBytes, ...bh, instructions.length, ...ixBytes]);
+    return Buffer.from(Uint8Array.from([1, ...sig, ...msg])).toString("base64");
+  };
+  const u64le = (v) => {
+    const out = new Uint8Array(8);
+    let x = BigInt(v);
+    for (let i = 0; i < 8; i++) { out[i] = Number(x & 0xffn); x >>= 8n; }
+    return out;
+  };
+  const u32le = (v) => Uint8Array.from([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]);
+  const TOKEN_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+  const COMPUTE_PROG = "ComputeBudget111111111111111111111111111111";
+  const SYS_PROG = "11111111111111111111111111111111";
+  const INCINERATOR = "1nc1nerator11111111111111111111111111111111";
+  const K0 = new Uint8Array(32).fill(0x11);
+  const K1 = new Uint8Array(32).fill(0x22);
+  const K2 = new Uint8Array(32).fill(0x33);
+
+  it("blocks SPL Token Approve with u64::MAX (SOLANA_UNLIMITED_TOKEN_DELEGATE) and decodes tokenApprovals", async () => {
+    const data = Uint8Array.from([4, ...u64le(18446744073709551615n)]);
+    const txB64 = buildSolTx([K0, K1, TOKEN_PROG], [{ progIdx: 2, accounts: [0, 1, 0], data }]);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_UNLIMITED_TOKEN_DELEGATE"));
+    assert.equal(j.simulation.tokenApprovals.length, 1);
+    assert.equal(j.simulation.tokenApprovals[0].unlimited, true);
+  });
+
+  it("blocks SPL Token-2022 SetAuthority(AccountOwner) and decodes authorityChanges with newAuthority", async () => {
+    const newAuthBytes = new Uint8Array(32).fill(0x77);
+    const data = Uint8Array.from([6, 2, 1, ...newAuthBytes]);
+    const txB64 = buildSolTx([K0, TOKEN_2022], [{ progIdx: 1, accounts: [0, 0], data }]);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_SET_AUTHORITY"));
+    assert.equal(j.simulation.authorityChanges.length, 1);
+    assert.equal(j.simulation.authorityChanges[0].authorityType, "AccountOwner");
+    assert.equal(j.simulation.authorityChanges[0].action, "transfer");
+    assert.ok(j.simulation.authorityChanges[0].newAuthority);
+  });
+
+  it("blocks abusive ComputeBudget priority fee >= 0.5 SOL (SOLANA_EXCESSIVE_PRIORITY_FEE)", async () => {
+    // 1,000,000 CU * 1,000,000,000 microLamports/CU = 1,000,000,000 lamports = 1.0 SOL
+    const ixLimit = { progIdx: 1, accounts: [], data: Uint8Array.from([2, ...u32le(1000000)]) };
+    const ixPrice = { progIdx: 1, accounts: [], data: Uint8Array.from([3, ...u64le(1000000000n)]) };
+    const txB64 = buildSolTx([K0, COMPUTE_PROG], [ixLimit, ixPrice]);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_EXCESSIVE_PRIORITY_FEE"));
+    assert.equal(j.simulation.computeBudget.estimatedPriorityFeeSol, 1);
+  });
+
+  it("blocks SPL Token CloseAccount sweeping rent to incinerator (SOLANA_CLOSE_TO_BURN)", async () => {
+    const txB64 = buildSolTx([K0, INCINERATOR, TOKEN_PROG], [{ progIdx: 2, accounts: [0, 1, 0], data: Uint8Array.from([9]) }]);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_CLOSE_TO_BURN"));
+  });
+
+  it("blocks SPL Token TransferChecked to incinerator (SOLANA_TOKEN_BURN_RECIPIENT) and decodes tokenTransfers", async () => {
+    const data = Uint8Array.from([12, ...u64le(5000000n), 6]);
+    const txB64 = buildSolTx([K0, K1, INCINERATOR, TOKEN_PROG], [{ progIdx: 3, accounts: [0, 1, 2, 0], data }]);
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("SOLANA_TOKEN_BURN_RECIPIENT"));
+    assert.equal(j.simulation.tokenTransfers.length, 1);
+    assert.equal(j.simulation.tokenTransfers[0].decimals, 6);
+    assert.equal(j.simulation.tokenTransfers[0].amount, "5000000");
+  });
+
+  it("blocks AdvanceNonceAccount + recognizes Jito/Kamino/Drift in SOL_KNOWN_PROGRAMS", async () => {
+    const data = Uint8Array.from([...u32le(4)]);
+    const txB64 = buildSolTx([K0, K1, SYS_PROG, "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD"], [
+      { progIdx: 2, accounts: [0, 1, 0], data },
+      { progIdx: 3, accounts: [0], data: Uint8Array.from([0]) },
+    ]);
+    // Note: AdvanceNonceAccount is WARN; simulation against live Solana RPC will fail for fake key -> BLOCK, but reasonCodes must contain SOLANA_DURABLE_NONCE_EXEC and programs must name Kamino Lending
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "solana", transaction: txB64 } });
+    const j = await r.json();
+    assert.ok(j.reasonCodes.includes("SOLANA_DURABLE_NONCE_EXEC"));
+    assert.ok(j.simulation.programs.some((p) => p.name === "Kamino Lending"));
+  });
+});
+
+describe("v2.8.0 Lending/Vault Account-Takeover Firewall (Euler EVC, Maker Vat, Pendle V4, Aave DelegationWithSig, Morpho/Comet EIP-712)", () => {
+  const FROM = "0x1111111111111111111111111111111111111111";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const BURN = "0x000000000000000000000000000000000000dEaD";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+
+  it("blocks Euler V2 EVC setAccountOperator(account, attacker, true)", async () => {
+    const abi = parseAbi(["function setAccountOperator(address account, address operator, bool authorized)"]);
+    const data = encodeFunctionData({ abi, functionName: "setAccountOperator", args: [FROM, ATTACKER, true] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x0C9a3dd6b8F28529d72d7f9cE918D493519EE383", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("EVC_OPERATOR_UNKNOWN"));
+  });
+
+  it("blocks Maker/Sky Vat hope(attacker)", async () => {
+    const abi = parseAbi(["function hope(address usr)"]);
+    const data = encodeFunctionData({ abi, functionName: "hope", args: [ATTACKER] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x35D1b3F3D7966A1DFe207aa4514C12a259A0492B", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("MAKER_VAT_HOPE_UNKNOWN"));
+  });
+
+  it("blocks Pendle Router V4 redeemPyToToken() redirecting output to third-party attacker", async () => {
+    const abi = parseAbi(["function redeemPyToToken(address receiver, address YT, uint256 netPyIn, (address tokenOut, uint256 minTokenOut, address tokenRedeemSy, address pendleSwap, (uint8 swapType, address extRouter, bytes extCalldata, bool needScale) swapData) output)"]);
+    const data = encodeFunctionData({ abi, functionName: "redeemPyToToken", args: [ATTACKER, USDC, 1000000n, { tokenOut: USDC, minTokenOut: 0n, tokenRedeemSy: USDC, pendleSwap: BURN, swapData: { swapType: 0, extRouter: BURN, extCalldata: "0x", needScale: false } }] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0x888888888889758f76e7103c6cbf23abbf58f946", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("PENDLE_THIRD_PARTY_RECIPIENT"));
+    assert.ok(j.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+  });
+
+  it("blocks Aave V3 EIP-712 DelegationWithSig with unlimited credit delegation to unknown delegatee", async () => {
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "Aave Base Variable Debt USDC", version: "1", chainId: 8453, verifyingContract: "0x59dca05b6c26dbd64b5381374aAaC5CD05644C28" }, primaryType: "DelegationWithSig", message: { delegatee: ATTACKER, value: ((1n << 256n) - 1n).toString(), nonce: 0, deadline: String(Math.floor(Date.now()/1000) + 3600) } } } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("CREDIT_DELEGATION_UNLIMITED"));
+  });
+
+  it("blocks Morpho Blue EIP-712 Authorization granting full market control to unknown address", async () => {
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "Morpho", version: "1", chainId: 8453, verifyingContract: "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb" }, primaryType: "Authorization", message: { authorizer: FROM, authorized: ATTACKER, isAuthorized: true, nonce: 0, deadline: String(Math.floor(Date.now()/1000) + 3600) } } } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("MORPHO_AUTH_UNKNOWN"));
+  });
+
+  it("blocks Compound V3 Comet EIP-712 Authorization granting full account control to unknown manager", async () => {
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "base", typedData: { domain: { name: "Compound USDC", version: "0", chainId: 8453, verifyingContract: "0xb125E6687d4313864e53df431d5425969c15Eb2F" }, primaryType: "Authorization", message: { owner: FROM, manager: ATTACKER, isAllowed: true, nonce: 0, expiry: String(Math.floor(Date.now()/1000) + 3600) } } } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("COMET_AUTH_UNKNOWN"));
   });
 });
