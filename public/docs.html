@@ -38,7 +38,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
-    <h3>Option A — Remote Streamable HTTP (no install, 11 MCP tools)</h3>
+    <h3>Option A — Remote Streamable HTTP (no install, 14 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
@@ -110,8 +110,56 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/batch-token-verdict</code></td><td>$0.03</td><td>Batch 1–5 tokens in parallel (40% cheaper than 5 single calls)</td></tr>
     <tr><td><code>POST /v1/typed-data-report</code></td><td>$0.01</td><td>Full signed EIP-712 forensic report (spender bytecode/proxy + verifyingContract token metadata)</td></tr>
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
+    <tr><td><code>POST /v1/address-report</code></td><td>$0.01</td><td>Full signed EVM/Solana address &amp; contract forensics (bytecode, proxy, live owner/paused/admin probes, balance)</td></tr>
     <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
   </table>
+  <div class="card" style="margin-top:14px">
+    <h3>What $0.01 USDC buys vs. Free Verdicts</h3>
+    <table>
+      <tr><th>Field / Capability</th><th>Free (<code>/v1/guard</code>, <code>/v1/token-check</code>)</th><th>Paid x402 ($0.01 USDC)</th></tr>
+      <tr><td>Verdict, <code>riskScore</code>, <code>reasonCodes</code>, EIP-191 receipt</td><td>Included</td><td>Included</td></tr>
+      <tr><td>Simulated asset balance diffs &amp; exact token approvals</td><td>Omitted</td><td><b>Full breakdown</b></td></tr>
+      <tr><td>Same-block sell-back honeypot buy/sell amounts &amp; tax %</td><td>Verdict only</td><td><b>Exact simulated amounts &amp; loss %</b></td></tr>
+      <tr><td>Contract owner/admin/paused/proxy/ERC-20 live probes</td><td>Basic proxy flag</td><td><b>Full live on-chain probes</b></td></tr>
+      <tr><td>Pay-after-success guarantee</td><td>Free</td><td><b>Verified → simulated → settled (0 charge on error)</b></td></tr>
+    </table>
+    <h3>Copy-Paste Paid Call (<code>@x402/fetch</code> + <code>viem</code>)</h3>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { wrapFetchWithPayment } from "@x402/fetch";
+import { privateKeyToAccount } from "viem/accounts";
+
+const account = privateKeyToAccount(process.env.AGENT_PRIVATE_KEY);
+const paidFetch = wrapFetchWithPayment(fetch, account);
+
+const res = await paidFetch("https://txguard.aiutino-sfida.workers.dev/v1/preflight", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    chain: "base",
+    from: account.address,
+    to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    value: "0"
+  })
+});
+const report = await res.json();
+console.log(report.verdict, report.reasons, report.simulation, report.billing);</pre></div>
+    <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Sample $0.01 Paid Forensic Report (<code>POST /v1/preflight</code>)</summary><pre style="margin-top:8px">{
+  "verdict": "BLOCK",
+  "riskScore": 88,
+  "riskLevel": "CRITICAL",
+  "recommendedAction": "REJECT_DO_NOT_SIGN",
+  "reasonCodes": ["UNLIMITED_APPROVAL_TO_EOA", "APPROVAL_TO_EOA"],
+  "reasons": ["BLOCK: unlimited USD Coin (USDC) approval granted to EOA 0x0000...dEaD"],
+  "simulation": {
+    "status": "success",
+    "gasUsed": "55124",
+    "assetChanges": [],
+    "approvals": [{ "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "symbol": "USDC", "spender": "0x000000000000000000000000000000000000dEaD", "amount": "unlimited", "spenderIsContract": false }]
+  },
+  "billing": { "paid": true, "settlement": { "success": true, "network": "eip155:8453", "transaction": "0x..." } },
+  "attestation": { "signer": "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25", "scheme": "EIP-191 personal_sign", "signature": "0x..." }
+}</pre></details>
+  </div>
   <p class="sub" style="margin-top:8px">Discovery: <a href="/.well-known/x402.json">/.well-known/x402.json</a> · <a href="/.well-known/agent-card.json">/.well-known/agent-card.json</a> · <a href="/.well-known/mcp/server-card.json">/.well-known/mcp/server-card.json</a> · <a href="/openapi.json">/openapi.json</a> · <a href="/llms.txt">/llms.txt</a>. Unpaid calls return HTTP <code>402</code> with x402 v1/v2 payment terms; settlement happens only after computation succeeds.</p>
 
   <h2>5. Calibrated <code>riskScore</code> &amp; Built-in Policy Presets</h2>
@@ -144,7 +192,7 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
   </div>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 2.9.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 2.10.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

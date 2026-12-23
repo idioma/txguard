@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.9.0";
+const VERSION = "2.10.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3167,30 +3167,76 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
 function openapi(origin) {
   const body = { required: true, content: { "application/json": { schema: INPUT_SCHEMA, example: EXAMPLE } } };
   const tbody = { required: true, content: { "application/json": { schema: TOKEN_INPUT, example: TOKEN_EXAMPLE } } };
-  const pay = { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.01" }, network: "eip155:8453", asset: USDC_BASE };
-  return { openapi: "3.1.0", "x-supported-chains": [...Object.keys(CHAINS), "solana"], info: { title: "TxGuard", version: VERSION, contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
-      description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard" }, servers: [{ url: origin }],
+  const pay01 = { protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount: "0.010000" }, network: "eip155:8453", asset: USDC_BASE };
+  const pay03 = { protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount: "0.030000" }, network: "eip155:8453", asset: USDC_BASE };
+  const VERDICT_OUT = {
+    type: "object",
+    properties: {
+      verdict: { type: "string", enum: ["ALLOW", "WARN", "BLOCK"] },
+      riskScore: { type: "integer", minimum: 0, maximum: 100 },
+      riskLevel: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+      recommendedAction: { type: "string", enum: ["PROCEED", "REVIEW_BEFORE_SIGNING", "REJECT_DO_NOT_SIGN"] },
+      reasonCodes: { type: "array", items: { type: "string" } },
+      chain: { type: "string" },
+      upgrade: { type: "object", description: "Machine-readable x402 paid upgrade pointer" },
+      attestation: { type: "object", description: "EIP-191 signed receipt" }
+    },
+    required: ["verdict", "riskScore", "riskLevel", "recommendedAction", "reasonCodes", "attestation"]
+  };
+  const REPORT_OUT = {
+    type: "object",
+    properties: {
+      verdict: { type: "string", enum: ["ALLOW", "WARN", "BLOCK"] },
+      riskScore: { type: "integer", minimum: 0, maximum: 100 },
+      riskLevel: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+      recommendedAction: { type: "string", enum: ["PROCEED", "REVIEW_BEFORE_SIGNING", "REJECT_DO_NOT_SIGN"] },
+      reasons: { type: "array", items: { type: "string" } },
+      reasonCodes: { type: "array", items: { type: "string" } },
+      simulation: { type: "object", description: "Full live state simulation, asset diffs, approvals, and sell-back honeypot telemetry" },
+      billing: { type: "object", description: "x402 settlement receipt" },
+      attestation: { type: "object", description: "EIP-191 signed receipt" }
+    },
+    required: ["verdict", "riskScore", "riskLevel", "recommendedAction", "attestation"]
+  };
+  const JSON_OUT = (description, schema) => ({ description, content: { "application/json": { schema } } });
+  const ANY_OBJ = { type: "object" };
+  return {
+    openapi: "3.1.0",
+    "x-supported-chains": [...Object.keys(CHAINS), "solana"],
+    info: {
+      title: "TxGuard",
+      version: VERSION,
+      "x-guidance": "TxGuard is a pre-sign Web3 security firewall for AI agents across 10 EVM chains and Solana. Start with free signed verdicts (POST /v1/guard, /v1/verdict, /v1/token-check, /v1/address-check, /v1/typed-data-check, /v1/x402-check) or call paid x402 forensic endpoints directly ($0.01 USDC on Base for /v1/preflight, /v1/token-verdict, /v1/address-report, /v1/typed-data-report, /v1/guard-report; $0.03 USDC for /v1/batch-token-verdict and /v1/batch-guard-report). Payments use x402 exact USDC on eip155:8453 and are settled only after the report is produced (failures are never charged).",
+      contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
+      description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard"
+    },
+    servers: [{ url: origin }],
     components: { securitySchemes: { x402: { type: "apiKey", in: "header", name: "PAYMENT-SIGNATURE", description: "x402 v2 payment (or X-PAYMENT v1)" } } },
     paths: {
-      "/v1/preflight": { post: { operationId: "txPreflight", summary: "Full signed pre-sign report (0.01 USDC, x402, charged only after the result)", security: [{ x402: [] }], requestBody: body,
-        "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/verdict": { post: { operationId: "txVerdict", summary: "Free signed verdict only", requestBody: body, responses: { "200": { description: "verdict" } } } },
-      "/v1/token-verdict": { post: { operationId: "tokenVerdict", summary: "Full signed token report: simulated buy + sell round trip, honeypot and hidden taxes (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: tbody,
-        "x-payment-info": pay, responses: { "200": { description: "report" }, "402": { description: "Payment required (x402)" } } } },
-            "/v1/batch-token-verdict": { post: { operationId: "batchTokenVerdict", summary: "Batch full signed token report for 1–5 EVM/Solana tokens in parallel (0.03 USDC, x402, 40% cheaper than 5 single calls)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE } } }, "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.03" }, network: "eip155:8453", asset: USDC_BASE }, responses: { "200": { description: "batch signed report" }, "400": { description: "invalid items array" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", requestBody: tbody, responses: { "200": { description: "verdict" } } } },
-      "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
-      "/v1/batch-guard-report": { post: { operationId: "batchWalletGuardReport", summary: "Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel, 0.03 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE } } }, "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: "0.03" }, network: "eip155:8453", asset: USDC_BASE }, responses: { "200": { description: "forensic bundle report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/batch-guard": { post: { operationId: "batchWalletGuard", summary: "Free signed Transaction Bundle Policy Guard (1–5 txs in parallel): evaluates multi-step DeFi bundles against custom policy presets and returns strictest verdict, max riskScore, blockedIndex, and EIP-191 signature", requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT } } }, responses: { "200": { description: "signed bundle policy verdict" }, "400": { description: "invalid input" } } } },
-      "/v1/guard": { post: { operationId: "walletGuard", summary: "Free signed one-shot Agent Wallet Policy Guard: combines tx simulation, approval inspection, optional token safety check, and custom wallet policy rules", requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, responses: { "200": { description: "signed policy verdict" }, "400": { description: "invalid input" } } } },
-      "/v1/guard-report": { post: { operationId: "walletGuardReport", summary: "Full signed Agent Wallet Policy Guard forensic report: policy enforcement + full simulation + optional token check (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic policy report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/address-report": { post: { operationId: "addressReport", summary: "Full signed EVM/Solana address & contract forensic report: bytecode/proxy/EIP-7702 + ERC-20 metadata + live owner/paused/admin probes + native balance & txCount (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, "x-payment-info": pay, responses: { "200": { description: "forensic address report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (10 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
-      "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay, responses: { "200": { description: "forensic report" }, "402": { description: "Payment required (x402)" } } } },
-      "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": { description: "signed verdict" }, "400": { description: "invalid input" } } } },
-      "/a2a": { get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", responses: { "200": { description: "A2A discovery descriptor" } } }, post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 A2A Task or error" } } } },
-      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (14 tools: free signed verdicts + paid x402 reports)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": { description: "JSON-RPC 2.0 MCP response" }, "202": { description: "Notification accepted" } } } },
-      "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", responses: { "200": { description: "benchmark" } } } } } };
+      "/v1/preflight": { post: { operationId: "txPreflight", summary: "Full signed pre-sign report (0.01 USDC, x402, charged only after the result)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: body,
+        "x-payment-info": pay01, responses: { "200": JSON_OUT("Full signed pre-sign forensic report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/verdict": { post: { operationId: "txVerdict", summary: "Free signed verdict only", tags: ["Free"], security: [], requestBody: body, responses: { "200": JSON_OUT("Free signed verdict", VERDICT_OUT) } } },
+      "/v1/token-verdict": { post: { operationId: "tokenVerdict", summary: "Full signed token report: simulated buy + sell round trip, honeypot and hidden taxes (0.01 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: tbody,
+        "x-payment-info": pay01, responses: { "200": JSON_OUT("Full signed token honeypot & tax report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/batch-token-verdict": { post: { operationId: "batchTokenVerdict", summary: "Batch full signed token report for 1–5 EVM/Solana tokens in parallel (0.03 USDC, x402, 40% cheaper than 5 single calls)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE } } }, "x-payment-info": pay03, responses: { "200": JSON_OUT("Batch signed token report", REPORT_OUT), "400": { description: "invalid items array" }, "402": { description: "Payment required (x402)" } } } },
+      "/v1/token-check": { post: { operationId: "tokenCheck", summary: "Free signed token verdict only", tags: ["Free"], security: [], requestBody: tbody, responses: { "200": JSON_OUT("Free signed token verdict", VERDICT_OUT) } } },
+      "/v1/x402-check": { post: { operationId: "x402Check", summary: "Free signed check of an x402 exact-scheme payment authorization (EIP-3009) against the expected quote: recipient, amount, asset, network, validity window, nonce already used, signature if provided", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token contract verifying the authorization, e.g. USDC" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object", description: "EIP-712 TransferWithAuthorization / ReceiveWithAuthorization payload" }, to: { type: "string" }, data: { type: "string", description: "EIP-3009 calldata (with to = token)" }, signature: { type: "string" }, expected_quote: { type: "object", description: "the accepts[] entry of the 402 quote: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } } } }, responses: { "200": JSON_OUT("Free signed x402 authorization verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
+      "/v1/batch-guard-report": { post: { operationId: "batchWalletGuardReport", summary: "Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel, 0.03 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE } } }, "x-payment-info": pay03, responses: { "200": JSON_OUT("Forensic bundle policy report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/batch-guard": { post: { operationId: "batchWalletGuard", summary: "Free signed Transaction Bundle Policy Guard (1–5 txs in parallel): evaluates multi-step DeFi bundles against custom policy presets and returns strictest verdict, max riskScore, blockedIndex, and EIP-191 signature", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT } } }, responses: { "200": JSON_OUT("Signed bundle policy verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
+      "/v1/guard": { post: { operationId: "walletGuard", summary: "Free signed one-shot Agent Wallet Policy Guard: combines tx simulation, approval inspection, optional token safety check, and custom wallet policy rules", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, responses: { "200": JSON_OUT("Signed policy verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
+      "/v1/guard-report": { post: { operationId: "walletGuardReport", summary: "Full signed Agent Wallet Policy Guard forensic report: policy enforcement + full simulation + optional token check (0.01 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: GUARD_INPUT, example: GUARD_EXAMPLE } } }, "x-payment-info": pay01, responses: { "200": JSON_OUT("Forensic policy report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/address-report": { post: { operationId: "addressReport", summary: "Full signed EVM/Solana address & contract forensic report: bytecode/proxy/EIP-7702 + ERC-20 metadata + live owner/paused/admin probes + native balance & txCount (0.01 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, "x-payment-info": pay01, responses: { "200": JSON_OUT("Forensic address report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/address-check": { post: { operationId: "addressCheck", summary: "Free signed address & contract inspector (10 EVM chains + Solana): EOA vs contract, proxy detection, SELFDESTRUCT scan, known protocol recognition", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: ADDRESS_INPUT } } }, responses: { "200": JSON_OUT("Signed address verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
+      "/v1/typed-data-report": { post: { operationId: "typedDataReport", summary: "Full signed EIP-712 forensic signature report: firewall + spender/verifyingContract proxy, bytecode & token metadata (0.01 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE } } }, "x-payment-info": pay01, responses: { "200": JSON_OUT("Forensic EIP-712 report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
+      "/v1/typed-data-check": { post: { operationId: "typedDataCheck", summary: "Free signed EIP-712 signature firewall: checks Permit, Permit2, Seaport OrderComponents, and EIP-3009 typed data for phishing/drainer patterns before signing", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: TYPED_DATA_SCHEMA } } }, responses: { "200": JSON_OUT("Signed EIP-712 verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
+      "/a2a": {
+        get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("A2A discovery descriptor", ANY_OBJ) } },
+        post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", tags: ["A2A"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 A2A Task or error", ANY_OBJ) } }
+      },
+      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (14 tools: free signed verdicts + paid x402 reports)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
+      "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
+    }
+  };
 }
 
 // ---------- MCP ----------
@@ -3198,7 +3244,7 @@ const TOOLS = [
   { name: "batch_wallet_guard", description: "FREE, signed. Transaction Bundle Policy Guard: evaluates 1 to 5 unsigned transactions in parallel (e.g. approve + swap + stake) with optional preset (strict|balanced|defi-trader) and policy overrides; returns strictest verdict, max riskScore, allPassed, blockedIndex, and EIP-191 signature. Input: {chain?, preset?, policy?, txs: [...]}.", inputSchema: BATCH_GUARD_INPUT },
   { name: "wallet_guard", description: "FREE, signed. One-shot Agent Wallet Policy Guard: runs EVM/Solana tx preflight simulation + optional token safety check + custom wallet policy rules (maxValueWei, maxAllowanceWei, blockUnlimitedApproval, allowedChains, allowedTargets, blockedTargets, requireContractTarget) in one EIP-191 signed receipt. Input: {chain?, tx, token?, policy?}.", inputSchema: GUARD_INPUT },
   { name: "address_report", description: "0.01 USDC (x402, Base). Full forensic EVM (10 chains) or Solana address & contract report: bytecode & proxy implementation, ERC-20 metadata, live owner/paused/admin probes, native balance, txCount, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...ADDRESS_INPUT, properties: { ...ADDRESS_INPUT.properties, x402_payment: { type: "string" } } } },
-  { name: "address_check", description: "FREE, signed. Inspect any EVM (6 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.", inputSchema: ADDRESS_INPUT },
+  { name: "address_check", description: "FREE, signed. Inspect any EVM (10 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.", inputSchema: ADDRESS_INPUT },
   { name: "typed_data_report", description: "0.01 USDC (x402, Base). Full EIP-712 forensic signature report: Permit/Permit2/Seaport/EIP-3009 firewall + spender bytecode & proxy lookup + verifyingContract proxy & token metadata, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.", inputSchema: { ...TYPED_DATA_SCHEMA, properties: { ...TYPED_DATA_SCHEMA.properties, x402_payment: { type: "string" } } } },
   { name: "typed_data_check", description: "FREE, signed. EIP-712 signature firewall: before signing off-chain typed data (ERC-2612/DAI Permit, Permit2 PermitSingle/Batch/TransferFrom, Seaport OrderComponents, EIP-3009), checks domain chainId, unlimited approvals, spender/amount mismatches, expired deadlines, and zero-consideration Seaport drains. Input: {chain?, typedData, signer?, expectedSpender?, expectedAmount?}.", inputSchema: TYPED_DATA_SCHEMA },
   { name: "x402_check", description: "FREE, signed. Before signing an x402 'exact' payment, check the EIP-3009 authorization (transferWithAuthorization / receiveWithAuthorization) against the quote you meant to pay: recipient, amount, asset, network, validity window, nonce already used or canceled, and signature if provided. Input: {chain?, asset?, authorization? | typed_data? | to+data?, signature?, expected_quote?}.", inputSchema: { type: "object", properties: { chain: { type: "string" }, asset: { type: "string", description: "token verifying the authorization, e.g. USDC on Base 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, authorization: { type: "object", description: "{from,to,value,validAfter,validBefore,nonce,signature?}" }, typed_data: { type: "object" }, to: { type: "string" }, data: { type: "string" }, signature: { type: "string" }, expected_quote: { type: "object", description: "accepts[] entry of the 402 response: scheme, network, amount, asset, payTo, maxTimeoutSeconds, extra{name,version}" } } } },
@@ -3304,6 +3350,28 @@ async function mcp(env, req, origin, ctx) {
         else { const r = await paid(env, origin, clean, s2, s1, RES.batchGuardReport, req); out = await r.json(); }
       }
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
+      if (out && out.payment_required && !out.x402Version) {
+        const resMap = {
+          tx_preflight: RES.preflight, token_verdict: RES.token, batch_token_verdict: RES.batchToken,
+          address_report: RES.addressReport, typed_data_report: RES.typedDataReport,
+          guard_report: RES.guardReport, batch_guard_report: RES.batchGuardReport
+        };
+        const R = resMap[name];
+        if (R) {
+          const x402Challenge = {
+            x402Version: 2,
+            error: "PAYMENT-SIGNATURE header or x402_payment argument is required",
+            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json" },
+            accepts: [reqs(env, origin, 2, R)]
+          };
+          out = { ...out, ...x402Challenge };
+          return ok({
+            content: [{ type: "text", text: JSON.stringify(out) }],
+            structuredContent: out,
+            _meta: { "x402/payment-required": x402Challenge }
+          });
+        }
+      }
       return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
     } catch (e) { return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true }); }
   }
