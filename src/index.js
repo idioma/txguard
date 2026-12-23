@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.12.0";
+const VERSION = "2.13.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3543,11 +3543,12 @@ async function a2a(env, req, origin, ctx) {
     } else if (skill === "address_check" || skill === "address") {
       out = await addressCheck(payload);
       await signReport(env, origin, "address-check", payload, out);
-    } else if (["tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"].includes(skill)) {
+    } else if (["tx_preflight", "token_verdict", "batch_token_verdict", "address_report", "typed_data_report", "guard_report", "batch_guard_report"].includes(skill)) {
       const map = {
         tx_preflight: RES.preflight,
         token_verdict: RES.token,
         batch_token_verdict: RES.batchToken,
+        address_report: RES.addressReport,
         typed_data_report: RES.typedDataReport,
         guard_report: RES.guardReport,
         batch_guard_report: RES.batchGuardReport,
@@ -3559,14 +3560,23 @@ async function a2a(env, req, origin, ctx) {
       if (!s2 && !s1) {
         out = {
           payment_required: true,
+          x402Version: 2,
           url: origin + R.path,
           method: "POST",
           price_usdc: R.price === "30000" ? "0.03" : "0.01",
-          network: "base (eip155:8453)",
+          network: "eip155:8453",
           asset: USDC_BASE,
           payTo: env.PAY_TO,
+          facilitator: FACILITATOR,
+          x402Guide: origin + "/x402",
+          paymentRequired: {
+            x402Version: 2,
+            error: "PAYMENT-SIGNATURE header is required",
+            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard" },
+            accepts: [reqs(env, origin, 2, R)],
+          },
           body: clean,
-          how: "POST body to url with any x402 client, or retry via A2A with x402_payment in data part.",
+          how: "POST body to url with any x402 client (@x402/fetch, x402-fetch, Python x402), or retry via A2A with x402_payment in data part.",
         };
       } else {
         const r = await paid(env, origin, clean, s2, s1, R, req);

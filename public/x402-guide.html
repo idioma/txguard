@@ -130,6 +130,43 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
 
   <h3>4. Dry-Run Live HTTP 402 Challenge (<code>curl</code>)</h3>
 <pre>curl -i https://txguard.aiutino-sfida.workers.dev/v1/guard-report</pre>
+
+  <h2>Live HTTP 402 Challenge Inspector</h2>
+  <p>Inspect the real x402 v2 <code>PAYMENT-REQUIRED</code> header returned by any of our 7 paid endpoints right now (free, no wallet needed):</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">
+    <select id="epSel" style="padding:7px 10px;border:1px solid var(--line);border-radius:4px;font-size:14px">
+      <option value="/v1/preflight">POST /v1/preflight ($0.01)</option>
+      <option value="/v1/token-verdict">POST /v1/token-verdict ($0.01)</option>
+      <option value="/v1/guard-report">POST /v1/guard-report ($0.01)</option>
+      <option value="/v1/address-report">POST /v1/address-report ($0.01)</option>
+      <option value="/v1/typed-data-report">POST /v1/typed-data-report ($0.01)</option>
+      <option value="/v1/batch-token-verdict">POST /v1/batch-token-verdict ($0.03)</option>
+      <option value="/v1/batch-guard-report">POST /v1/batch-guard-report ($0.03)</option>
+    </select>
+    <button id="probeBtn" type="button" style="padding:7px 14px;background:var(--g);color:#fff;border:0;border-radius:4px;font-weight:600;cursor:pointer">Probe Live 402</button>
+    <span id="probeMeta" style="font-size:13px;color:var(--mut)"></span>
+  </div>
+  <pre id="probeOut" style="display:none;max-height:320px"></pre>
+  <script>
+  document.getElementById("probeBtn").addEventListener("click", async () => {
+    const ep = document.getElementById("epSel").value;
+    const out = document.getElementById("probeOut");
+    const meta = document.getElementById("probeMeta");
+    meta.textContent = "Probing " + ep + "...";
+    try {
+      const t0 = performance.now();
+      const res = await fetch(ep, { method: "GET" });
+      const ms = Math.round(performance.now() - t0);
+      const pr = res.headers.get("payment-required") || "";
+      const decoded = pr ? JSON.parse(atob(pr)) : await res.json();
+      meta.textContent = "HTTP " + res.status + " · " + ms + " ms · PAYMENT-REQUIRED " + pr.length + " bytes (x402 v" + decoded.x402Version + ")";
+      out.style.display = "block";
+      out.textContent = JSON.stringify(decoded, null, 2);
+    } catch (e) {
+      meta.textContent = "Error: " + e.message;
+    }
+  });
+  </script>
 </main>
 
 <footer>

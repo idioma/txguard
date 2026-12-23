@@ -3,7 +3,7 @@
   "name": "dev.workers.aiutino-sfida.txguard/txguard",
   "title": "TxGuard",
   "description": "Pre-sign tx firewall & token honeypot check for AI agents (10 EVM + Solana); ALLOW/WARN/BLOCK, x402.",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "websiteUrl": "https://txguard.aiutino-sfida.workers.dev",
   "remotes": [
     {
