@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.9.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.11.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -149,3 +149,9 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **Multi-Chain Direct V2/V3 Fast-Path (All 10 EVM Chains):** parallel direct V2 + V3 pool round-trip checks with canonical stables across Base, Ethereum, Arbitrum, Optimism, Polygon, BSC (direct V2/V3) plus Avalanche, Gnosis, Linea, Unichain — resilient to aggregator outages and 14/14 on the public benchmark.
 - **EIP-712 `SafeTx` DELEGATECALL Defense & Burn Protection:** blocks unverified Gnosis Safe `DELEGATECALL` (`operation=1`), supports `PermitBatchTransferFrom` / `PermitBatchWitnessTransferFrom`, blocks zero/burn-address targets (`0x0`, `0x...dEaD`, `0x...0001`), and recognizes verified DeFi protocols.
 - **Expanded Calldata Decoder (`DEC_ABI`) & Full SDK Parity:** decodes Base SwapRouter02, Permit2 on-chain approvals, Gnosis Safe `execTransaction`, EIP-3009 `receiveWithAuthorization`, and admin takeover selectors (`transferOwnership`, `renounceOwnership`, `upgradeTo`, `upgradeToAndCall`, `grantRole`, `revokeRole`). Zero-dependency JS, TypeScript, and Python SDKs (`sdk/` & `/sdk/*`) cover all free endpoints.
+
+## v2.10–v2.11 — x402scan Discovery, Official `@x402/mcp` Transport & Verified Listings
+
+- **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
+- **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
+- **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
