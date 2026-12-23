@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.14.0";
+const VERSION = "2.15.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3234,6 +3234,7 @@ function openapi(origin) {
       description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard"
     },
     servers: [{ url: origin }],
+    externalDocs: { description: "TxGuard x402 Paid Forensic Reports Quickstart (JS, Python, MCP)", url: origin + "/x402" },
     components: { securitySchemes: { x402: { type: "apiKey", in: "header", name: "PAYMENT-SIGNATURE", description: "x402 v2 payment (or X-PAYMENT v1)" } } },
     paths: {
       "/v1/preflight": { post: { operationId: "txPreflight", summary: "Full signed pre-sign report (0.01 USDC, x402, charged only after the result)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: body,
@@ -3291,6 +3292,7 @@ async function mcp(env, req, origin, ctx) {
     { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 7 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
     { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", description: "Built-in policy presets (strict, balanced, defi-trader) and calibrated 0-100 riskScore bands.", mimeType: "application/json" },
     { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana capabilities.", mimeType: "application/json" },
+    { uri: "txguard://x402-quickstart", name: "TxGuard x402 Paid Forensic Reports Quickstart", description: "Copy-paste @x402/mcp, @x402/fetch v2, and Python x402 instructions for all 7 paid forensic endpoints ($0.01-$0.03 USDC on Base).", mimeType: "text/markdown" },
   ] });
   if (m.method === "resources/read") {
     const uri = m.params?.uri;
@@ -3305,6 +3307,28 @@ async function mcp(env, req, origin, ctx) {
     if (uri === "txguard://chains") {
       const data = { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id, hasDirectV2: !!v.v2, hasDirectV3: !!v.v3, aliases: Object.entries(CHAIN_ALIASES).filter(([, t]) => t === k).map(([a]) => a) })), solana: { chain: "solana", txPreflight: true, tokenCheck: true, addressCheck: true, v0AltWarning: true } };
       return ok({ contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] });
+    }
+    if (uri === "txguard://x402-quickstart") {
+      const md = [
+        "# TxGuard x402 Paid Forensic Reports Quickstart",
+        "",
+        "- **Guide**: " + origin + "/x402 (send Accept: application/json for machine-readable catalog)",
+        "- **Network**: Base (eip155:8453) · **Asset**: USDC (" + USDC_BASE + ") · **PayTo**: " + env.PAY_TO,
+        "- **Facilitator**: " + FACILITATOR + " · **Guarantee**: pay-after-success (never charged on simulation failure)",
+        "",
+        "## Paid MCP Tools & HTTP Endpoints",
+        "- tx_preflight -> POST /v1/preflight ($0.01 USDC): full EVM/Solana tx simulation, asset & approval deltas, sell-back honeypot test, EIP-191 receipt",
+        "- token_verdict -> POST /v1/token-verdict ($0.01 USDC): live buy + sell-back honeypot & hidden-tax report",
+        "- guard_report -> POST /v1/guard-report ($0.01 USDC): Wallet Policy Guard (strict/balanced/defi-trader) + full simulation",
+        "- address_report -> POST /v1/address-report ($0.01 USDC): bytecode, proxy, ERC-20 metadata, owner/paused/admin probes",
+        "- typed_data_report -> POST /v1/typed-data-report ($0.01 USDC): Permit/Permit2/Seaport/Safe/ERC-7683/lending EIP-712 forensics",
+        "- batch_token_verdict -> POST /v1/batch-token-verdict ($0.03 USDC): parallel honeypot report for 1-5 tokens",
+        "- batch_guard_report -> POST /v1/batch-guard-report ($0.03 USDC): parallel policy & simulation bundle for 1-5 txs",
+        "",
+        "## MCP Payment Transport (@x402/mcp)",
+        "Pass payment via params._meta['x402/payment'] (x402 v2) or arguments.x402_payment, or call HTTP endpoints with @x402/fetch.",
+      ].join("\n");
+      return ok({ contents: [{ uri, mimeType: "text/markdown", text: md }] });
     }
     return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown resource uri: " + String(uri) } });
   }
@@ -3612,7 +3636,7 @@ export default {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
       if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
-      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
+      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", agentToolsVerify: "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }

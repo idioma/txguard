@@ -131,6 +131,38 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
   <h3>4. Dry-Run Live HTTP 402 Challenge (<code>curl</code>)</h3>
 <pre>curl -i https://txguard.aiutino-sfida.workers.dev/v1/guard-report</pre>
 
+
+  <h2>Side-by-Side JSON Output: Free Verdict vs $0.01 Paid Forensic Report</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+    <div>
+      <strong>Free (<code>POST /v1/verdict</code>)</strong>
+<pre>{
+  "verdict": "BLOCK",
+  "riskScore": 95,
+  "reasonCodes": ["UNLIMITED_APPROVAL_TO_EOA"],
+  "upgrade": {
+    "endpoint": ".../v1/preflight",
+    "priceUsdc": "0.01"
+  },
+  "attestation": { "signer": "0xf284..." }
+}</pre>
+    </div>
+    <div>
+      <strong>Paid $0.01 USDC (<code>POST /v1/preflight</code>)</strong>
+<pre>{
+  "verdict": "BLOCK",
+  "riskScore": 95,
+  "reasons": ["BLOCK: UNLIMITED USDC approval to EOA 0x...dead"],
+  "simulation": {
+    "assetChanges": [...],
+    "approvals": [{ "token": "USDC", "spender": "0x...dead", "unlimited": true, "spenderIsEoa": true }],
+    "tokenSellBack": [{ "taxPct": 0.12, "reverted": false }]
+  },
+  "billing": { "paid": true, "settlement": { "network": "eip155:8453", "transaction": "0x..." } },
+  "attestation": { "signer": "0xf284...", "signature": "0x..." }
+}</pre>
+    </div>
+  </div>
   <h2>Live HTTP 402 Challenge Inspector</h2>
   <p>Inspect the real x402 v2 <code>PAYMENT-REQUIRED</code> header returned by any of our 7 paid endpoints right now (free, no wallet needed):</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">
