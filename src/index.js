@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.13.0";
+const VERSION = "2.14.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -36,8 +36,16 @@ const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const lc = (a) => String(a || "").toLowerCase();
 const toBigLoose = (v) => { const t = String(v ?? "0"); if (/unlimited|2\^256/i.test(t)) return (1n << 256n) - 1n; try { return BigInt(t.split(" ")[0]); } catch { return 0n; } };
 const topicAddr = (t) => "0x" + t.slice(26);
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE" };
-const J = (o, s = 200, h = {}) => new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json", ...CORS, ...h } });
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-TxGuard-Upgrade-x402, Link" };
+const J = (o, s = 200, h = {}) => {
+  const extra = {};
+  const upUrl = o && typeof o === "object" && o.upgrade && (o.upgrade.url || o.upgrade.endpoint);
+  if (s === 200 && upUrl) {
+    extra["X-TxGuard-Upgrade-x402"] = upUrl + "; price=" + (o.upgrade.priceUsdc || "0.01") + " USDC; network=eip155:8453";
+    extra["Link"] = '<' + upUrl + '>; rel="payment"; type="application/json"';
+  }
+  return new Response(JSON.stringify(o, null, 1), { status: s, headers: { "content-type": "application/json", ...CORS, ...extra, ...h } });
+};
 const b64 = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
 class Bad extends Error {}
@@ -3660,7 +3668,16 @@ export default {
           asset: USDC_BASE,
           network: "base",
           networkId: "eip155:8453",
+          facilitator: FACILITATOR,
+          x402Guide: origin + "/x402",
           pricingCatalog: origin + "/v1/pricing",
+          verifiedDirectories: {
+            x402Trust: "https://x402-trust.com/providers/txguard.aiutino-sfida.workers.dev",
+            x402scan: "https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac",
+            handora: "https://www.gethandora.com/directory.json?q=txguard",
+            agent402: "https://agent402.tools/api/index?seller=txguard.aiutino-sfida.workers.dev",
+            index402: "https://402index.io",
+          },
           resources: allRes.map((R) => origin + R.path),
           endpoints: allRes.map((R) => ({
             resource: origin + R.path,
