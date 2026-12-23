@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.15.0"));
+    assert.ok(body.includes("TxGuard 2.16.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.15.0");
+    assert.equal(j.version, "2.16.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.15.0");
+    assert.equal(card.version, "2.16.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.15.0");
+    assert.equal(j.serverInfo.version, "2.16.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.15.0");
+    assert.equal(h.version, "2.16.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.15.0");
+    assert.equal(info.version, "2.16.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.15.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.16.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.15.0");
+    assert.equal(spec.info.version, "2.16.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5021,7 +5021,7 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.15.0");
+    assert.equal(j.version, "2.16.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.equal(j.endpoints.length, 7);
@@ -5111,5 +5111,68 @@ describe("v2.15.0 MCP txguard://x402-quickstart resource, OpenAPI externalDocs &
     ]);
     assert.ok(oa.externalDocs?.url?.endsWith("/x402"));
     assert.equal(a2aGet.agentToolsVerify, "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14");
+  });
+});
+
+
+describe("v2.16.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperability", () => {
+  it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
+    const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
+    const card = JSON.parse(raw);
+    assert.equal(card.version, "2.16.0");
+    assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
+    const ids = new Set(card.skills.map((s) => s.id));
+    assert.equal(card.skills.length, 14);
+    for (const id of ["address_report", "guard_report", "batch_guard_report"]) {
+      assert.ok(ids.has(id), "missing skill " + id);
+    }
+  });
+
+  it("returns A2A status.state=input-required and x402.payment.required metadata for unpaid paid skills", async () => {
+    const r = await callWorker("/a2a", {
+      method: "POST",
+      body: {
+        jsonrpc: "2.0",
+        id: 16,
+        method: "message/send",
+        params: {
+          message: {
+            role: "user",
+            parts: [{ kind: "data", data: { skill: "guard_report", chain: "base", tx: { from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x", value: "0" } } }],
+          },
+        },
+      },
+    });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.result.status.state, "input-required");
+    const meta = j.result.status.message.metadata;
+    assert.equal(meta?.["x402.payment.status"], "payment-required");
+    assert.equal(meta?.["x402.payment.required"]?.x402Version, 2);
+    assert.equal(meta?.["x402.payment.required"]?.accepts?.[0]?.network, "eip155:8453");
+  });
+
+  it("accepts raw JSON in PAYMENT-SIGNATURE header without 400 parse failure and infers x402Version from payload", async () => {
+    const origFetch = globalThis.fetch;
+    let seenVer = null;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes("facilitator.payai.network/verify")) {
+        const body = JSON.parse(init.body);
+        seenVer = body.x402Version;
+        return new Response(JSON.stringify({ isValid: false, invalidReason: "test_rejected" }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return origFetch(url, init);
+    };
+    try {
+      const r = await callWorker("/v1/address-report", {
+        method: "POST",
+        headers: { "PAYMENT-SIGNATURE": JSON.stringify({ x402Version: 1, scheme: "exact", network: "base", payload: {} }) },
+        body: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+      });
+      assert.equal(r.status, 402);
+      assert.equal(seenVer, 1);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

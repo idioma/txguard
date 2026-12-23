@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.15.0";
+const VERSION = "2.16.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3171,7 +3171,8 @@ async function fac(op, v, payload, rq) {
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null) {
   if (R === RES.batchToken && body && body.items !== undefined) R.validate(body);
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
-  const v = sig2 ? 2 : 1; let payload; try { payload = unb64(sig2 || sig1); } catch { return J({ error: "malformed payment header" }, 400); }
+  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return J({ error: "malformed payment header" }, 400); }
+  const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   R.validate(body); // validate input before charging
   const rq = reqs(env, origin, v, R);
   const ver = await fac("verify", v, payload, rq);
@@ -3424,7 +3425,7 @@ async function mcp(env, req, origin, ctx) {
 }
 
 
-function a2aTask(id, skillName, summary, data, contextId) {
+function a2aTask(id, skillName, summary, data, contextId, opts = {}) {
   const tid = "task_" + crypto.randomUUID();
   const cid = contextId || ("ctx_" + crypto.randomUUID());
   const mid = "msg_" + crypto.randomUUID();
@@ -3436,12 +3437,13 @@ function a2aTask(id, skillName, summary, data, contextId) {
       id: tid,
       contextId: cid,
       status: {
-        state: "completed",
+        state: opts.state || "completed",
         timestamp: new Date().toISOString(),
         message: {
           kind: "message",
           messageId: mid,
           role: "agent",
+          ...(opts.messageMetadata ? { metadata: opts.messageMetadata } : {}),
           parts: [
             { kind: "text", text: summary },
             { kind: "data", data },
@@ -3588,33 +3590,39 @@ async function a2a(env, req, origin, ctx) {
         batch_guard_report: RES.batchGuardReport,
       };
       const R = map[skill];
-      const s2 = payload.x402_payment || req.headers.get("payment-signature");
+      const a2aMetaPay = msg.metadata?.["x402.payment.payload"] || params.metadata?.["x402.payment.payload"];
+      const a2aMetaSig = a2aMetaPay ? (typeof a2aMetaPay === "string" ? a2aMetaPay : b64(a2aMetaPay)) : null;
+      const s2 = a2aMetaSig || payload.x402_payment || req.headers.get("payment-signature");
       const s1 = req.headers.get("x-payment");
       const clean = (({ x402_payment, ...r }) => r)(payload);
-      if (!s2 && !s1) {
-        out = {
-          payment_required: true,
+      const makeA2aPaymentReq = (errMsg = "PAYMENT-SIGNATURE header is required") => ({
+        payment_required: true,
+        x402Version: 2,
+        url: origin + R.path,
+        method: "POST",
+        price_usdc: R.price === "30000" ? "0.03" : "0.01",
+        network: "eip155:8453",
+        asset: USDC_BASE,
+        payTo: env.PAY_TO,
+        facilitator: FACILITATOR,
+        x402Guide: origin + "/x402",
+        paymentRequired: {
           x402Version: 2,
-          url: origin + R.path,
-          method: "POST",
-          price_usdc: R.price === "30000" ? "0.03" : "0.01",
-          network: "eip155:8453",
-          asset: USDC_BASE,
-          payTo: env.PAY_TO,
-          facilitator: FACILITATOR,
-          x402Guide: origin + "/x402",
-          paymentRequired: {
-            x402Version: 2,
-            error: "PAYMENT-SIGNATURE header is required",
-            resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard" },
-            accepts: [reqs(env, origin, 2, R)],
-          },
-          body: clean,
-          how: "POST body to url with any x402 client (@x402/fetch, x402-fetch, Python x402), or retry via A2A with x402_payment in data part.",
-        };
+          error: errMsg,
+          resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "TxGuard" },
+          accepts: [reqs(env, origin, 2, R)],
+        },
+        body: clean,
+        how: "POST body to url with any x402 client (@x402/fetch, x402-fetch, Python x402), or retry via A2A with message.metadata['x402.payment.payload'] or data.x402_payment.",
+      });
+      if (!s2 && !s1) {
+        out = makeA2aPaymentReq();
       } else {
         const r = await paid(env, origin, clean, s2, s1, R, req);
         out = await r.json();
+        if (r.status === 402) {
+          out = makeA2aPaymentReq(out.error || "Payment required");
+        }
       }
     } else {
       return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "unknown skill: " + skill } }, 200);
@@ -3622,7 +3630,10 @@ async function a2a(env, req, origin, ctx) {
     const summary = out.payment_required
       ? `TxGuard ${skill} requires x402 payment (${out.price_usdc} USDC on Base) at ${out.url}.`
       : `TxGuard ${skill}: ${out.verdict || out.worstVerdict || "OK"} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
-    return a2aTask(m.id, skill, summary, out, contextId);
+    const taskOpts = out.payment_required
+      ? { state: "input-required", messageMetadata: { "x402.payment.status": "payment-required", "x402.payment.required": out.paymentRequired } }
+      : (out?.billing?.settlement ? { state: "completed", messageMetadata: { "x402.payment.status": "payment-completed", "x402.payment.receipts": [out.billing.settlement] } } : {});
+    return a2aTask(m.id, skill, summary, out, contextId, taskOpts);
   } catch (e) {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: e instanceof Bad ? -32602 : -32603, message: String(e.message || e) } }, 200);
   }

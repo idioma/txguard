@@ -1,14 +1,21 @@
 {
   "name": "TxGuard",
-  "description": "Pre-sign transaction, token honeypot, address, EIP-712/ERC-4337/EIP-7702 signature firewall & Wallet Policy Guard for autonomous Web3 AI agents across 10 EVM chains + Solana. Full-spec MCP (14 tools, 3 resources, 3 prompts), A2A JSON-RPC 2.0, EIP-191 signed verdicts, and pay-after-success x402 forensic reports on Base USDC.",
+  "description": "Pre-sign transaction, token honeypot, address, EIP-712/ERC-4337/EIP-7702 signature firewall & Wallet Policy Guard for autonomous Web3 AI agents across 10 EVM chains + Solana. Full-spec MCP (14 tools, 4 resources, 3 prompts), A2A JSON-RPC 2.0, EIP-191 signed verdicts, and pay-after-success x402 forensic reports on Base USDC.",
   "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
-  "version": "2.15.0",
+  "version": "2.16.0",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {
     "streaming": false,
     "pushNotifications": false,
-    "stateTransitionHistory": false
+    "stateTransitionHistory": false,
+    "extensions": [
+      {
+        "uri": "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1",
+        "description": "Supports x402 USDC micropayments on Base (eip155:8453) for 7 paid forensic security reports ($0.01-$0.03 USDC, pay-after-success).",
+        "required": false
+      }
+    ]
   },
   "defaultInputModes": [
     "application/json",
@@ -146,6 +153,42 @@
         "security",
         "eip-712",
         "forensics",
+        "x402"
+      ]
+    },
+    {
+      "id": "address_report",
+      "name": "Paid Address & Contract Forensic Report (x402)",
+      "description": "0.01 USDC (x402, Base) paid forensic EVM/Solana address & contract report: bytecode & proxy implementation, ERC-20 metadata, live owner/paused/admin probes, native balance, txCount, EIP-191 signed (POST /v1/address-report).",
+      "tags": [
+        "security",
+        "address",
+        "contract-forensics",
+        "proxy",
+        "x402"
+      ]
+    },
+    {
+      "id": "guard_report",
+      "name": "Paid Agent Wallet Policy Guard Report (x402)",
+      "description": "0.01 USDC (x402, Base) paid one-shot policy guard + full simulation + optional token honeypot check with EIP-191 signed forensic receipt (POST /v1/guard-report).",
+      "tags": [
+        "security",
+        "policy",
+        "wallet-guard",
+        "preflight",
+        "x402"
+      ]
+    },
+    {
+      "id": "batch_guard_report",
+      "name": "Paid Transaction Bundle Policy Guard Report (x402)",
+      "description": "0.03 USDC (x402, Base) paid forensic bundle simulation & wallet policy enforcement for 1 to 5 transactions in parallel with EIP-191 signed receipt (POST /v1/batch-guard-report).",
+      "tags": [
+        "security",
+        "bundle",
+        "policy",
+        "wallet-guard",
         "x402"
       ]
     }
