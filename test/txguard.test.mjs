@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.8.0"));
+    assert.ok(body.includes("TxGuard 2.9.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.8.0");
+    assert.equal(j.version, "2.9.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.8.0");
+    assert.equal(card.version, "2.9.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.8.0");
+    assert.equal(j.serverInfo.version, "2.9.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.8.0");
+    assert.equal(h.version, "2.9.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.8.0");
+    assert.equal(info.version, "2.9.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.8.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.9.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4819,5 +4819,65 @@ describe("v2.8.0 Lending/Vault Account-Takeover Firewall (Euler EVC, Maker Vat, 
     const j = await r.json();
     assert.equal(j.verdict, "BLOCK");
     assert.ok(j.reasonCodes.includes("COMET_AUTH_UNKNOWN"));
+  });
+});
+
+describe("v2.9.0 ENS Identity Hijack, ERC-4337 withdrawStake & LI.FI swapTokensGeneric Firewall", () => {
+  const FROM = "0x1111111111111111111111111111111111111111";
+  const ATTACKER = "0x2222222222222222222222222222222222222222";
+  const BURN = "0x000000000000000000000000000000000000dEaD";
+  const NODE = "0x" + "ab".repeat(32);
+  const LABEL = "0x" + "cd".repeat(32);
+
+  it("blocks ENS setOwner(node, burn) and warns on third-party setOwner", async () => {
+    const abi = parseAbi(["function setOwner(bytes32 node, address owner)"]);
+    const dBurn = encodeFunctionData({ abi, functionName: "setOwner", args: [NODE, BURN] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e", data: dBurn, value: "0" } });
+    const j1 = await r1.json();
+    assert.equal(j1.verdict, "BLOCK");
+    assert.ok(j1.reasonCodes.includes("ENS_SET_OWNER_BURN"));
+
+    const dAtk = encodeFunctionData({ abi, functionName: "setOwner", args: [NODE, ATTACKER] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e", data: dAtk, value: "0" } });
+    const j2 = await r2.json();
+    assert.ok(j2.verdict === "WARN" || j2.verdict === "BLOCK");
+    assert.ok(j2.reasonCodes.includes("ENS_SET_OWNER_UNKNOWN"));
+  });
+
+  it("blocks ENS setSubnodeOwner(node, label, burn)", async () => {
+    const abi = parseAbi(["function setSubnodeOwner(bytes32 node, bytes32 label, address owner)"]);
+    const data = encodeFunctionData({ abi, functionName: "setSubnodeOwner", args: [NODE, LABEL, BURN] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ENS_SET_SUBNODE_OWNER_BURN"));
+  });
+
+  it("blocks ENS reclaim(id, burn)", async () => {
+    const abi = parseAbi(["function reclaim(uint256 id, address owner)"]);
+    const data = encodeFunctionData({ abi, functionName: "reclaim", args: [12345n, BURN] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "ethereum", from: FROM, to: "0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ENS_RECLAIM_BURN"));
+  });
+
+  it("blocks ERC-4337 EntryPoint withdrawStake(burn)", async () => {
+    const abi = parseAbi(["function withdrawStake(address withdrawAddress)"]);
+    const data = encodeFunctionData({ abi, functionName: "withdrawStake", args: [BURN] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0x0000000071727De22E5E9d8BAf0edAc6f37da032", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ENTRYPOINT_WITHDRAW_STAKE_BURN"));
+  });
+
+  it("blocks LI.FI swapTokensGeneric() redirecting output to third-party attacker with _minAmount=0", async () => {
+    const abi = parseAbi(["function swapTokensGeneric(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmount, (address callTo, address approveTo, address sendingAssetId, address receivingAssetId, uint256 fromAmount, bytes callData, bool requiresDeposit)[] _swapData)"]);
+    const data = encodeFunctionData({ abi, functionName: "swapTokensGeneric", args: [NODE, "test", "ref", ATTACKER, 0n, []] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE", data, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("LIFI_THIRD_PARTY_RECIPIENT"));
+    assert.ok(j.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
   });
 });

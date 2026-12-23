@@ -1,5 +1,5 @@
 # TxGuard
-> Pre-sign transaction firewall for AI agents. Simulates the exact unsigned EVM tx on live state (eth_simulateV1) and returns ALLOW/WARN/BLOCK with real asset changes, approvals and a same-block sell-back honeypot / hidden-tax test of every token received. Also offers a token-only verdict that simulates a real buy and sell-back.
+> Pre-sign transaction, token honeypot, and EIP-712 firewall for AI agents across 10 EVM chains and Solana. Simulates the exact unsigned EVM (eth_simulateV1) or Solana (simulateTransaction + SPL Token/Token-2022 & ComputeBudget priority-fee decoding across 28 known programs) transaction on live state and returns ALLOW/WARN/BLOCK with real asset changes, approvals, and a same-block sell-back honeypot / hidden-tax test. Also verifies EIP-712 signatures (Permit/Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, ERC-7710, EIP-7702, Aave/Morpho/Comet lending takeovers) and x402 payment authorizations.
 
 ## Guarantees
 - Verdicts are FREE: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict and POST https://txguard.aiutino-sfida.workers.dev/v1/token-check.

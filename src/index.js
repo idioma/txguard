@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.8.0";
+const VERSION = "2.9.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -439,6 +439,9 @@ async function solPreflight(txB64, full) {
 const KNOWN_PROTOCOLS = {
   "0x000000000022d473030f116ddee9f6b43ac78ba3": { name: "Uniswap Permit2", category: "approval-router" },
   "0x888888888889758f76e7103c6cbf23abbf58f946": { name: "Pendle Router V4", category: "yield-router" },
+  "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae": { name: "LI.FI Diamond", category: "bridge-aggregator" },
+  "0xf70da97812cb96acdf810712aa562db8dfa3dbef": { name: "Relay Router", category: "bridge-router" },
+  "0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e": { name: "ENS Registry", category: "identity-registry" },
   "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { name: "Uniswap Universal Router", category: "dex-router" },
   "0x6ff5693b99212da76ad316178a184ab56d299b43": { name: "Uniswap Universal Router (Base)", category: "dex-router" },
   "0x2626664c2603336e57b271c5c0b26f421741e481": { name: "Uniswap SwapRouter02 (Base)", category: "dex-router" },
@@ -899,6 +902,28 @@ async function preflight(p, full) {
       if (isBurnA(rcv)) addCode(2, pre + "Pendle redeemPyToToken() sends redeemed tokens to zero/burn receiver " + rcv, "PENDLE_BURN_RECIPIENT");
       else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(2, pre + "Pendle redeemPyToToken() redirects redeemed yield tokens to third-party receiver " + rcv + " instead of signer " + txFrom, "PENDLE_THIRD_PARTY_RECIPIENT");
       if (minOut === 0n) addCode(1, pre + "Pendle redeemPyToToken() sets minTokenOut=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
+    } else if (fn === "setOwner" && a.length === 2) {
+      const own = lc(String(a[1] || ""));
+      if (isBurnA(own)) addCode(2, pre + "ENS setOwner() transfers domain ownership to zero/burn address " + own + " (permanent name loss)", "ENS_SET_OWNER_BURN");
+      else if (txFrom && own && own !== txFrom && !lookupKnownProtocol(own)) addCode(nested ? 2 : 1, pre + "ENS setOwner() transfers domain ownership to third-party address " + own, "ENS_SET_OWNER_UNKNOWN");
+    } else if (fn === "setSubnodeOwner" && a.length === 3) {
+      const own = lc(String(a[2] || ""));
+      if (isBurnA(own)) addCode(2, pre + "ENS setSubnodeOwner() transfers subdomain ownership to zero/burn address " + own, "ENS_SET_SUBNODE_OWNER_BURN");
+      else if (txFrom && own && own !== txFrom && !lookupKnownProtocol(own)) addCode(nested ? 2 : 1, pre + "ENS setSubnodeOwner() transfers subdomain ownership to third-party address " + own, "ENS_SET_SUBNODE_OWNER_UNKNOWN");
+    } else if (fn === "reclaim" && a.length === 2) {
+      const own = lc(String(a[1] || ""));
+      if (isBurnA(own)) addCode(2, pre + "ENS reclaim() sets controller to zero/burn address " + own, "ENS_RECLAIM_BURN");
+      else if (txFrom && own && own !== txFrom && !lookupKnownProtocol(own)) addCode(nested ? 2 : 1, pre + "ENS reclaim() hands ENS controller to third-party address " + own, "ENS_RECLAIM_THIRD_PARTY");
+    } else if (fn === "withdrawStake" && a.length === 1) {
+      const dst = lc(String(a[0] || ""));
+      if (isBurnA(dst)) addCode(2, pre + "EntryPoint withdrawStake() sends stake to zero/burn address " + dst, "ENTRYPOINT_WITHDRAW_STAKE_BURN");
+      else if (txFrom && dst && dst !== txFrom && !lookupKnownProtocol(dst)) addCode(nested ? 2 : 1, pre + "EntryPoint withdrawStake() sends stake to third-party address " + dst + " instead of signer " + txFrom, "ENTRYPOINT_WITHDRAW_STAKE_THIRD_PARTY");
+    } else if (fn === "swapTokensGeneric" && a.length === 6) {
+      const rcv = lc(String(a[3] || ""));
+      const minOut = toBigOpt(a[4]);
+      if (isBurnA(rcv)) addCode(2, pre + "LI.FI swapTokensGeneric() sends swapped output to zero/burn receiver " + rcv, "LIFI_BURN_RECIPIENT");
+      else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(2, pre + "LI.FI swapTokensGeneric() redirects swapped output to third-party receiver " + rcv + " instead of signer " + txFrom, "LIFI_THIRD_PARTY_RECIPIENT");
+      if (minOut === 0n) addCode(1, pre + "LI.FI swapTokensGeneric() sets _minAmount=0 (zero slippage protection; MEV/sandwich risk)", "SWAP_ZERO_SLIPPAGE_PROTECTION");
     }
     if (node.universalRouter && Array.isArray(node.universalRouter.commands)) {
       const UR_MSG_SENDER = "0x0000000000000000000000000000000000000001";
@@ -2560,6 +2585,11 @@ const DEC_ABI = parseAbi([
   "function setUserUseReserveAsCollateral(address asset, bool useAsCollateral)",
   "function setAccountOperator(address account, address operator, bool authorized)",
   "function hope(address usr)",
+  "function setOwner(bytes32 node, address owner)",
+  "function setSubnodeOwner(bytes32 node, bytes32 label, address owner)",
+  "function reclaim(uint256 id, address owner)",
+  "function withdrawStake(address withdrawAddress)",
+  "function swapTokensGeneric(bytes32 _transactionId, string _integrator, string _referrer, address _receiver, uint256 _minAmount, (address callTo, address approveTo, address sendingAssetId, address receivingAssetId, uint256 fromAmount, bytes callData, bool requiresDeposit)[] _swapData)",
   "function redeemPyToToken(address receiver, address YT, uint256 netPyIn, (address tokenOut, uint256 minTokenOut, address tokenRedeemSy, address pendleSwap, (uint8 swapType, address extRouter, bytes extCalldata, bool needScale) swapData) output)",
 ]);
 const DEC_BY_SEL = {}; for (const f of DEC_ABI) { const s = toFunctionSelector(f); (DEC_BY_SEL[s] = DEC_BY_SEL[s] || []).push(f); }
