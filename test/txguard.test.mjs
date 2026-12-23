@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.4.0"));
+    assert.ok(body.includes("TxGuard 2.5.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.4.0");
+    assert.equal(j.version, "2.5.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.4.0");
+    assert.equal(card.version, "2.5.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.4.0");
+    assert.equal(j.serverInfo.version, "2.5.0");
     assert.equal(j.tools.length, 14);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.4.0");
+    assert.equal(h.version, "2.5.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.4.0");
+    assert.equal(info.version, "2.5.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.4.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.5.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4356,7 +4356,7 @@ describe("v2.2.1 LayerZero OFT send() cross-chain hijack firewall", () => {
   });
 });
 
-describe("v2.4.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
+describe("v2.5.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const AAVE = "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5";
@@ -4397,7 +4397,7 @@ describe("v2.4.0 Nested Aave V3 borrow() & CoW Protocol setPreSignature() firewa
   });
 });
 
-describe("v2.4.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
+describe("v2.5.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe removeOwner/changeThreshold & LP collect/removeLiquidity firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4489,7 +4489,7 @@ describe("v2.4.0 Aerodrome/Solidly, Morpho Blue borrow/withdrawCollateral, Safe 
   });
 });
 
-describe("v2.4.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EIP-7702 Authorization firewall", () => {
+describe("v2.5.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EIP-7702 Authorization firewall", () => {
   const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
   const ATTACKER = "0x1111111111111111111111111111111111111111";
   const BURN = "0x000000000000000000000000000000000000dead";
@@ -4547,5 +4547,63 @@ describe("v2.4.0 Odos Router V2, Wormhole Token Bridge, ERC-7710 Delegation & EI
     const j2 = await r2.json();
     assert.notEqual(j2.verdict, "BLOCK");
     assert.ok(j2.reasonCodes.includes("EIP7702_REVOCATION"));
+  });
+});
+
+describe("v2.5.0 Stargate V2 sendToken, 0x transformERC20, Aave collateral toggle, 0x LimitOrder, Governance delegateBySig & MetaTransaction", () => {
+  const FROM = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+  const ATTACKER = "0x1111111111111111111111111111111111111111";
+  const BURN = "0x000000000000000000000000000000000000dead";
+  const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+  const WETH = "0x4200000000000000000000000000000000000006";
+
+  it("blocks Stargate V2 sendToken() to third-party recipient and warns on zero minAmountLD", async () => {
+    const sgAbi = parseAbi(["function sendToken((uint32,bytes32,uint256,uint256,bytes,bytes,bytes),(uint256,uint256),address)"]);
+    const to32 = "0x" + ATTACKER.slice(2).toLowerCase().padStart(64, "0");
+    const d = encodeFunctionData({ abi: sgAbi, functionName: "sendToken", args: [[30184, to32, 1000000n, 0n, "0x", "0x", "0x"], [0n, 0n], FROM] });
+    const r = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0x27a16dc786820B16E5c9028b75B99F6f604b5d26", data: d, value: "0" } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("OFT_THIRD_PARTY_RECIPIENT"));
+    assert.ok(j.reasonCodes.includes("BRIDGE_ZERO_SLIPPAGE"));
+  });
+
+  it("warns on 0x transformERC20() with minOutputTokenAmount=0 and blocks nested Aave disable collateral", async () => {
+    const zxAbi = parseAbi(["function transformERC20(address,address,uint256,uint256,(uint32,bytes)[])"]);
+    const d1 = encodeFunctionData({ abi: zxAbi, functionName: "transformERC20", args: [USDC, WETH, 1000000n, 0n, []] });
+    const r1 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0xdef1c0ded9bec7f1a1670819833240f027b25eff", data: d1, value: "0" } });
+    const j1 = await r1.json();
+    assert.ok(j1.reasonCodes.includes("SWAP_ZERO_SLIPPAGE_PROTECTION"));
+
+    const aaveAbi = parseAbi(["function setUserUseReserveAsCollateral(address,bool)"]);
+    const mcAbi = parseAbi(["function multicall(bytes[])"]);
+    const inner = encodeFunctionData({ abi: aaveAbi, functionName: "setUserUseReserveAsCollateral", args: [WETH, false] });
+    const d2 = encodeFunctionData({ abi: mcAbi, functionName: "multicall", args: [[inner]] });
+    const r2 = await callWorker("/v1/verdict", { method: "POST", body: { chain: "base", from: FROM, to: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5", data: d2, value: "0" } });
+    const j2 = await r2.json();
+    assert.equal(j2.verdict, "BLOCK");
+    assert.ok(j2.reasonCodes.includes("NESTED_AAVE_DISABLE_COLLATERAL"));
+  });
+
+  it("blocks 0x LimitOrder with takerAmount=0 (zero-value drainer)", async () => {
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "ethereum", typedData: { domain: { name: "ZeroEx", version: "1.0.0", chainId: 1, verifyingContract: "0xdef1c0ded9bec7f1a1670819833240f027b25eff" }, primaryType: "LimitOrder", message: { makerToken: USDC, takerToken: WETH, makerAmount: "1000000000", takerAmount: "0", expiry: String(Math.floor(Date.now()/1000) + 3600) } } } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("ZEROX_ZERO_TAKER_AMOUNT"));
+  });
+
+  it("blocks Governance Delegation (delegateBySig) to burn address", async () => {
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "ethereum", typedData: { domain: { name: "Uniswap", version: "1", chainId: 1, verifyingContract: "0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984" }, primaryType: "Delegation", message: { delegatee: BURN, nonce: 0, expiry: String(Math.floor(Date.now()/1000) + 3600) } } } });
+    const j = await r.json();
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("GOVERNANCE_DELEGATE_BURN"));
+  });
+
+  it("warns on MetaTransaction embedding unlimited ERC-20 approval to unknown spender", async () => {
+    const approveMax = "0x095ea7b3" + ATTACKER.slice(2).toLowerCase().padStart(64, "0") + "f".repeat(64);
+    const r = await callWorker("/v1/typed-data-check", { method: "POST", body: { chain: "polygon", typedData: { domain: { name: "USD Coin (PoS)", version: "1", chainId: 137, verifyingContract: "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174" }, primaryType: "MetaTransaction", message: { nonce: 0, from: FROM, functionSignature: approveMax } } } });
+    const j = await r.json();
+    assert.ok(j.verdict === "WARN" || j.verdict === "BLOCK");
+    assert.ok(j.reasonCodes.includes("META_TX_UNLIMITED_APPROVAL"));
   });
 });
