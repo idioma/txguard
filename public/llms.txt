@@ -31,6 +31,8 @@
 
 - Quick install guide (Cursor, Claude Desktop, OpenClaw, x402): https://txguard.aiutino-sfida.workers.dev/llms-install.md
 
+- AI Agent Skill (OpenClaw, Claude Code, Cursor, Codex; MCP setup, free verdicts, paid x402 reports, A2A): https://txguard.aiutino-sfida.workers.dev/skill.md
+
 - Batch token report (1–5 EVM/Solana tokens in parallel, 0.03 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/batch-token-verdict {"items":[{"chain":"base","token":"0x..."}]}
 - Interactive Live Playground: https://txguard.aiutino-sfida.workers.dev/try
 - Zero-dep JS SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs

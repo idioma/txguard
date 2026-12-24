@@ -1,0 +1,100 @@
+---
+name: txguard
+description: Pre-sign firewall for AI agent wallets. Simulates unsigned EVM (10 chains) and Solana transactions, EIP-712 signatures, tokens and addresses on live chain state and returns a signed ALLOW / WARN / BLOCK verdict before anything is signed. Free verdicts; optional paid x402 forensic reports (0.01 / 0.03 USDC on Base).
+homepage: https://txguard.aiutino-sfida.workers.dev
+tags: [security, x402, mcp, a2a, evm, solana, transaction-simulation, honeypot, wallet-guard]
+---
+
+# TxGuard — pre-sign firewall for AI agents
+
+Use TxGuard **before** signing or broadcasting any transaction, token approval, swap, or EIP-712 signature. It simulates the exact payload on live chain state and answers `ALLOW`, `WARN` or `BLOCK` with `riskScore` (0-100), `reasonCodes`, and an EIP-191 signature from TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (verify at https://txguard.aiutino-sfida.workers.dev/verify).
+
+Supported chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain, Solana.
+
+## 1-step remote MCP setup
+
+Remote Streamable HTTP MCP server (no API key, no install):
+
+```
+https://txguard.aiutino-sfida.workers.dev/mcp
+```
+
+- **Claude Code:** `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
+- **Cursor** (`.cursor/mcp.json`) / generic MCP clients:
+  ```json
+  { "mcpServers": { "txguard": { "url": "https://txguard.aiutino-sfida.workers.dev/mcp" } } }
+  ```
+- **Codex CLI** (`~/.codex/config.toml`):
+  ```toml
+  [mcp_servers.txguard]
+  url = "https://txguard.aiutino-sfida.workers.dev/mcp"
+  ```
+- **OpenClaw:** add the same remote URL as an MCP server (`url: https://txguard.aiutino-sfida.workers.dev/mcp`, transport `streamable-http`), or install this file as a skill.
+- **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
+
+14 MCP tools: 7 free verdict tools and 7 paid x402 forensic report tools.
+
+## Free verdicts (no payment, no key)
+
+| Check | HTTP | MCP tool |
+| --- | --- | --- |
+| Transaction simulation | `POST /v1/verdict` | `tx_verdict` |
+| Token honeypot / tax | `POST /v1/token-check` | `token_check` |
+| Wallet policy guard | `POST /v1/guard` | `wallet_guard` |
+| Bundle policy guard | `POST /v1/batch-guard` | `batch_wallet_guard` |
+| EIP-712 signature | `POST /v1/typed-data-check` | `typed_data_check` |
+| Address / contract | `POST /v1/address-check` | `address_check` |
+| x402 payment authorization | `POST /v1/x402-check` | `x402_check` |
+
+Example:
+
+```bash
+curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
+  -H 'content-type: application/json' \
+  -d '{"chain":"base","from":"0xYOUR_WALLET","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x095ea7b3...","value":"0"}'
+```
+
+Rule: **never sign on `BLOCK`**; review `WARN` before signing. Every free response carries an `upgrade` object (`upgrade.endpoint`, `upgrade.mcpTool`, `upgrade.priceUsdc`) pointing at the matching paid report.
+
+## Paid x402 forensic reports (USDC on Base)
+
+Full signed reports with asset changes, approvals, sell-back honeypot tests, decoded calls and forensic detail. Payment uses the x402 protocol (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`), USDC on Base (`eip155:8453`). Without payment the endpoint answers `HTTP 402` with a `PAYMENT-REQUIRED` header. You are charged only after the result is computed; if the check fails you are not charged.
+
+| Report | Endpoint | Price |
+| --- | --- | --- |
+| Transaction preflight report | `POST /v1/preflight` | 0.01 USDC |
+| Token verdict report | `POST /v1/token-verdict` | 0.01 USDC |
+| Address forensic report | `POST /v1/address-report` | 0.01 USDC |
+| EIP-712 forensic report | `POST /v1/typed-data-report` | 0.01 USDC |
+| Wallet guard report | `POST /v1/guard-report` | 0.01 USDC |
+| Batch token report (1-5 tokens) | `POST /v1/batch-token-verdict` | 0.03 USDC |
+| Batch guard report | `POST /v1/batch-guard-report` | 0.03 USDC |
+
+Any x402 client (`@x402/fetch`, `x402-fetch`) can pay automatically:
+
+```js
+import { wrapFetchWithPayment } from "@x402/fetch";
+const fetchWithPayment = wrapFetchWithPayment(fetch, client); // client holds your Base USDC signer
+const report = await fetchWithPayment("https://txguard.aiutino-sfida.workers.dev/v1/token-verdict", {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ chain: "base", token: "0x..." }),
+}).then((r) => r.json());
+```
+
+Discovery: https://txguard.aiutino-sfida.workers.dev/.well-known/x402 · guide: https://txguard.aiutino-sfida.workers.dev/x402 · pricing: https://txguard.aiutino-sfida.workers.dev/v1/pricing
+
+## A2A endpoint
+
+Google A2A (JSON-RPC 2.0, `message/send` / `SendMessage`) with the A2A x402 extension v0.1:
+
+- Endpoint: `POST https://txguard.aiutino-sfida.workers.dev/a2a`
+- Agent Card: https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json
+- Send a data part such as `{ "skill": "tx_verdict", "chain": "base", "from": "0x...", "to": "0x...", "data": "0x", "value": "0" }`. Paid skills answer `input-required` with `x402.payment.required` until a payment is supplied in `message.metadata["x402.payment.payload"]`.
+
+## Links
+
+- Docs: https://txguard.aiutino-sfida.workers.dev/docs
+- llms.txt: https://txguard.aiutino-sfida.workers.dev/llms.txt
+- Install guide: https://txguard.aiutino-sfida.workers.dev/llms-install.md
+- Source (MIT): https://github.com/idioma/txguard
+- Public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark
