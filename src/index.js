@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.18.0";
+const VERSION = "2.19.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -2794,14 +2794,14 @@ function attachRiskScore(report) {
   return report;
 }
 const X402_UPGRADES = {
-  "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt"] },
-  "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt"] },
+  "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
+  "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
   "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt"] },
   "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "eip191_signed_receipt"] },
   "typed-data-check": { path: "/v1/typed-data-report", mcpTool: "typed_data_report", priceUsdc: "0.01", includes: ["spender_bytecode_and_proxy", "verifying_contract_proxy_and_token_metadata", "eip191_signed_receipt"] },
-  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt"] },
+  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
   "x402-check": { path: "/v1/x402-report", mcpTool: "x402_report", priceUsdc: "0.01", includes: ["live_payto_onchain_inspection", "official_usdc_asset_verification", "bazaar_discovery_compliance_audit", "live_https_402_probe", "eip191_signed_receipt"] },
-  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt"] },
+  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
 };
 function attachUpgradeHint(origin, kind, report) {
   if (!report || typeof report !== "object" || report.upgrade) return report;
@@ -3360,6 +3360,170 @@ async function enrichMarketTelemetry(rep) {
   } catch { rep.marketTelemetry = null; rep.marketSignals = []; }
   return rep;
 }
+// ---------- v2.19.0: paid-only live USD value-at-risk & asset delta telemetry (DeFiLlama coins API, keyless) ----------
+const LLAMA_CHAIN = { ethereum: "ethereum", base: "base", bsc: "bsc", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", avalanche: "avax", gnosis: "xdai", linea: "linea", scroll: "scroll", unichain: "unichain", solana: "solana" };
+const NATIVE_COIN = { ethereum: "coingecko:ethereum", base: "coingecko:ethereum", arbitrum: "coingecko:ethereum", optimism: "coingecko:ethereum", linea: "coingecko:ethereum", scroll: "coingecko:ethereum", unichain: "coingecko:ethereum", bsc: "coingecko:binancecoin", polygon: "coingecko:polygon-ecosystem-token", avalanche: "coingecko:avalanche-2", gnosis: "coingecko:xdai", solana: "coingecko:solana" };
+const NATIVE_SYMBOL = { bsc: "BNB", polygon: "POL", avalanche: "AVAX", gnosis: "xDAI", solana: "SOL" };
+const USD_PRICE_TTL_MS = 60000;
+const USD_PRICE_TIMEOUT_MS = 2000;
+const HIGH_VALUE_USD = 500;
+const usdPriceCache = new Map(); // llama key -> { at, price, decimals, symbol }
+function llamaCoinKey(chain, addr) {
+  if (!addr || addr === "native") return NATIVE_COIN[chain] || null;
+  const c = LLAMA_CHAIN[chain];
+  if (!c) return null;
+  return chain === "solana" ? "solana:" + addr : c + ":" + lc(addr);
+}
+// Returns { prices: { llamaKey: { price, decimals, symbol } }, ok } ; never throws.
+async function fetchUsdPrices(chain, tokenAddresses = []) {
+  const out = { prices: {}, ok: true };
+  try {
+    const keys = [...new Set([NATIVE_COIN[chain], ...(Array.isArray(tokenAddresses) ? tokenAddresses : []).map((a) => llamaCoinKey(chain, a))].filter(Boolean))].slice(0, 30);
+    const now = Date.now();
+    const missing = [];
+    for (const k of keys) {
+      const hit = usdPriceCache.get(k);
+      if (hit && now - hit.at < USD_PRICE_TTL_MS) out.prices[k] = hit;
+      else missing.push(k);
+    }
+    if (!missing.length) return out;
+    const r = await fetch("https://coins.llama.fi/prices/current/" + missing.join(","), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(USD_PRICE_TIMEOUT_MS) });
+    if (r.status !== 200) { out.ok = false; return out; }
+    const j = await r.json();
+    const coins = j && j.coins && typeof j.coins === "object" ? j.coins : {};
+    const byLc = {};
+    for (const [k, v] of Object.entries(coins)) byLc[lc(k)] = v;
+    for (const k of missing) {
+      const v = coins[k] || byLc[lc(k)];
+      const price = v && v.price !== null && v.price !== undefined && Number.isFinite(Number(v.price)) ? Number(v.price) : null;
+      if (price === null) continue;
+      const rec = { at: now, price, decimals: Number.isInteger(v.decimals) ? v.decimals : null, symbol: typeof v.symbol === "string" ? v.symbol : null };
+      usdPriceCache.set(k, rec);
+      out.prices[k] = rec;
+    }
+    if (usdPriceCache.size > 2000) usdPriceCache.clear();
+  } catch { out.ok = false; }
+  return out;
+}
+function rawToNumber(raw, decimals) {
+  try {
+    if (raw === null || raw === undefined || decimals === null || decimals === undefined) return null;
+    const v = BigInt(raw);
+    return Number(v) / 10 ** Number(decimals);
+  } catch { return null; }
+}
+const roundUsd = (x) => (x === null || !Number.isFinite(x) ? null : Math.round(x * 100) / 100);
+// Collects the asset flows of one full preflight report (EVM or Solana) plus the declared native tx value.
+function usdFlowsForTx(chain, txRep, txValue) {
+  const flows = { nativeOut: 0, tokens: [], approvals: [], addrs: [] };
+  if (!txRep || typeof txRep !== "object") return flows;
+  if (chain === "solana") {
+    const sim = txRep.simulation || {};
+    for (const t of sim.solTransfers || []) flows.nativeOut += Number(t.sol || 0);
+    for (const t of [...(sim.tokenTransfers || []), ...(sim.tokenApprovals || [])]) {
+      if (!t.mint) continue;
+      flows.addrs.push(t.mint);
+      const list = t.delegate !== undefined ? flows.approvals : flows.tokens;
+      list.push({ token: t.mint, raw: t.amount, decimals: t.decimals ?? null, unlimited: !!t.unlimited });
+    }
+    return flows;
+  }
+  let nativeSeen = false;
+  for (const c of txRep.assetChanges || []) {
+    let raw; try { raw = BigInt(c.raw); } catch { continue; }
+    if (c.token === "native") { nativeSeen = true; if (raw < 0n) flows.nativeOut += Number(-raw) / 1e18; continue; }
+    flows.addrs.push(c.token);
+    if (raw < 0n) flows.tokens.push({ token: lc(c.token), raw: (-raw).toString(), decimals: null });
+  }
+  if (!nativeSeen && txValue !== undefined && txValue !== null) { try { flows.nativeOut += Number(BigInt(txValue)) / 1e18; } catch {} }
+  for (const a of txRep.approvals || []) {
+    if (a.kind && a.kind !== "erc20") continue;
+    if (!a.token) continue;
+    flows.addrs.push(a.token);
+    let amt = null; try { amt = a.amount != null ? BigInt(a.amount) : null; } catch {}
+    flows.approvals.push({ token: lc(a.token), raw: amt !== null ? amt.toString() : null, decimals: null, unlimited: amt !== null && amt >= (1n << 255n) });
+  }
+  return flows;
+}
+function valueFlows(chain, flows, px) {
+  const tokenPricesUsd = {};
+  let tokensOutUsd = 0, approvalsUsd = 0, unpriced = 0, unlimited = false;
+  const priceOf = (t) => px.prices[llamaCoinKey(chain, t)] || null;
+  for (const t of flows.addrs) { const p = priceOf(t); if (p) tokenPricesUsd[chain === "solana" ? t : lc(t)] = p.price; }
+  for (const f of flows.tokens) {
+    const p = priceOf(f.token);
+    const amt = rawToNumber(f.raw, f.decimals ?? p?.decimals ?? null);
+    if (!p || amt === null) { unpriced++; continue; }
+    tokensOutUsd += amt * p.price;
+  }
+  for (const f of flows.approvals) {
+    if (f.unlimited) { unlimited = true; continue; }
+    const p = priceOf(f.token);
+    const amt = rawToNumber(f.raw, f.decimals ?? p?.decimals ?? null);
+    if (!p || amt === null) { unpriced++; continue; }
+    approvalsUsd += amt * p.price;
+  }
+  return { tokenPricesUsd, tokensOutUsd, approvalsUsd, unpriced, unlimited };
+}
+async function buildUsdTelemetry(kind, body, rep) {
+  const pricedAt = new Date().toISOString();
+  try {
+    const items = [];
+    if (kind === "batch") {
+      for (const r of rep.results || []) {
+        const txIn = (body.txs || [])[(rep.results || []).indexOf(r)] || {};
+        const chain = r.chain || r.tx?.chain || body.chain || "base";
+        items.push({ chain, flows: usdFlowsForTx(chain, r.tx, txIn.value ?? txIn.tx?.value) });
+      }
+    } else if (kind === "guard") {
+      const chain = rep.chain || "base";
+      const txIn = body.tx && typeof body.tx === "object" ? body.tx : body;
+      items.push({ chain, flows: usdFlowsForTx(chain, rep.tx, txIn.value) });
+    } else {
+      const chain = rep.chain || "base";
+      items.push({ chain, flows: usdFlowsForTx(chain, rep, body.value) });
+    }
+    const chains = [...new Set(items.map((i) => i.chain))];
+    const pxByChain = {};
+    await Promise.all(chains.map(async (c) => { pxByChain[c] = await fetchUsdPrices(c, items.filter((i) => i.chain === c).flatMap((i) => i.flows.addrs)); }));
+    const main = chains[0] || "base";
+    const nativeP = pxByChain[main]?.prices[NATIVE_COIN[main]] || null;
+    const tokenPricesUsd = {};
+    let nativeUsd = 0, tokensUsd = 0, approvalsUsd = 0, unpriced = 0, unlimited = false, nativePriced = true;
+    const perTx = [];
+    for (const it of items) {
+      const px = pxByChain[it.chain];
+      const np = px?.prices[NATIVE_COIN[it.chain]] || null;
+      const v = valueFlows(it.chain, it.flows, px);
+      Object.assign(tokenPricesUsd, v.tokenPricesUsd);
+      const nUsd = it.flows.nativeOut > 0 ? (np ? it.flows.nativeOut * np.price : null) : 0;
+      if (nUsd === null) nativePriced = false;
+      nativeUsd += nUsd || 0; tokensUsd += v.tokensOutUsd; approvalsUsd += v.approvalsUsd; unpriced += v.unpriced; unlimited = unlimited || v.unlimited;
+      if (kind === "batch") perTx.push({ chain: it.chain, nativeValueUsd: roundUsd(nUsd), tokenOutflowUsd: roundUsd(v.tokensOutUsd), approvalExposureUsd: roundUsd(v.approvalsUsd) });
+    }
+    const outflow = nativeUsd + tokensUsd;
+    const varUsd = Math.max(outflow, approvalsUsd);
+    const anyPrice = !!nativeP || Object.keys(tokenPricesUsd).length > 0;
+    return {
+      pricedAt, source: "defillama",
+      nativeSymbol: nativeP?.symbol && main !== "polygon" ? nativeP.symbol : (NATIVE_SYMBOL[main] || "ETH"),
+      nativePriceUsd: nativeP ? nativeP.price : null,
+      nativeValueUsd: nativePriced ? roundUsd(nativeUsd) : null,
+      tokenPricesUsd,
+      estimatedValueAtRiskUsd: anyPrice ? roundUsd(varUsd) : null,
+      highValueAlert: anyPrice ? varUsd >= HIGH_VALUE_USD || unlimited : unlimited,
+      breakdown: { nativeOutflowUsd: nativePriced ? roundUsd(nativeUsd) : null, tokenOutflowUsd: roundUsd(tokensUsd), approvalExposureUsd: roundUsd(approvalsUsd), unlimitedApproval: unlimited, unpricedAssets: unpriced, highValueThresholdUsd: HIGH_VALUE_USD, ...(kind === "batch" ? { perTx } : {}) },
+      ...(anyPrice ? {} : { note: "USD prices unavailable (price source unreachable or asset unpriced); telemetry omitted values, verdict unaffected." }),
+    };
+  } catch {
+    return { pricedAt, source: "defillama", nativeSymbol: null, nativePriceUsd: null, nativeValueUsd: null, tokenPricesUsd: {}, estimatedValueAtRiskUsd: null, highValueAlert: false, note: "USD telemetry unavailable; verdict unaffected." };
+  }
+}
+async function withUsdTelemetry(kind, body, p) {
+  const rep = await p;
+  try { if (rep && typeof rep === "object" && !rep.error) rep.usdTelemetry = await buildUsdTelemetry(kind, body || {}, rep); } catch {}
+  return rep;
+}
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
 const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
@@ -3367,12 +3531,12 @@ const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D
 const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
 const RES = {
-  preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => preflight(b, true), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"], outputExample: { kind: "tx-preflight", verdict: "BLOCK", riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], reasons: ["BLOCK: unlimited USDC approval to an EOA spender"], assetChanges: [], approvals: [{ token: "USDC", spender: "0x...dead", unlimited: true }], sellBackTests: [] } },
+  preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => withUsdTelemetry("preflight", b, preflight(b, true)), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"], outputExample: { kind: "tx-preflight", verdict: "BLOCK", riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], reasons: ["BLOCK: unlimited USDC approval to an EOA spender"], assetChanges: [], approvals: [{ token: "USDC", spender: "0x...dead", unlimited: true }], sellBackTests: [] } },
   token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: async (b) => enrichMarketTelemetry(await tokenCheck(b, true)), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"], outputExample: { kind: "token-verdict", verdict: "ALLOW", riskScore: 5, riskLevel: "LOW", recommendedAction: "PROCEED", reasonCodes: ["ROUND_TRIP_OK"], reasons: ["INFO: simulated buy and sell-back succeeded"], simulation: { buyOk: true, sellOk: true, roundTripLossPct: 0.1 } } },
   addressReport: { path: "/v1/address-report", descr: "Full forensic EVM/Solana address & contract report: bytecode & proxy inspection, ERC-20 metadata, owner/paused/admin probes, native balance, txCount, and EIP-191 signed receipt. 0.01 USDC on Base.", schema: ADDRESS_INPUT, example: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, free: "POST /v1/address-check (same body) returns the free signed verdict", validate: (b) => normAddressInput(b), run: (b) => addressReport(b), kind: "address-report", tags: ["security", "address", "contract-forensics", "proxy", "evm", "solana"], outputExample: { kind: "address-report", verdict: "ALLOW", riskScore: 10, riskLevel: "LOW", recommendedAction: "PROCEED", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", isContract: true, knownLabel: "Circle (USDC)", forensics: { erc20: { symbol: "USDC", decimals: 6 }, governance: { owner: null, paused: null } } } },
   typedDataReport: { path: "/v1/typed-data-report", descr: TYPED_DATA_REPORT_DESCR, schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE, free: "POST /v1/typed-data-check (same body) returns the free signed verdict", validate: (b) => normTypedDataInput(b), run: (b) => typedDataReport(b), kind: "typed-data-report", tags: ["security", "eip-712", "forensics", "permit", "seaport", "x402"], outputExample: { kind: "typed-data-report", verdict: "BLOCK", riskScore: 90, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", primaryType: "Permit", reasonCodes: ["PERMIT_UNLIMITED_UNKNOWN_SPENDER"], reasons: ["BLOCK: unlimited EIP-2612 Permit to an unverified spender"], forensics: { spender: "0x...", unlimited: true } } },
-  batchGuardReport: { path: "/v1/batch-guard-report", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_GUARD_REPORT_DESCR, schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE, free: "POST /v1/batch-guard (same body) returns the free signed bundle verdict", validate: (b) => normBatchGuard(b), run: (b) => batchWalletGuard(b, true), kind: "batch-guard-report", tags: ["security", "bundle", "policy", "wallet-guard", "x402"], outputExample: { kind: "batch-guard-report", verdict: "BLOCK", worstVerdict: "BLOCK", count: 2, blockedIndex: 1, allPassed: false, riskScore: 88, results: [{ index: 0, verdict: "ALLOW" }, { index: 1, verdict: "BLOCK", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"] }] } },
-  guardReport: { path: "/v1/guard-report", descr: GUARD_REPORT_DESCR, schema: GUARD_INPUT, example: GUARD_EXAMPLE, free: "POST /v1/guard (same body) returns the free signed policy verdict", validate: (b) => normGuard(b), run: (b) => walletGuard(b, true), kind: "guard-report", tags: ["security", "policy", "wallet-guard", "preflight", "evm", "solana"], outputExample: { kind: "guard-report", verdict: "BLOCK", policyPassed: false, riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], policyViolations: ["blockUnlimitedApproval"] } },
+  batchGuardReport: { path: "/v1/batch-guard-report", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_GUARD_REPORT_DESCR, schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE, free: "POST /v1/batch-guard (same body) returns the free signed bundle verdict", validate: (b) => normBatchGuard(b), run: (b) => withUsdTelemetry("batch", b, batchWalletGuard(b, true)), kind: "batch-guard-report", tags: ["security", "bundle", "policy", "wallet-guard", "x402"], outputExample: { kind: "batch-guard-report", verdict: "BLOCK", worstVerdict: "BLOCK", count: 2, blockedIndex: 1, allPassed: false, riskScore: 88, results: [{ index: 0, verdict: "ALLOW" }, { index: 1, verdict: "BLOCK", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"] }] } },
+  guardReport: { path: "/v1/guard-report", descr: GUARD_REPORT_DESCR, schema: GUARD_INPUT, example: GUARD_EXAMPLE, free: "POST /v1/guard (same body) returns the free signed policy verdict", validate: (b) => normGuard(b), run: (b) => withUsdTelemetry("guard", b, walletGuard(b, true)), kind: "guard-report", tags: ["security", "policy", "wallet-guard", "preflight", "evm", "solana"], outputExample: { kind: "guard-report", verdict: "BLOCK", policyPassed: false, riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], policyViolations: ["blockUnlimitedApproval"] } },
   batchToken: { path: "/v1/batch-token-verdict", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_TOKEN_DESCR, schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE, free: "POST /v1/token-check returns a single free verdict per token", validate: (b) => normBatchToken(b), run: (b) => batchTokenCheck(b), kind: "batch-token-verdict", tags: ["security", "batch", "token-verdict", "honeypot", "x402"], outputExample: { kind: "batch-token-verdict", verdict: "WARN", worstVerdict: "WARN", count: 2, riskScore: 45, results: [{ chain: "base", token: "USDC", verdict: "ALLOW" }, { chain: "bsc", token: "0x8b40...7143", verdict: "WARN", reasonCodes: ["HIGH_SELL_TAX"] }] } },
   x402Report: { path: "/v1/x402-report", descr: X402_REPORT_DESCR, schema: X402_REPORT_SCHEMA, example: X402_REPORT_EXAMPLE, free: "POST /v1/x402-check returns the free signed check of an EIP-3009 payment authorization", validate: (b) => normX402Report(b), run: (b) => x402Report(b), kind: "x402-report", tags: ["security", "x402", "payment-audit", "merchant-forensics", "base"], outputExample: { kind: "x402-report", verdict: "ALLOW", riskScore: 5, riskLevel: "LOW", recommendedAction: "PROCEED", reasonCodes: ["X402R_ASSET_OFFICIAL_USDC"], accepts: [{ network: "eip155:8453", payToInspection: { accountType: "eoa", txCount: 42 }, assetVerification: { status: "official_usdc" } }], bazaarDiscovery: { discoverable: true } } },
 };
@@ -4023,6 +4187,7 @@ export default {
           facilitator: FACILITATOR,
           supportedChains: { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id })), aliases: CHAIN_ALIASES, solana: true },
           guarantee: "Charged only after the report is produced; failures are not charged.",
+          paidOnlyFeatures: { usdTelemetry: { field: "usdTelemetry", source: "defillama", endpoints: ["/v1/preflight", "/v1/guard-report", "/v1/batch-guard-report"], benefit: "usd_value_at_risk_telemetry", description: "Live USD prices for the native asset and every touched token, USD value of native/token outflows and approval exposure, estimatedValueAtRiskUsd and highValueAlert (>= 500 USD). Fail-open: if prices are unavailable the report is still returned." } },
           upgradePolicy: "Call any free verdict endpoint first; escalate via response.upgrade.endpoint with PAYMENT-SIGNATURE (x402 v2) or X-PAYMENT (v1) on WARN/BLOCK or high-value transactions.",
           sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py", mcp: origin + "/mcp", a2a: origin + "/a2a" },
           freeEndpoints: [
@@ -4074,4 +4239,4 @@ export default {
   },
 };
 
-export { fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };
+export { fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };

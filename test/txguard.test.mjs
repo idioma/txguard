@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.18.0"));
+    assert.ok(body.includes("TxGuard 2.19.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.18.0");
+    assert.equal(j.version, "2.19.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.18.0");
+    assert.equal(card.version, "2.19.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.18.0");
+    assert.equal(j.serverInfo.version, "2.19.0");
     assert.equal(j.tools.length, 15);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.18.0");
+    assert.equal(h.version, "2.19.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.18.0");
+    assert.equal(info.version, "2.19.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.18.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.19.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.18.0");
+    assert.equal(spec.info.version, "2.19.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5021,7 +5021,7 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.18.0");
+    assert.equal(j.version, "2.19.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.equal(j.endpoints.length, 8);
@@ -5119,7 +5119,7 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.18.0");
+    assert.equal(card.version, "2.19.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
     assert.equal(card.skills.length, 15);
@@ -5438,5 +5438,153 @@ describe("v2.18.0 paid x402 merchant forensic report & DEX market telemetry", ()
     for (const f of ["sdk/txguard.mjs", "public/sdk/txguard.mjs"]) assert.ok(fs.readFileSync(f, "utf8").includes('x402Report(input, opts) { return this._postPaid("/v1/x402-report"'));
     for (const f of ["sdk/txguard.py", "public/sdk/txguard.py"]) assert.ok(fs.readFileSync(f, "utf8").includes("def x402_report("));
     for (const f of ["sdk/txguard.d.ts", "public/sdk/txguard.d.ts"]) assert.ok(fs.readFileSync(f, "utf8").includes("x402Report("));
+  });
+});
+
+describe("v2.19.0 paid-only USD value-at-risk telemetry (usdTelemetry)", () => {
+  const PAY = Buffer.from(JSON.stringify({ x402Version: 2, payload: {} })).toString("base64");
+  const llamaCalls = [];
+  const simMock = (llama, { logs = [] } = {}) => (url, { bodyJson }) => {
+    if (url.includes("coins.llama.fi")) { llamaCalls.push(url); return llama(url); }
+    if (url.includes("facilitator.payai.network/verify")) return { isValid: true, payer: WALLET };
+    if (url.includes("facilitator.payai.network/settle")) return { success: true, transaction: "0xabc", network: "eip155:8453", payer: WALLET };
+    const m = bodyJson?.method;
+    if (m === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x" };
+    if (m === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs }] }] };
+    return { jsonrpc: "2.0", id: 1, result: "0x" };
+  };
+  const prices = (coins) => () => ({ coins });
+  const ETH = { price: 2000, symbol: "ETH", decimals: 18, timestamp: 1798122439 };
+  const paid = async (path, body) => { const r = await callWorker(path, { method: "POST", body, headers: { "PAYMENT-SIGNATURE": PAY } }); return { status: r.status, j: await r.json() }; };
+
+  it("fetchUsdPrices parses DeFiLlama batch responses, maps chains/native coins and caches", async () => {
+    const { fetchUsdPrices } = await import("../src/index.js");
+    llamaCalls.length = 0;
+    mockFetch(simMock(prices({ "coingecko:ethereum": ETH, ["base:" + TOKEN_ADDR]: { price: 1.5, symbol: "TKN", decimals: 6 } })));
+    const a = await fetchUsdPrices("base", [TOKEN_ADDR, "native"]);
+    assert.equal(a.ok, true);
+    assert.equal(a.prices["coingecko:ethereum"].price, 2000);
+    assert.equal(a.prices["base:" + TOKEN_ADDR].price, 1.5);
+    assert.equal(a.prices["base:" + TOKEN_ADDR].decimals, 6);
+    assert.equal(llamaCalls.length, 1);
+    assert.ok(decodeURIComponent(llamaCalls[0]).includes("coingecko:ethereum"));
+    const b = await fetchUsdPrices("base", [TOKEN_ADDR]);
+    assert.equal(b.prices["base:" + TOKEN_ADDR].symbol, "TKN");
+    assert.equal(llamaCalls.length, 1, "second call served from TTL cache");
+    llamaCalls.length = 0;
+    mockFetch(simMock(prices({})));
+    await fetchUsdPrices("polygon", []);
+    assert.ok(decodeURIComponent(llamaCalls[0]).includes("coingecko:polygon-ecosystem-token"));
+    llamaCalls.length = 0;
+    await fetchUsdPrices("bsc", []);
+    assert.ok(decodeURIComponent(llamaCalls[0]).includes("coingecko:binancecoin"));
+    llamaCalls.length = 0;
+    await fetchUsdPrices("solana", []);
+    assert.ok(decodeURIComponent(llamaCalls[0]).includes("coingecko:solana"));
+  });
+
+  it("fetchUsdPrices fails open on network error, HTTP error and timeout", async () => {
+    const { fetchUsdPrices } = await import("../src/index.js");
+    const fresh = "0x6666666666666666666666666666666666666666";
+    mockFetch(simMock(() => { throw new Error("network down"); }));
+    let r = await fetchUsdPrices("base", [fresh]);
+    assert.equal(r.ok, false);
+    assert.equal(r.prices["base:" + fresh], undefined);
+    mockFetch(simMock(() => new Response("rate limited", { status: 429 })));
+    r = await fetchUsdPrices("arbitrum", [fresh]);
+    assert.equal(r.ok, false);
+    mockFetch(simMock(() => { const e = new Error("The operation was aborted due to timeout"); e.name = "TimeoutError"; throw e; }));
+    r = await fetchUsdPrices("optimism", [fresh]);
+    assert.equal(r.ok, false);
+    mockFetch(simMock(() => ({ unexpected: true })));
+    r = await fetchUsdPrices("avalanche", [fresh]);
+    assert.deepEqual(r.prices, {});
+  });
+
+  it("paid /v1/preflight values native outflow in USD and flags highValueAlert >= $500", async () => {
+    mockFetch(simMock(prices({ "coingecko:ethereum": ETH })));
+    const { status, j } = await paid("/v1/preflight", { chain: "base", from: WALLET, to: EOA_SPENDER, value: "1000000000000000000" });
+    assert.equal(status, 200, JSON.stringify(j));
+    const u = j.usdTelemetry;
+    assert.ok(u, "usdTelemetry present on paid preflight");
+    assert.equal(u.source, "defillama");
+    assert.equal(u.nativeSymbol, "ETH");
+    assert.equal(u.nativePriceUsd, 2000);
+    assert.equal(u.nativeValueUsd, 2000);
+    assert.equal(u.estimatedValueAtRiskUsd, 2000);
+    assert.equal(u.highValueAlert, true);
+    assert.ok(typeof u.pricedAt === "string" && !Number.isNaN(Date.parse(u.pricedAt)));
+    assert.deepEqual(u.tokenPricesUsd, {});
+    // telemetry is covered by the signed receipt
+    const { attestation, billing, ...rest } = j;
+    assert.equal(sha256(canon(rest)), attestation.reportHash);
+  });
+
+  it("paid /v1/preflight values ERC-20 outflows with DeFiLlama decimals; below $500 no alert", async () => {
+    const tok = "0x7777777777777777777777777777777777777777";
+    const logs = [{ address: tok, topics: [T_TRANSFER, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint(100_000000n) }];
+    mockFetch(simMock(prices({ "coingecko:ethereum": ETH, ["base:" + tok]: { price: 1, symbol: "USDC", decimals: 6 } }), { logs }));
+    const { status, j } = await paid("/v1/preflight", { chain: "base", from: WALLET, to: tok, data: "0xa9059cbb" + EOA_SPENDER.slice(2).padStart(64, "0") + padUint(100_000000n).slice(2), value: "0" });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.ok(j.assetChanges.some((c) => c.token === tok), JSON.stringify(j.assetChanges));
+    const u = j.usdTelemetry;
+    assert.equal(u.tokenPricesUsd[tok], 1);
+    assert.equal(u.nativeValueUsd, 0);
+    assert.equal(u.estimatedValueAtRiskUsd, 100);
+    assert.equal(u.highValueAlert, false);
+    assert.equal(u.breakdown.tokenOutflowUsd, 100);
+  });
+
+  it("paid /v1/guard-report and /v1/batch-guard-report include usdTelemetry; price outage is fail-open", async () => {
+    mockFetch(simMock(prices({ "coingecko:ethereum": ETH })));
+    const tx = { from: WALLET, to: EOA_SPENDER, value: "100000000000000000", data: "0x" }; // 0.1 ETH = $200
+    let { status, j } = await paid("/v1/guard-report", { chain: "base", tx });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.usdTelemetry.estimatedValueAtRiskUsd, 200);
+    assert.equal(j.usdTelemetry.highValueAlert, false);
+    ({ status, j } = await paid("/v1/batch-guard-report", { chain: "base", txs: [tx, { ...tx, value: "200000000000000000" }] }));
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.usdTelemetry.estimatedValueAtRiskUsd, 600);
+    assert.equal(j.usdTelemetry.highValueAlert, true);
+    assert.equal(j.usdTelemetry.breakdown.perTx.length, 2);
+    // outage: verdict unchanged, telemetry present with null valuation
+    mockFetch(simMock(() => { throw new Error("llama down"); }));
+    ({ status, j } = await paid("/v1/preflight", { chain: "gnosis", from: WALLET, to: CONTRACT_SPENDER, value: "3000000000000000000" }));
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.usdTelemetry.estimatedValueAtRiskUsd, null);
+    assert.equal(j.usdTelemetry.highValueAlert, false);
+    assert.equal(j.billing.paid, true);
+  });
+
+  it("usdTelemetry is paid-only and free upgrade hints advertise usd_value_at_risk_telemetry", async () => {
+    mockFetch(simMock(prices({ "coingecko:ethereum": ETH })));
+    const tx = { chain: "base", from: WALLET, to: EOA_SPENDER, value: "1000000000000000000" };
+    let r = await callWorker("/v1/verdict", { method: "POST", body: tx });
+    let j = await r.json();
+    assert.ok(!("usdTelemetry" in j));
+    assert.ok(j.upgrade.includes.includes("usd_value_at_risk_telemetry"));
+    r = await callWorker("/v1/guard", { method: "POST", body: { chain: "base", tx } });
+    j = await r.json();
+    assert.ok(!("usdTelemetry" in j) && !("usdTelemetry" in (j.tx || {})));
+    assert.ok(j.upgrade.includes.includes("usd_value_at_risk_telemetry"));
+    r = await callWorker("/v1/batch-guard", { method: "POST", body: { chain: "base", txs: [tx] } });
+    j = await r.json();
+    assert.ok(!("usdTelemetry" in j));
+    assert.ok(j.upgrade.includes.includes("usd_value_at_risk_telemetry"));
+    const { j: t } = await paid("/v1/address-report", { chain: "base", address: USDC_BASE });
+    assert.ok(!("usdTelemetry" in t), "other paid endpoints do not add usdTelemetry");
+    const p = await (await callWorker("/v1/pricing")).json();
+    assert.equal(p.paidOnlyFeatures.usdTelemetry.benefit, "usd_value_at_risk_telemetry");
+  });
+
+  it("AgentKit example exports paid tools and verify.html lists all 8 paid receipt kinds", async () => {
+    const fs = await import("node:fs");
+    const ak = fs.readFileSync("examples/agentkit-policy-guard.mjs", "utf8");
+    assert.ok(ak.includes("export function createAgentKitTxGuardTools"));
+    assert.ok(ak.includes("txguard_guard_report") && ak.includes("txguard_x402_report"));
+    assert.ok(ak.includes("paidFetch"));
+    const v = fs.readFileSync("public/verify.html", "utf8");
+    for (const p of ["/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report", "/v1/x402-report"]) assert.ok(v.includes(p), p);
   });
 });

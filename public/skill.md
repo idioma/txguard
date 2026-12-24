@@ -99,3 +99,7 @@ Google A2A (JSON-RPC 2.0, `message/send` / `SendMessage`) with the A2A x402 exte
 - Install guide: https://txguard.aiutino-sfida.workers.dev/llms-install.md
 - Source (MIT): https://github.com/idioma/txguard
 - Public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark
+
+## v2.19.0 paid-only USD value-at-risk telemetry
+
+Paid `POST /v1/preflight`, `POST /v1/guard-report` and `POST /v1/batch-guard-report` include `usdTelemetry` (live DeFiLlama USD prices, `estimatedValueAtRiskUsd`, `highValueAlert` when >= $500). Free verdicts list `usd_value_at_risk_telemetry` in `upgrade.includes`.

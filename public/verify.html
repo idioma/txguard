@@ -16,7 +16,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 1.5.0</a>
+  <a class="brand" href="/">TxGuard 2.19.0</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/verify"><b>Verify</b></a>
   </div>
@@ -28,9 +28,22 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   <label for="proofJson"><b>Signed TxGuard JSON Response</b></label>
   <textarea id="proofJson" placeholder="Paste any signed TxGuard JSON response here, or open a #proof=... deep-link from /try"></textarea>
   <div><button type="button" id="verifyBtn">Verify Cryptographic Signature</button></div>
+  <h2 style="font-size:17px;margin-top:28px">Supported signed receipts</h2>
+  <p style="font-size:14px">This page verifies the EIP-191 attestation of every TxGuard response, free or paid. Paid x402 forensic receipts (<code>billing.paid: true</code>) come from all 8 paid endpoints:</p>
+  <ul style="font-size:14px;columns:2;max-width:640px">
+    <li><code>POST /v1/preflight</code> (kind <code>tx-preflight</code>)</li>
+    <li><code>POST /v1/token-verdict</code> (kind <code>token-verdict</code>)</li>
+    <li><code>POST /v1/batch-token-verdict</code> (kind <code>batch-token-verdict</code>)</li>
+    <li><code>POST /v1/address-report</code> (kind <code>address-report</code>)</li>
+    <li><code>POST /v1/typed-data-report</code> (kind <code>typed-data-report</code>)</li>
+    <li><code>POST /v1/guard-report</code> (kind <code>guard-report</code>)</li>
+    <li><code>POST /v1/batch-guard-report</code> (kind <code>batch-guard-report</code>)</li>
+    <li><code>POST /v1/x402-report</code> (kind <code>x402-report</code>)</li>
+  </ul>
+  <p style="font-size:13.5px;color:var(--muted)">Paid <code>/v1/preflight</code>, <code>/v1/guard-report</code> and <code>/v1/batch-guard-report</code> receipts include <code>usdTelemetry</code> (live USD value-at-risk). It is part of the signed report, so editing it invalidates the receipt. Only <code>attestation</code> and <code>billing</code> (added after signing) are excluded from the hash.</p>
   <p style="margin-top:18px;font-size:13.5px;color:var(--muted)">Machine-readable verification spec: <a href="/verify?format=json">/verify?format=json</a></p>
 </div></main>
-<footer><div class="wrap">TxGuard 1.5.0 (MIT) · Zero-leak client-side EIP-191 verifier.</div></footer>
+<footer><div class="wrap">TxGuard 2.19.0 (MIT) · Zero-leak client-side EIP-191 verifier.</div></footer>
 <script type="module">
 import { verifyMessage } from "https://esm.sh/viem@2.21.54";
 const EXPECTED_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
@@ -49,7 +62,7 @@ async function runVerify(){
     const sigOk = await verifyMessage({ address: EXPECTED_SIGNER, message: attestation.message, signature: attestation.signature });
     if (!sigOk) throw new Error("EIP-191 signature did not recover TxGuard signer " + EXPECTED_SIGNER);
     box.className = "banner ok";
-    box.textContent = "VERIFIED ✓ Authentic EIP-191 signature from TxGuard signer " + EXPECTED_SIGNER + " | Verdict: " + (obj.verdict || attestation.verdict) + " | Issued: " + attestation.issuedAt;
+    box.textContent = "VERIFIED ✓ Authentic EIP-191 signature from TxGuard signer " + EXPECTED_SIGNER + " | Kind: " + (attestation.kind || obj.kind || "n/a") + " | " + (billing && billing.paid ? "Paid x402 receipt" : "Free verdict receipt") + " | Verdict: " + (obj.verdict || attestation.verdict) + " | Issued: " + attestation.issuedAt + (obj.usdTelemetry ? " | USD value at risk: $" + obj.usdTelemetry.estimatedValueAtRiskUsd : "");
   } catch (e) {
     box.className = "banner err";
     box.textContent = "VERIFICATION FAILED: " + (e.message || e);

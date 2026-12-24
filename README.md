@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.18.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.19.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -157,7 +157,14 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
 
-## v2.18.0 — paid x402 merchant forensic report & DEX market telemetry
+## v2.19.0 — paid-only USD value-at-risk telemetry & AgentKit paid x402 tools
+
+- Paid `POST /v1/preflight`, `POST /v1/guard-report` and `POST /v1/batch-guard-report` now include `usdTelemetry`: live DeFiLlama USD prices for the native asset and touched tokens, USD value of native/token outflows and approval exposure, `estimatedValueAtRiskUsd` and `highValueAlert` (>= $500). Fail-open (2 s timeout, 60 s in-memory cache): price outages never change the verdict or block the report.
+- Free `/v1/verdict`, `/v1/guard` and `/v1/batch-guard` advertise `usd_value_at_risk_telemetry` in `upgrade.includes`; `/v1/pricing` lists it under `paidOnlyFeatures`.
+- `examples/agentkit-policy-guard.mjs`: `guardedSendTransaction(..., { paidFetch })` auto-escalates WARN / high-value transactions to the paid `/v1/guard-report`; new `createAgentKitTxGuardTools({ paidFetch })` exports `txguard_guard_report` and `txguard_x402_report` tools for Coinbase AgentKit agents.
+- `/verify` lists all 8 paid receipt kinds including `/v1/x402-report` and shows the signed USD value at risk.
+
+## v2.19.0 — paid x402 merchant forensic report & DEX market telemetry
 
 - New 8th paid endpoint `POST /v1/x402-report` ($0.01 USDC on Base), MCP tool `x402_report` (15th tool) and A2A skill `x402_report`.
 - Paid `POST /v1/token-verdict` and `POST /v1/batch-token-verdict` now include paid-only `marketTelemetry` (DexScreener: top-liquidity pair, priceUsd, liquidityUsd, volume24hUsd, fdvUsd, pairAgeHours, txns24h) and `marketSignals` (very low liquidity < $5k, pair younger than 24h, zero sells vs active buys). Informational: they do not change the verdict. Free `/v1/token-check` is unchanged.

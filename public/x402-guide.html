@@ -75,6 +75,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(
       <tr><td>Same-Block Honeypot Sell-Back Forensics</td><td>Verdict only</td><td>Buy quote, sell-back output, measured buy/sell tax %, slippage &amp; revert trace</td></tr>
       <tr><td>Contract &amp; EIP-712 Deep Inspection</td><td>Verdict only</td><td>Proxy/implementation/admin/owner/paused probes + full decoded Permit2/Seaport/Safe/ERC-4337/EIP-7702 intent</td></tr>
       <tr><td>Batch Screening (1–5 Tokens or 1–5 Txs)</td><td>Single item per call</td><td>Atomic parallel bundle screening at $0.03 USDC (40% savings vs 5 calls)</td></tr>
+      <tr><td>Live USD Value-at-Risk Telemetry (<code>usdTelemetry</code>)</td><td>Not included</td><td>Paid-only on <code>/v1/preflight</code>, <code>/v1/guard-report</code>, <code>/v1/batch-guard-report</code>: live DeFiLlama USD prices, USD value of native &amp; token outflows and approval exposure, <code>estimatedValueAtRiskUsd</code> and <code>highValueAlert</code> (&ge; $500). Listed as <code>usd_value_at_risk_telemetry</code> in free <code>upgrade.includes</code>.</td></tr>
       <tr><td>EIP-191 Signed Audit Receipt</td><td>Verdict attestation</td><td>Full forensic report + input hash + block number + EIP-191 signature for compliance/audit logs</td></tr>
     </tbody>
   </table>

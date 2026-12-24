@@ -31,7 +31,7 @@ class TxGuardClient:
         self.paid_post = paid_post
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.18.0"}
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.19.0"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")

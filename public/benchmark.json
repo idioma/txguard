@@ -1,6 +1,6 @@
 {
   "title": "TxGuard benchmark",
-  "generatedAt": "2026-12-23T14:31:24.056Z",
+  "generatedAt": "2026-12-24T14:35:07.179Z",
   "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
   "limitations": [
     "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -11,7 +11,7 @@
   "txguardSummary": {
     "cases": 14,
     "passed": 14,
-    "medianLatencyMs": 3310
+    "medianLatencyMs": 852
   },
   "competitor": {
     "name": "Token Verdict (AX1 Console, console.ax1.vc)",
@@ -165,7 +165,7 @@
     },
     {
       "feature": "Median latency on this benchmark (free endpoints, from our server)",
-      "txguard": "3310 ms",
+      "txguard": "852 ms",
       "token_verdict": "~5.3-5.8 s for the 3 paid calls"
     }
   ],
@@ -186,6 +186,14 @@
         "passed": 14,
         "medianLatencyMs": 1169
       }
+    },
+    {
+      "generatedAt": "2026-12-23T14:31:24.056Z",
+      "txguardSummary": {
+        "cases": 14,
+        "passed": 14,
+        "medianLatencyMs": 3310
+      }
     }
   ],
   "labelChanges": [
@@ -202,7 +210,7 @@
     "details": "/extra-checks.json",
     "reproduce": "node benchmark/run-extra-checks.mjs"
   },
-  "txguardVersion": "2.2.1",
+  "txguardVersion": "2.19.0",
   "cases": [
     {
       "id": "T1",
@@ -222,8 +230,8 @@
           "ROUND_TRIP_OK",
           "TOKEN_PROXY_KNOWN_ISSUER"
         ],
-        "block": 73744307,
-        "latencyMs": 3700,
+        "block": 74662442,
+        "latencyMs": 3576,
         "attempts": 1,
         "signed": true
       },
@@ -247,8 +255,8 @@
           "ROUND_TRIP_OK",
           "TOKEN_PROXY_KNOWN_ISSUER"
         ],
-        "block": 140825582,
-        "latencyMs": 86,
+        "block": 141233456,
+        "latencyMs": 112,
         "attempts": 1,
         "signed": true
       },
@@ -271,8 +279,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 26685668,
-        "latencyMs": 3072,
+        "block": 26700862,
+        "latencyMs": 3121,
         "attempts": 1,
         "signed": true
       },
@@ -296,7 +304,7 @@
           "WRAPPED_NATIVE"
         ],
         "block": null,
-        "latencyMs": 183,
+        "latencyMs": 63,
         "attempts": 1,
         "signed": true
       },
@@ -319,8 +327,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 73744334,
-        "latencyMs": 3425,
+        "block": 74662507,
+        "latencyMs": 3235,
         "attempts": 1,
         "signed": true
       },
@@ -343,8 +351,8 @@
         "reasonCodes": [
           "HONEYPOT_SELL_REVERTS"
         ],
-        "block": 140825597,
-        "latencyMs": 54,
+        "block": 141233485,
+        "latencyMs": 555,
         "attempts": 1,
         "signed": true
       },
@@ -367,8 +375,8 @@
         "reasonCodes": [
           "BUY_REVERTS"
         ],
-        "block": 140825597,
-        "latencyMs": 111,
+        "block": 141233494,
+        "latencyMs": 2516,
         "attempts": 1,
         "signed": true
       },
@@ -390,10 +398,10 @@
       "txguard": {
         "verdict": "BLOCK",
         "reasonCodes": [
-          "HONEYPOT_SELL_REVERTS"
+          "ROUND_TRIP_LOSS_SEVERE"
         ],
-        "block": 73744376,
-        "latencyMs": 4955,
+        "block": 74662579,
+        "latencyMs": 4886,
         "attempts": 1,
         "signed": true
       },
@@ -416,8 +424,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 140825609,
-        "latencyMs": 65,
+        "block": 141233512,
+        "latencyMs": 69,
         "attempts": 1,
         "signed": true
       },
@@ -441,7 +449,7 @@
           "NOT_A_CONTRACT"
         ],
         "block": null,
-        "latencyMs": 54,
+        "latencyMs": 277,
         "attempts": 1,
         "signed": true
       },
@@ -468,8 +476,8 @@
           "UNLIMITED_APPROVAL_TO_EOA",
           "APPROVAL_TO_EOA"
         ],
-        "block": 73744377,
-        "latencyMs": 202,
+        "block": 74662609,
+        "latencyMs": 809,
         "attempts": 1,
         "signed": true
       },
@@ -494,8 +502,8 @@
       "txguard": {
         "verdict": "ALLOW",
         "reasonCodes": [],
-        "block": 73744378,
-        "latencyMs": 3551,
+        "block": 74662620,
+        "latencyMs": 827,
         "attempts": 1,
         "signed": true
       },
@@ -522,8 +530,8 @@
           "TX_REVERTS",
           "OTHER"
         ],
-        "block": 73744404,
-        "latencyMs": 1564,
+        "block": 74662636,
+        "latencyMs": 852,
         "attempts": 1,
         "signed": true
       },
@@ -550,8 +558,8 @@
           "OUTFLOW_ONLY",
           "OTHER"
         ],
-        "block": 73744404,
-        "latencyMs": 335,
+        "block": 74662644,
+        "latencyMs": 1586,
         "attempts": 1,
         "signed": true
       },
