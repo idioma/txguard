@@ -64,7 +64,27 @@ pre{background:#eef4f0;padding:10px;border-radius:6px;overflow:auto;font-size:13
 </div>
 <textarea id="payload"></textarea>
 <div id="out" class="card" style="display:none"></div>
-</div></main>
+</div>
+<section id="x402-inspector" class="card" style="margin-top:32px;background:#fff">
+<h2 style="font-size:19px;margin:0 0 6px;color:var(--gd)">Paid x402 Challenge Inspector</h2>
+<p style="margin:0 0 10px;font-size:14px">Pick any of the 8 paid TxGuard endpoints and click <b>Inspect Live 402 Challenge</b>. The page sends one unpaid request (no wallet, no payment, no USDC spent), decodes the x402 v2 <code>PAYMENT-REQUIRED</code> header and shows price, network, <code>payTo</code>, facilitator and the Bazaar discovery schema, plus ready-to-run <code>@x402/fetch</code> and Python snippets for that exact endpoint.</p>
+<div class="row">
+  <label for="x402ep"><b>Paid endpoint:</b></label>
+  <select id="x402ep">
+    <option value="0">POST /v1/preflight (0.01 USDC)</option>
+    <option value="1">POST /v1/token-verdict (0.01 USDC)</option>
+    <option value="2">POST /v1/batch-token-verdict (0.03 USDC)</option>
+    <option value="3">POST /v1/address-report (0.01 USDC)</option>
+    <option value="4">POST /v1/typed-data-report (0.01 USDC)</option>
+    <option value="5">POST /v1/guard-report (0.01 USDC)</option>
+    <option value="6">POST /v1/batch-guard-report (0.03 USDC)</option>
+    <option value="7">POST /v1/x402-report (0.01 USDC)</option>
+  </select>
+  <button type="button" class="primary" id="x402Btn" onclick="inspect402()">Inspect Live 402 Challenge</button>
+</div>
+<div id="x402out" style="display:none"></div>
+</section>
+</main>
 <script>
 const FUTURE = String(Math.floor(Date.now()/1000) + 3600);
 const PRESETS = {
@@ -137,27 +157,71 @@ async function runCheck() {
       + '<p><b>Reason codes:</b> <code>' + codes + '</code></p>'
       + (att.signature ? '<p><b>EIP-191 Signer:</b> <code>' + att.signer + '</code><br><b>Signature:</b> <code>' + att.signature.slice(0, 42) + '…</code> <button type="button" onclick="verifyAtt()">Verify signature</button> <button type="button" onclick="copyProofLink(this)">Copy Shareable Proof Link</button></p><div id="vstatus"></div>' : '')
       + (j.upgrade ? '<div style="margin:12px 0;padding:12px 14px;border:1px solid #b7dfcc;background:#f0f9f4;border-radius:8px">'
-        + '<div><b>Upgrade to Paid x402 Forensic Report (
-      + '<details><summary>Raw JSON response</summary><pre>' + JSON.stringify(j, null, 2).replace(/</g, "&lt;") + '</pre></details>';
-  } catch (e) { out.textContent = "Request failed: " + e.message; }
-  btn.disabled = false;
-}
-loadPreset("usdc");
-</script></body></html>
- + j.upgrade.priceUsdc + ' USDC on Base · pay-after-success):</b> <code>POST ' + j.upgrade.endpoint + '</code> · MCP tool <code>' + j.upgrade.mcpTool + '</code></div>'
+        + '<div><b>Upgrade to Paid x402 Forensic Report ($' + j.upgrade.priceUsdc + ' USDC on Base · pay-after-success):</b> <code>POST ' + j.upgrade.endpoint + '</code> · MCP tool <code>' + j.upgrade.mcpTool + '</code></div>'
         + '<div style="font-size:13px;color:#355245;margin:4px 0">Adds: ' + (j.upgrade.includes || []).map(x => '<code>' + x + '</code>').join(', ') + '</div>'
-        + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Copy-paste @x402/fetch snippet for this exact request</summary><pre style="margin-top:6px;font-size:12px">import { wrapFetchWithPayment } from "@x402/fetch";
-import { privateKeyToAccount } from "viem/accounts";
-const paidFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(process.env.AGENT_PRIVATE_KEY));
-const r = await paidFetch("' + j.upgrade.endpoint + '", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(' + JSON.stringify(body, null, 2).replace(/</g, "&lt;") + ')
-});
-console.log(await r.json());</pre></details></div>' : '')
+        + '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:13px;font-weight:600">Copy-paste @x402/fetch snippet for this exact request</summary><pre style="margin-top:6px;font-size:12px">import { wrapFetchWithPayment } from "@x402/fetch";\nimport { privateKeyToAccount } from "viem/accounts";\nconst paidFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(process.env.AGENT_PRIVATE_KEY));\nconst r = await paidFetch("' + j.upgrade.endpoint + '", {\n  method: "POST",\n  headers: { "content-type": "application/json" },\n  body: JSON.stringify(' + JSON.stringify(body, null, 2).replace(/</g, "&lt;") + ')\n});\nconsole.log(await r.json());</pre></details></div>' : '')
       + '<details><summary>Raw JSON response</summary><pre>' + JSON.stringify(j, null, 2).replace(/</g, "&lt;") + '</pre></details>';
   } catch (e) { out.textContent = "Request failed: " + e.message; }
   btn.disabled = false;
 }
 loadPreset("usdc");
+
+const X402_EPS = [{"path": "/v1/preflight", "price": "0.01", "body": {"chain": "base", "from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "value": "0"}}, {"path": "/v1/token-verdict", "price": "0.01", "body": {"chain": "base", "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}}, {"path": "/v1/batch-token-verdict", "price": "0.03", "body": {"items": [{"chain": "base", "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}, {"chain": "bsc", "token": "0x8b402ea374923e497435a4a110abb2d8820e7143"}]}}, {"path": "/v1/address-report", "price": "0.01", "body": {"chain": "base", "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}}, {"path": "/v1/typed-data-report", "price": "0.01", "body": {"chain": "base", "typedData": {"domain": {"name": "USD Coin", "version": "2", "chainId": 8453, "verifyingContract": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}, "primaryType": "Permit", "message": {"owner": "0x1111111111111111111111111111111111111111", "spender": "0x2626664c2603336E57B271c5C0b26F421741e481", "value": "1000000", "nonce": 0, "deadline": "1999999999"}}}}, {"path": "/v1/guard-report", "price": "0.01", "body": {"chain": "base", "tx": {"from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "data": "0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "value": "0"}, "policy": {"maxValueWei": "50000000000000000", "maxAllowanceWei": "1000000000", "blockUnlimitedApproval": true, "allowedChains": ["base", "arbitrum"]}}}, {"path": "/v1/batch-guard-report", "price": "0.03", "body": {"chain": "base", "preset": "strict", "txs": [{"from": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "data": "0x", "value": "0"}]}}, {"path": "/v1/x402-report", "price": "0.01", "body": {"paymentRequired": {"x402Version": 2, "accepts": [{"scheme": "exact", "network": "eip155:8453", "amount": "10000", "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", "maxTimeoutSeconds": 120, "extra": {"name": "USD Coin", "version": "2"}}]}}}];
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function decodePR(h) {
+  let t = h.trim().replace(/-/g, "+").replace(/_/g, "/");
+  while (t.length % 4) t += "=";
+  const bin = atob(t);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function x402Snippets(ep) {
+  const body = JSON.stringify(ep.body, null, 2);
+  const url = location.origin + ep.path;
+  const js = 'import { wrapFetchWithPayment } from "@x402/fetch";\nimport { privateKeyToAccount } from "viem/accounts";\n\nconst paidFetch = wrapFetchWithPayment(fetch, privateKeyToAccount(process.env.AGENT_PRIVATE_KEY));\nconst r = await paidFetch("' + url + '", {\n  method: "POST",\n  headers: { "content-type": "application/json" },\n  body: JSON.stringify(' + body.replace(/\n/g, "\n  ") + ')\n});\nconsole.log(r.status, await r.json());';
+  const py = '# pip install txguard is not required: uses the TxGuard Python SDK shipped at ' + location.origin + '/sdk/txguard.py\n# plus: pip install "x402[httpx]" eth-account\nimport os\nfrom eth_account import Account\nfrom x402.clients.httpx import x402HttpxClient\n\naccount = Account.from_key(os.environ["EVM_PRIVATE_KEY"])  # Base wallet holding USDC\nasync with x402HttpxClient(account=account) as client:\n    r = await client.post("' + url + '", json=' + JSON.stringify(ep.body) + ')\n    print(r.status_code, r.json())';
+  return { js, py };
+}
+async function copyText(id, btn) {
+  try { await navigator.clipboard.writeText(document.getElementById(id).textContent); btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1500); } catch (e) { btn.textContent = "Copy failed"; }
+}
+async function inspect402() {
+  const ep = X402_EPS[Number(document.getElementById("x402ep").value) || 0];
+  const btn = document.getElementById("x402Btn");
+  const out = document.getElementById("x402out");
+  btn.disabled = true; out.style.display = "block"; out.innerHTML = "Requesting live HTTP 402 challenge from <code>POST " + ep.path + "</code>…";
+  try {
+    const r = await fetch(ep.path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ep.body) });
+    const hdr = r.headers.get("payment-required");
+    let bodyJson = null; try { bodyJson = await r.json(); } catch (e) {}
+    if (r.status !== 402 || !hdr) { out.innerHTML = '<b>Unexpected response:</b> HTTP ' + r.status + (hdr ? "" : " (no PAYMENT-REQUIRED header)") + '<pre>' + esc(JSON.stringify(bodyJson, null, 2)) + '</pre>'; btn.disabled = false; return; }
+    const d = decodePR(hdr);
+    const a = (d.accepts || [])[0] || {};
+    const amount = a.amount || a.maxAmountRequired || "0";
+    const price = (Number(amount) / 1e6).toFixed(2);
+    const bz = d.extensions && d.extensions.bazaar;
+    const fac = (bodyJson && bodyJson.facilitator) || (d.resource && d.resource.facilitator) || "https://facilitator.payai.network";
+    const row = (k, v) => '<tr><td style="padding:3px 10px 3px 0;color:var(--mut);white-space:nowrap">' + k + '</td><td style="padding:3px 0"><code>' + esc(v == null ? "n/a" : v) + '</code></td></tr>';
+    const sn = x402Snippets(ep);
+    out.innerHTML = '<div style="margin-bottom:8px"><span class="badge WARN">HTTP 402 Payment Required</span><span class="meta">POST ' + ep.path + ' · PAYMENT-REQUIRED header ' + hdr.length + ' bytes</span></div>'
+      + '<table style="font-size:14px;border-collapse:collapse">'
+      + row("x402Version", d.x402Version)
+      + row("price", price + " USDC (" + amount + " atomic units)")
+      + row("scheme", a.scheme)
+      + row("network", a.network)
+      + row("asset", a.asset)
+      + row("payTo", a.payTo)
+      + row("facilitator", fac)
+      + row("maxTimeoutSeconds", a.maxTimeoutSeconds)
+      + row("resource", d.resource && d.resource.url)
+      + row("Bazaar extension", bz ? "present" + (bz.info && bz.info.output && bz.info.output.example ? " (with output example)" : "") : "absent")
+      + '</table>'
+      + '<details open style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Decoded PAYMENT-REQUIRED (x402 v2 JSON)</summary><pre id="x402decoded">' + esc(JSON.stringify(d, null, 2)) + '</pre><button type="button" onclick="copyText(\'x402decoded\', this)">Copy</button></details>'
+      + (bz ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Bazaar discovery schema (extensions.bazaar)</summary><pre>' + esc(JSON.stringify(bz, null, 2)) + '</pre></details>' : '')
+      + '<details style="margin-top:8px" open><summary style="cursor:pointer;font-weight:600">@x402/fetch (JavaScript / TypeScript)</summary><pre id="x402js">' + esc(sn.js) + '</pre><button type="button" onclick="copyText(\'x402js\', this)">Copy</button></details>'
+      + '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Python (x402 + httpx)</summary><pre id="x402py">' + esc(sn.py) + '</pre><button type="button" onclick="copyText(\'x402py\', this)">Copy</button></details>'
+      + '<p style="font-size:13px;color:var(--mut)">Inspection never pays. A paid retry is charged only after the report succeeds (<a href="/x402">x402 guide</a>).</p>';
+  } catch (e) { out.innerHTML = "Inspection failed: " + esc(e.message); }
+  btn.disabled = false;
+}
 </script></body></html>

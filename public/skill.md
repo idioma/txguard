@@ -103,3 +103,7 @@ Google A2A (JSON-RPC 2.0, `message/send` / `SendMessage`) with the A2A x402 exte
 ## v2.19.0 paid-only USD value-at-risk telemetry
 
 Paid `POST /v1/preflight`, `POST /v1/guard-report` and `POST /v1/batch-guard-report` include `usdTelemetry` (live DeFiLlama USD prices, `estimatedValueAtRiskUsd`, `highValueAlert` when >= $500). Free verdicts list `usd_value_at_risk_telemetry` in `upgrade.includes`.
+
+## v2.20.0 A2A tasks/get & tasks/cancel
+
+After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id": "<task.id>"}` (or `{"name": "tasks/<task.id>"}`) to retrieve the stored Task (kept 1 hour). `tasks/cancel` / `CancelTask` cancels an `input-required` task (returns it with `status.state: "canceled"`); terminal tasks return `-32002 Task is not cancelable`; unknown ids return `-32001 Task not found`.

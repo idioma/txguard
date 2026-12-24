@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.19.0";
+const VERSION = "2.20.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3360,7 +3360,7 @@ async function enrichMarketTelemetry(rep) {
   } catch { rep.marketTelemetry = null; rep.marketSignals = []; }
   return rep;
 }
-// ---------- v2.19.0: paid-only live USD value-at-risk & asset delta telemetry (DeFiLlama coins API, keyless) ----------
+// ---------- v2.20.0: paid-only live USD value-at-risk & asset delta telemetry (DeFiLlama coins API, keyless) ----------
 const LLAMA_CHAIN = { ethereum: "ethereum", base: "base", bsc: "bsc", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", avalanche: "avax", gnosis: "xdai", linea: "linea", scroll: "scroll", unichain: "unichain", solana: "solana" };
 const NATIVE_COIN = { ethereum: "coingecko:ethereum", base: "coingecko:ethereum", arbitrum: "coingecko:ethereum", optimism: "coingecko:ethereum", linea: "coingecko:ethereum", scroll: "coingecko:ethereum", unichain: "coingecko:ethereum", bsc: "coingecko:binancecoin", polygon: "coingecko:polygon-ecosystem-token", avalanche: "coingecko:avalanche-2", gnosis: "coingecko:xdai", solana: "coingecko:solana" };
 const NATIVE_SYMBOL = { bsc: "BNB", polygon: "POL", avalanche: "AVAX", gnosis: "xDAI", solana: "SOL" };
@@ -3843,14 +3843,81 @@ async function mcp(env, req, origin, ctx) {
 }
 
 
-function a2aTask(id, skillName, summary, data, contextId, opts = {}) {
+// A2A task store (v2.20.0): completed / input-required task snapshots keyed by task.id, so
+// tasks/get (GetTask) and tasks/cancel (CancelTask) work across requests. KV (TXGUARD_KV, 1h TTL) is
+// primary; a bounded in-memory Map is the fallback when KV is absent or unavailable.
+const A2A_TASK_TTL = 3600;
+const A2A_TASK_MEM_MAX = 500;
+const a2aTaskMem = new Map();
+const a2aTaskKey = (id) => "a2a:task:" + id;
+function a2aMemSet(id, task) {
+  a2aTaskMem.delete(id);
+  a2aTaskMem.set(id, { task, exp: Date.now() + A2A_TASK_TTL * 1000 });
+  while (a2aTaskMem.size > A2A_TASK_MEM_MAX) a2aTaskMem.delete(a2aTaskMem.keys().next().value);
+}
+function a2aMemGet(id) {
+  const e = a2aTaskMem.get(id);
+  if (!e) return null;
+  if (e.exp < Date.now()) { a2aTaskMem.delete(id); return null; }
+  return e.task;
+}
+async function a2aStoreTask(env, task) {
+  if (!task || typeof task.id !== "string") return;
+  a2aMemSet(task.id, task);
+  if (env && env.TXGUARD_KV) {
+    try { await env.TXGUARD_KV.put(a2aTaskKey(task.id), JSON.stringify(task), { expirationTtl: A2A_TASK_TTL }); } catch {}
+  }
+}
+async function a2aLoadTask(env, id) {
+  if (typeof id !== "string" || !id || id.length > 200) return null;
+  if (env && env.TXGUARD_KV) {
+    try { const v = await env.TXGUARD_KV.get(a2aTaskKey(id)); if (v) return JSON.parse(v); } catch {}
+  }
+  return a2aMemGet(id);
+}
+const A2A_TERMINAL_STATES = new Set(["completed", "failed", "canceled", "rejected"]);
+const a2aNormState = (st) => String(st || "").toLowerCase().replace(/^task_state_/, "").replace(/_/g, "-");
+function a2aTaskIdParam(params) {
+  const p = params && typeof params === "object" ? params : {};
+  if (typeof p.id === "string" && p.id) return p.id;
+  if (typeof p.name === "string" && p.name) return p.name.replace(/^tasks\//, "");
+  if (typeof p.taskId === "string" && p.taskId) return p.taskId;
+  return null;
+}
+async function a2aTaskLookup(env, m) {
+  const id = m.id ?? null;
+  const tid = a2aTaskIdParam(m.params);
+  if (!tid) return { error: J({ jsonrpc: "2.0", id, error: { code: -32602, message: "params.id (or params.name 'tasks/<id>') is required" } }) };
+  const task = await a2aLoadTask(env, tid);
+  if (!task) return { error: J({ jsonrpc: "2.0", id, error: { code: -32001, message: "Task not found", data: { taskId: tid } } }) };
+  return { tid, task };
+}
+async function a2aGetTask(env, m) {
+  const r = await a2aTaskLookup(env, m);
+  if (r.error) return r.error;
+  let task = r.task;
+  const hl = m.params && m.params.historyLength;
+  if (hl === 0 && Array.isArray(task.history)) task = { ...task, history: [] };
+  return J({ jsonrpc: "2.0", id: m.id ?? null, result: task });
+}
+async function a2aCancelTask(env, m) {
+  const r = await a2aTaskLookup(env, m);
+  if (r.error) return r.error;
+  const task = r.task;
+  const state = a2aNormState(task.status && task.status.state);
+  if (A2A_TERMINAL_STATES.has(state)) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32002, message: "Task is not cancelable", data: { taskId: r.tid, state } } });
+  }
+  const canceled = { ...task, status: { ...(task.status || {}), state: "canceled", timestamp: new Date().toISOString() } };
+  await a2aStoreTask(env, canceled);
+  return J({ jsonrpc: "2.0", id: m.id ?? null, result: canceled });
+}
+
+async function a2aTask(env, id, skillName, summary, data, contextId, opts = {}) {
   const tid = "task_" + crypto.randomUUID();
   const cid = contextId || ("ctx_" + crypto.randomUUID());
   const mid = "msg_" + crypto.randomUUID();
-  return J({
-    jsonrpc: "2.0",
-    id: id ?? null,
-    result: {
+  const task = {
       kind: "task",
       id: tid,
       contextId: cid,
@@ -3875,8 +3942,9 @@ function a2aTask(id, skillName, summary, data, contextId, opts = {}) {
           parts: [{ kind: "data", data }],
         },
       ],
-    },
-  });
+  };
+  await a2aStoreTask(env, task);
+  return J({ jsonrpc: "2.0", id: id ?? null, result: task });
 }
 
 async function a2a(env, req, origin, ctx) {
@@ -3891,6 +3959,8 @@ async function a2a(env, req, origin, ctx) {
     const card = await r.json();
     return J({ jsonrpc: "2.0", id: m.id ?? null, result: card });
   }
+  if (method === "tasks/get" || method === "GetTask") return await a2aGetTask(env, m);
+  if (method === "tasks/cancel" || method === "CancelTask") return await a2aCancelTask(env, m);
   if (method !== "message/send" && method !== "SendMessage") {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32601, message: "method not found: " + method } }, 200);
   }
@@ -3933,13 +4003,13 @@ async function a2a(env, req, origin, ctx) {
           await signReport(env, origin, "token-check", input, out);
           bg(ctx, countCheck(env, req, "token", out.verdict, false));
           const summary = `TxGuard token_check (${chain} ${evmAddr[0]}): ${out.verdict} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasonCodes || []).join(", ")}`;
-          return a2aTask(m.id, "token_check", summary, out, contextId);
+          return a2aTask(env, m.id, "token_check", summary, out, contextId);
         }
         const input = { chain, address: evmAddr[0] };
         const out = await addressCheck(input);
         await signReport(env, origin, "address-check", input, out);
         const summary = `TxGuard address_check (${chain} ${evmAddr[0]}): ${out.verdict} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
-        return a2aTask(m.id, "address_check", summary, out, contextId);
+        return a2aTask(env, m.id, "address_check", summary, out, contextId);
       } catch (e) {
         return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: String(e.message || e) } }, 200);
       }
@@ -3955,7 +4025,7 @@ async function a2a(env, req, origin, ctx) {
       exampleDataPart: { skill: "tx_verdict", chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x2222222222222222222222222222222222222222", value: "0x0", data: "0x" },
       docs: origin + "/docs",
     };
-    return a2aTask(m.id, "txguard_help", "TxGuard A2A firewall is online. Send a structured JSON data part (tx_verdict, wallet_guard, batch_wallet_guard, token_check, typed_data_check, x402_check, or address_check) to receive an EIP-191 signed verdict.", help, contextId);
+    return a2aTask(env, m.id, "txguard_help", "TxGuard A2A firewall is online. Send a structured JSON data part (tx_verdict, wallet_guard, batch_wallet_guard, token_check, typed_data_check, x402_check, or address_check) to receive an EIP-191 signed verdict.", help, contextId);
   }
 
   const rawSkill = String(dataPart.skill || dataPart.tool || dataPart.action || "").trim().toLowerCase().replace(/-/g, "_");
@@ -4052,7 +4122,7 @@ async function a2a(env, req, origin, ctx) {
     const taskOpts = out.payment_required
       ? { state: "input-required", messageMetadata: { "x402.payment.status": "payment-required", "x402.payment.required": out.paymentRequired } }
       : (out?.billing?.settlement ? { state: "completed", messageMetadata: { "x402.payment.status": "payment-completed", "x402.payment.receipts": [out.billing.settlement] } } : {});
-    return a2aTask(m.id, skill, summary, out, contextId, taskOpts);
+    return a2aTask(env, m.id, skill, summary, out, contextId, taskOpts);
   } catch (e) {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: e instanceof Bad ? -32602 : -32603, message: String(e.message || e) } }, 200);
   }
@@ -4066,7 +4136,7 @@ export default {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
       if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
-      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", agentToolsVerify: "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
+      if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", agentToolsVerify: "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "tasks/get", "GetTask", "tasks/cancel", "CancelTask", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }

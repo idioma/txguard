@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.19.0"));
+    assert.ok(body.includes("TxGuard 2.20.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.19.0");
+    assert.equal(j.version, "2.20.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.19.0");
+    assert.equal(card.version, "2.20.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.19.0");
+    assert.equal(j.serverInfo.version, "2.20.0");
     assert.equal(j.tools.length, 15);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.19.0");
+    assert.equal(h.version, "2.20.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.19.0");
+    assert.equal(info.version, "2.20.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.19.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.20.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.19.0");
+    assert.equal(spec.info.version, "2.20.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5021,7 +5021,7 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.19.0");
+    assert.equal(j.version, "2.20.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.equal(j.endpoints.length, 8);
@@ -5119,7 +5119,7 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.19.0");
+    assert.equal(card.version, "2.20.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
     assert.equal(card.skills.length, 15);
@@ -5441,7 +5441,7 @@ describe("v2.18.0 paid x402 merchant forensic report & DEX market telemetry", ()
   });
 });
 
-describe("v2.19.0 paid-only USD value-at-risk telemetry (usdTelemetry)", () => {
+describe("v2.20.0 paid-only USD value-at-risk telemetry (usdTelemetry)", () => {
   const PAY = Buffer.from(JSON.stringify({ x402Version: 2, payload: {} })).toString("base64");
   const llamaCalls = [];
   const simMock = (llama, { logs = [] } = {}) => (url, { bodyJson }) => {
@@ -5586,5 +5586,112 @@ describe("v2.19.0 paid-only USD value-at-risk telemetry (usdTelemetry)", () => {
     assert.ok(ak.includes("paidFetch"));
     const v = fs.readFileSync("public/verify.html", "utf8");
     for (const p of ["/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report", "/v1/x402-report"]) assert.ok(v.includes(p), p);
+  });
+});
+
+describe("v2.20.0 A2A tasks/get (GetTask) & tasks/cancel (CancelTask)", () => {
+  const rpc = async (method, params, env, id = 1) => {
+    const r = await callWorker("/a2a", { method: "POST", body: { jsonrpc: "2.0", id, method, params }, ...(env ? { env } : {}) });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+  const sendFree = (env) => rpc("message/send", { message: { role: "user", messageId: "m-get", parts: [{ kind: "text", text: "hello, what can you do?" }] } }, env);
+  const sendPaid = (env) => rpc("message/send", { message: { role: "user", messageId: "m-paid", parts: [{ kind: "data", data: { skill: "address_report", chain: "base", address: USDC_BASE } }] } }, env);
+
+  it("message/send -> tasks/get & GetTask roundtrip returns the stored completed task (KV + TTL 3600)", async () => {
+    const puts = [];
+    const kvStore = new Map();
+    const env = makeEnv({ TXGUARD_KV: { async get(k) { return kvStore.get(k) ?? null; }, async put(k, v, o) { kvStore.set(k, String(v)); puts.push([k, o]); } } });
+    const sent = await sendFree(env);
+    assert.equal(sent.result.kind, "task");
+    assert.equal(sent.result.status.state, "completed");
+    const tid = sent.result.id;
+    assert.ok(puts.some(([k, o]) => k === "a2a:task:" + tid && o && o.expirationTtl === 3600), "task stored in KV with expirationTtl 3600");
+    for (const method of ["tasks/get", "GetTask"]) {
+      const g = await rpc(method, { id: tid }, env, "g-" + method);
+      assert.equal(g.error, undefined, JSON.stringify(g));
+      assert.equal(g.id, "g-" + method);
+      assert.deepEqual(g.result, sent.result);
+    }
+    // A2A v1 resource name form
+    const byName = await rpc("GetTask", { name: "tasks/" + tid }, env);
+    assert.deepEqual(byName.result, sent.result);
+    // KV-only read (fresh isolate simulation): drop nothing, but read from KV copy
+    assert.ok(kvStore.has("a2a:task:" + tid));
+  });
+
+  it("works without KV binding via bounded in-memory fallback", async () => {
+    const env = makeEnv({ TXGUARD_KV: undefined });
+    const sent = await sendFree(env);
+    const g = await rpc("tasks/get", { id: sent.result.id }, env);
+    assert.deepEqual(g.result, sent.result);
+  });
+
+  it("unknown task id returns A2A -32001 Task not found (not -32601); missing id returns -32602", async () => {
+    for (const method of ["tasks/get", "GetTask", "tasks/cancel", "CancelTask"]) {
+      const g = await rpc(method, { id: "task_does_not_exist_" + method });
+      assert.equal(g.result, undefined);
+      assert.equal(g.error.code, -32001, method);
+      assert.equal(g.error.message, "Task not found");
+    }
+    const miss = await rpc("tasks/get", {});
+    assert.equal(miss.error.code, -32602);
+    const unk = await rpc("unknown/method", {});
+    assert.equal(unk.error.code, -32601);
+  });
+
+  it("tasks/cancel & CancelTask on completed task return -32002 Task is not cancelable", async () => {
+    const env = makeEnv();
+    const sent = await sendFree(env);
+    for (const method of ["tasks/cancel", "CancelTask"]) {
+      const c = await rpc(method, { id: sent.result.id }, env);
+      assert.equal(c.error?.code, -32002, method + " " + JSON.stringify(c));
+      assert.equal(c.error.message, "Task is not cancelable");
+    }
+    const g = await rpc("tasks/get", { id: sent.result.id }, env);
+    assert.equal(g.result.status.state, "completed");
+  });
+
+  it("tasks/cancel & CancelTask on input-required task transition it to canceled and persist", async () => {
+    for (const method of ["tasks/cancel", "CancelTask"]) {
+      const env = makeEnv();
+      const sent = await sendPaid(env);
+      assert.equal(sent.result.status.state, "input-required", JSON.stringify(sent).slice(0, 300));
+      const tid = sent.result.id;
+      const before = await rpc("GetTask", { id: tid }, env);
+      assert.equal(before.result.status.state, "input-required");
+      const c = await rpc(method, { id: tid }, env);
+      assert.equal(c.error, undefined, JSON.stringify(c));
+      assert.equal(c.result.id, tid);
+      assert.equal(c.result.status.state, "canceled");
+      assert.deepEqual(c.result.artifacts, sent.result.artifacts);
+      const after = await rpc("tasks/get", { id: tid }, env);
+      assert.equal(after.result.status.state, "canceled");
+      // canceled is terminal -> second cancel is -32002
+      const again = await rpc("tasks/cancel", { id: tid }, env);
+      assert.equal(again.error?.code, -32002);
+    }
+  });
+
+  it("GET /a2a discovery lists tasks/get, GetTask, tasks/cancel, CancelTask", async () => {
+    const j = await (await callWorker("/a2a")).json();
+    for (const m of ["tasks/get", "GetTask", "tasks/cancel", "CancelTask"]) assert.ok(j.methods.includes(m), m);
+  });
+});
+
+describe("v2.20.0 /try Paid x402 Challenge Inspector & playground repair", () => {
+  it("public/try.html has the inspector for all 8 paid endpoints and valid inline JavaScript", async () => {
+    const fs = await import("node:fs");
+    const html = fs.readFileSync("public/try.html", "utf8");
+    assert.ok(html.includes("Paid x402 Challenge Inspector"));
+    assert.ok(html.includes("Inspect Live 402 Challenge"));
+    for (const p of ["/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report", "/v1/x402-report"]) assert.ok(html.includes('<option value="') && html.includes("POST " + p + " ("), p);
+    assert.ok(html.includes("@x402/fetch") && html.includes("x402HttpxClient"));
+    assert.equal(html.split("</html>").length, 2, "exactly one </html>");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.equal(scripts.length, 1);
+    assert.ok(html.trimEnd().endsWith("</script></body></html>"));
+    // throws SyntaxError if the inline script is broken
+    new Function(scripts[0]);
   });
 });
