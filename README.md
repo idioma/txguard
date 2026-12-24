@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.17.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.18.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -23,6 +23,7 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/preflight` | **0.01 USDC on Base via [x402](https://x402.org)** (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`) — full signed report; charged only after the report is produced |
 | `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
 | `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
+| `POST /v1/x402-report` | **0.01 USDC** (x402, Base) paid x402 merchant forensic report: audits a merchant `PaymentRequired` challenge (provided as `paymentRequired` / `challenge` / `accepts` / base64 `paymentRequiredHeader`, or captured live from an SSRF-protected HTTPS `url`): on-chain `payTo` inspection (EOA/contract/proxy, balance, txCount), official USDC asset verification, Bazaar discovery compliance, optional EIP-3009 authorization check, EIP-191 receipt. MCP `x402_report`, A2A `x402_report`. Free `/v1/x402-check` advertises it via `upgrade` + `X-TxGuard-Upgrade-x402` |
 | `POST /v1/x402-check` | **free**, signed check of an x402 payment authorization (EIP-3009 or Permit2) against the expected quote (recipient, amount, asset, network, window, nonce, signature) |
 | `POST /v1/typed-data-check` | **free**, EIP-712 Signature Firewall (Permit, Permit2, PermitBatch, Seaport, EIP-3009, Gnosis Safe `SafeTx`, ERC-7683 intents, Hyperliquid, Polymarket) |
 | `POST /v1/address-check` | **free**, EVM (6 chains) + Solana address/contract/proxy/burn/SELFDESTRUCT inspector |
@@ -155,3 +156,8 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.18.0 — paid x402 merchant forensic report & DEX market telemetry
+
+- New 8th paid endpoint `POST /v1/x402-report` ($0.01 USDC on Base), MCP tool `x402_report` (15th tool) and A2A skill `x402_report`.
+- Paid `POST /v1/token-verdict` and `POST /v1/batch-token-verdict` now include paid-only `marketTelemetry` (DexScreener: top-liquidity pair, priceUsd, liquidityUsd, volume24hUsd, fdvUsd, pairAgeHours, txns24h) and `marketSignals` (very low liquidity < $5k, pair younger than 24h, zero sells vs active buys). Informational: they do not change the verdict. Free `/v1/token-check` is unchanged.

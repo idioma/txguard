@@ -32,7 +32,7 @@ https://txguard.aiutino-sfida.workers.dev/mcp
 - **OpenClaw:** add the same remote URL as an MCP server (`url: https://txguard.aiutino-sfida.workers.dev/mcp`, transport `streamable-http`), or install this file as a skill.
 - **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
 
-14 MCP tools: 7 free verdict tools and 7 paid x402 forensic report tools.
+15 MCP tools: 7 free verdict tools and 8 paid x402 forensic report tools.
 
 ## Free verdicts (no payment, no key)
 
@@ -69,6 +69,7 @@ Full signed reports with asset changes, approvals, sell-back honeypot tests, dec
 | Wallet guard report | `POST /v1/guard-report` | 0.01 USDC |
 | Batch token report (1-5 tokens) | `POST /v1/batch-token-verdict` | 0.03 USDC |
 | Batch guard report | `POST /v1/batch-guard-report` | 0.03 USDC |
+| x402 merchant forensic report | `POST /v1/x402-report` | 0.01 USDC |
 
 Any x402 client (`@x402/fetch`, `x402-fetch`) can pay automatically:
 

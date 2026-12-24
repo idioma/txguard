@@ -38,7 +38,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
-    <h3>Option A — Remote Streamable HTTP (no install, 14 MCP tools)</h3>
+    <h3>Option A — Remote Streamable HTTP (no install, 15 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
@@ -112,6 +112,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
     <tr><td><code>POST /v1/address-report</code></td><td>$0.01</td><td>Full signed EVM/Solana address &amp; contract forensics (bytecode, proxy, live owner/paused/admin probes, balance)</td></tr>
     <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
+    <tr><td><code>POST /v1/x402-report</code></td><td>$0.01</td><td>Full signed x402 merchant forensic report (payTo on-chain inspection, official USDC verification, Bazaar discovery audit, optional live HTTPS 402 probe)</td></tr>
   </table>
   <div class="card" style="margin-top:14px">
     <h3>What $0.01 USDC buys vs. Free Verdicts</h3>
@@ -192,7 +193,7 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
   </div>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 2.17.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 2.18.0 (MIT) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

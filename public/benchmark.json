@@ -160,7 +160,7 @@
     },
     {
       "feature": "Interfaces",
-      "txguard": "HTTP JSON, MCP (/mcp, 14 tools), A2A (/a2a), OpenAPI, llms.txt",
+      "txguard": "HTTP JSON, MCP (/mcp, 15 tools), A2A (/a2a), OpenAPI, llms.txt",
       "token_verdict": "HTTP JSON (x402), AgentCash"
     },
     {

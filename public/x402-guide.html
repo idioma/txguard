@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TxGuard x402 — Pay-Per-Call Forensic Security Reports ($0.01 USDC on Base)</title>
-<meta name="description" content="Integrate TxGuard paid x402 forensic reports in 1 command. 7 paid endpoints on Base USDC (eip155:8453), pay-after-success guarantee, EIP-191 signed audit receipts, Verified Provider on x402-trust.com.">
+<meta name="description" content="Integrate TxGuard paid x402 forensic reports in 1 command. 8 paid endpoints on Base USDC (eip155:8453), pay-after-success guarantee, EIP-191 signed audit receipts, Verified Provider on x402-trust.com.">
 <meta name="theme-color" content="#107850">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -90,6 +90,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(
       <tr><td><code>POST /v1/typed-data-report</code></td><td><code>typed_data_report</code></td><td>$0.01</td><td>Full EIP-712 signature forensics (Permit, Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, lending)</td></tr>
       <tr><td><code>POST /v1/batch-token-verdict</code></td><td><code>batch_token_verdict</code></td><td>$0.03</td><td>Parallel honeypot &amp; hidden-tax forensic reports for 1–5 tokens in one call</td></tr>
       <tr><td><code>POST /v1/batch-guard-report</code></td><td><code>batch_guard_report</code></td><td>$0.03</td><td>Parallel policy &amp; simulation forensic bundle report for 1–5 EVM/Solana transactions</td></tr>
+      <tr><td><code>POST /v1/x402-report</code></td><td><code>x402_report</code></td><td>$0.01</td><td>x402 merchant forensic audit: live payTo inspection, official USDC verification, Bazaar discovery compliance</td></tr>
     </tbody>
   </table>
   <p><strong>Payment details:</strong> Network <code>eip155:8453</code> (Base) · Asset <code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code> (USDC) · Recipient <code>0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60</code> · Facilitator <code>https://facilitator.payai.network</code> · Supports x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) and v1 (<code>X-PAYMENT</code>).</p>
@@ -164,7 +165,7 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
     </div>
   </div>
   <h2>Live HTTP 402 Challenge Inspector</h2>
-  <p>Inspect the real x402 v2 <code>PAYMENT-REQUIRED</code> header returned by any of our 7 paid endpoints right now (free, no wallet needed):</p>
+  <p>Inspect the real x402 v2 <code>PAYMENT-REQUIRED</code> header returned by any of our 8 paid endpoints right now (free, no wallet needed):</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">
     <select id="epSel" style="padding:7px 10px;border:1px solid var(--line);border-radius:4px;font-size:14px">
       <option value="/v1/preflight">POST /v1/preflight ($0.01)</option>
@@ -174,6 +175,7 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
       <option value="/v1/typed-data-report">POST /v1/typed-data-report ($0.01)</option>
       <option value="/v1/batch-token-verdict">POST /v1/batch-token-verdict ($0.03)</option>
       <option value="/v1/batch-guard-report">POST /v1/batch-guard-report ($0.03)</option>
+      <option value="/v1/x402-report">POST /v1/x402-report ($0.01)</option>
     </select>
     <button id="probeBtn" type="button" style="padding:7px 14px;background:var(--g);color:#fff;border:0;border-radius:4px;font-weight:600;cursor:pointer">Probe Live 402</button>
     <span id="probeMeta" style="font-size:13px;color:var(--mut)"></span>

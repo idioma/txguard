@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **14 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 6 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report` at 0.01 USDC; `batch_guard_report` at 0.03 USDC on Base).
+- **15 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report` at 0.01 USDC; `batch_guard_report` at 0.03 USDC on Base).
 - **A2A JSON-RPC 2.0 endpoint:** `https://txguard.aiutino-sfida.workers.dev/a2a` (Agent Card at `/.well-known/agent-card.json`).
 - **No API key required.** Every free response includes a machine-readable `upgrade` object pointing to its paid x402 forensic report.
 

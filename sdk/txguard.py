@@ -31,7 +31,7 @@ class TxGuardClient:
         self.paid_post = paid_post
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.17.0"}
+        req_headers = {"accept": "application/json", "user-agent": "txguard-py/2.18.0"}
         if headers:
             req_headers.update(headers)
         req = urllib.request.Request(self.base_url + path, headers=req_headers, method="GET")
@@ -188,6 +188,9 @@ class TxGuardClient:
         if policy is not None:
             payload["policy"] = policy
         return self._post_paid("/v1/batch-guard-report", payload, paid_post=paid_post, payment=payment)
+
+    def x402_report(self, payload: Dict[str, Any], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
+        return self._post_paid("/v1/x402-report", payload, paid_post=paid_post, payment=payment)
 
     def guard_and_escalate(
         self,

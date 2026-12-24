@@ -958,7 +958,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 14);
+    assert.equal(names.length, 15);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
@@ -1072,7 +1072,7 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.match(sdkR.headers.get("content-type"), /javascript/);
     assert.equal(x402R.status, 200);
     const x = await x402R.json();
-    assert.equal(x.resources.length, 7);
+    assert.equal(x.resources.length, 8);
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.17.0"));
+    assert.ok(body.includes("TxGuard 2.18.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1941,8 +1941,8 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/.well-known/x402");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.resources.length, 7);
-    assert.equal(j.endpoints.length, 7);
+    assert.equal(j.resources.length, 8);
+    assert.equal(j.endpoints.length, 8);
     for (const ep of j.endpoints) {
       assert.equal(ep.mimeType, "application/json");
       assert.ok(ep.description.length > 15);
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.17.0");
+    assert.equal(j.version, "2.18.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.17.0");
+    assert.equal(card.version, "2.18.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2185,7 +2185,7 @@ describe("v1.6.2 MCP parity, Streamable HTTP 405 & OpenAPI completeness", () => 
     assert.equal(r.status, 405);
     assert.equal(r.headers.get("allow"), "POST, OPTIONS");
     const j = await r.json();
-    assert.equal(j.tools, 14);
+    assert.equal(j.tools, 15);
     assert.ok(j.endpoint.endsWith("/mcp"));
   });
 
@@ -2198,7 +2198,7 @@ describe("v1.6.2 MCP parity, Streamable HTTP 405 & OpenAPI completeness", () => 
     assert.equal(r.status, 200);
     const j = await r.json();
     const names = j.result.tools.map((t) => t.name);
-    assert.equal(names.length, 14);
+    assert.equal(names.length, 15);
     assert.ok(names.includes("guard_report"));
     assert.ok(names.includes("batch_guard_report"));
     assert.ok(j.result.tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === false));
@@ -2232,8 +2232,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     const r = await callWorker("/.well-known/x402.json");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.resources.length, 7);
-    assert.equal(j.endpoints.length, 7);
+    assert.equal(j.resources.length, 8);
+    assert.equal(j.endpoints.length, 8);
   });
 
   it("GET /.well-known/mcp/server-card.json serves SEP-1649 MCP Server Card with 13 tools", async () => {
@@ -2241,8 +2241,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.17.0");
-    assert.equal(j.tools.length, 14);
+    assert.equal(j.serverInfo.version, "2.18.0");
+    assert.equal(j.tools.length, 15);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
 
@@ -2252,8 +2252,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     const j = await r.json();
     assert.ok(j.chains.includes("solana"));
     assert.equal(j.chains.length, 11);
-    assert.equal(j.resources.length, 7);
-    assert.equal(j.endpoints.paid.length, 7);
+    assert.equal(j.resources.length, 8);
+    assert.equal(j.endpoints.paid.length, 8);
     assert.equal(j.endpoints.free.length, 7);
   });
 });
@@ -2364,11 +2364,11 @@ describe("v1.6.9 public benchmark & comparison consistency", () => {
     const bj = JSON.parse(readFileSync("public/benchmark.json", "utf8"));
     const iface = bj.featureComparison.find((f) => f.feature === "Interfaces");
     const lat = bj.featureComparison.find((f) => f.feature.startsWith("Median latency"));
-    assert.ok(iface && iface.txguard.includes("14 tools"), "Interfaces should report 13 MCP tools");
+    assert.ok(iface && iface.txguard.includes("15 tools"), "Interfaces should report 13 MCP tools");
     assert.ok(lat && lat.txguard === bj.txguardSummary.medianLatencyMs + " ms", "featureComparison median latency should match txguardSummary");
     const idx = readFileSync("public/index.html", "utf8");
     assert.ok(!idx.includes("MCP (4 tools)"), "index.html must not report stale 4 tools");
-    assert.ok(idx.includes("14 tools"), "index.html should report 13 tools");
+    assert.ok(idx.includes("15 tools"), "index.html should report 13 tools");
   });
 });
 
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.17.0");
+    assert.equal(h.version, "2.18.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.17.0");
+    assert.equal(info.version, "2.18.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2634,7 +2634,7 @@ describe("v1.7.3 normGuard flat-tx ergonomics, expanded ADMIN_SELECTORS & llms.t
   it("public/llms.txt lists all 13 MCP tools, /.well-known/x402.json, and SafeTx", async () => {
     const fs = await import("node:fs");
     const txt = fs.readFileSync("public/llms.txt", "utf8");
-    assert.ok(txt.includes("14 tools"));
+    assert.ok(txt.includes("15 tools"));
     assert.ok(txt.includes("/.well-known/x402.json"));
     assert.ok(txt.includes("SafeTx"));
   });
@@ -2909,7 +2909,7 @@ describe("v1.8.0 machine-readable x402 upgrade hints", () => {
     const r = await worker.fetch(new Request("https://txguard.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.ok(j.result.instructions.includes("14 pre-sign"));
+    assert.ok(j.result.instructions.includes("15 pre-sign"));
     assert.ok(j.result.instructions.includes("upgrade object"));
   });
 });
@@ -2927,7 +2927,7 @@ describe("v1.8.1 agent framework adapters & install docs", () => {
   });
   it("public/llms-install.md and public/docs.html are aligned on 13 MCP tools and framework adapters", () => {
     const inst = readFileSync("public/llms-install.md", "utf8");
-    assert.ok(inst.includes("14 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
+    assert.ok(inst.includes("15 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
     const docs = readFileSync("public/docs.html", "utf8");
     assert.ok(docs.includes("Vercel AI SDK") && docs.includes("OpenAI Agents SDK"));
   });
@@ -3163,7 +3163,7 @@ describe("v1.9.1 burn verifyingContract & /.well-known/x402.json payment metadat
     assert.equal(j.payTo, PAY_TO);
     assert.equal(j.networkId, "eip155:8453");
     assert.ok(j.pricingCatalog.endsWith("/v1/pricing"));
-    assert.equal(j.endpoints.length, 7);
+    assert.equal(j.endpoints.length, 8);
   });
   it("AgentKit and LangChain adapters expose x402 escalation helpers", () => {
     const akSrc = readFileSync(new URL("../examples/agentkit-policy-guard.mjs", import.meta.url), "utf8");
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.17.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.18.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4028,9 +4028,9 @@ describe("v2.1.6 Paid /v1/address-report x402 route & address_report MCP tool", 
     const pj = await pRes.json();
     const xj = await xRes.json();
     assert.ok(pj.paidEndpoints.some((e) => e.path === "/v1/address-report"));
-    assert.equal(pj.paidEndpoints.length, 7);
+    assert.equal(pj.paidEndpoints.length, 8);
     assert.ok(xj.resources.some((u) => u.endsWith("/v1/address-report")));
-    assert.equal(xj.endpoints.length, 7);
+    assert.equal(xj.endpoints.length, 8);
   });
 });
 
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.17.0");
+    assert.equal(spec.info.version, "2.18.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5021,10 +5021,10 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.17.0");
+    assert.equal(j.version, "2.18.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
-    assert.equal(j.endpoints.length, 7);
+    assert.equal(j.endpoints.length, 8);
   });
 });
 
@@ -5068,7 +5068,7 @@ describe("v2.14.0 HTTP x402 upgrade discovery headers & /.well-known/x402 facili
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.ok(j.x402Guide.endsWith("/x402"));
     assert.ok(j.verifiedDirectories?.x402Trust?.includes("x402-trust.com"));
-    assert.equal(j.resources.length, 7);
+    assert.equal(j.resources.length, 8);
   });
 
   it("attaches X-TxGuard-Upgrade-x402 and Link rel=payment headers on free verdict responses", async () => {
@@ -5115,14 +5115,14 @@ describe("v2.15.0 MCP txguard://x402-quickstart resource, OpenAPI externalDocs &
 });
 
 
-describe("v2.17.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperability", () => {
+describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperability", () => {
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.17.0");
+    assert.equal(card.version, "2.18.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
-    assert.equal(card.skills.length, 14);
+    assert.equal(card.skills.length, 15);
     for (const id of ["address_report", "guard_report", "batch_guard_report"]) {
       assert.ok(ids.has(id), "missing skill " + id);
     }
@@ -5177,7 +5177,7 @@ describe("v2.17.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   });
 });
 
-describe("v2.17.0 per-endpoint Bazaar output examples, skill.md & paid framework examples", () => {
+describe("v2.18.0 per-endpoint Bazaar output examples, skill.md & paid framework examples", () => {
   const paidPaths = ["/v1/preflight", "/v1/token-verdict", "/v1/address-report", "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-token-verdict", "/v1/batch-guard-report"];
   it("all 7 paid endpoints return tailored bazaar output examples, service metadata and PAYMENT-REQUIRED < 3500 bytes", async () => {
     const seen = new Set();
@@ -5238,5 +5238,205 @@ describe("v2.17.0 per-endpoint Bazaar output examples, skill.md & paid framework
     assert.ok(oa.includes("txguard_paid_token_report") && oa.includes("paid_post") && oa.includes("txguard_guard_wallet"));
     const cr = fs.readFileSync("examples/crewai-tool.py", "utf8");
     assert.ok(cr.includes("TxGuardPaidTokenReportTool") && cr.includes("paid_post") && cr.includes("TxGuardTxTool"));
+  });
+});
+
+describe("v2.18.0 paid x402 merchant forensic report & DEX market telemetry", () => {
+  const CHALLENGE = { x402Version: 2, resource: { url: "https://merchant.example/api" }, accepts: [{ scheme: "exact", network: "eip155:8453", amount: "10000", asset: USDC_BASE, payTo: PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } }], extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST" }, output: { type: "json", example: {} } }, schema: {} } } };
+  const rpcMock = (extra) => (url, ctx) => {
+    if (extra) { const e = extra(url, ctx); if (e !== undefined) return e; }
+    if (url.includes("facilitator.payai.network/verify")) return { isValid: true, payer: WALLET };
+    if (url.includes("facilitator.payai.network/settle")) return { success: true, transaction: "0xabc", network: "eip155:8453", payer: WALLET };
+    const { bodyJson } = ctx;
+    if (Array.isArray(bodyJson)) return bodyJson.map((q) => ({ jsonrpc: "2.0", id: q.id, result: q.method === "eth_getCode" ? "0x" : q.method === "eth_getBalance" ? "0x10" : "0x5" }));
+    if (bodyJson?.method === "eth_getBalance") return { jsonrpc: "2.0", id: 1, result: "0x10" };
+    if (bodyJson?.method === "eth_getTransactionCount") return { jsonrpc: "2.0", id: 1, result: "0x5" };
+    if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: String(bodyJson.params?.[0]).toLowerCase() === USDC_BASE.toLowerCase() ? "0x6080604052" : "0x" };
+    return { jsonrpc: "2.0", id: 1, result: "0x" };
+  };
+  const PAY = Buffer.from(JSON.stringify({ x402Version: 2, payload: {} })).toString("base64");
+  const report = async (body) => {
+    const r = await callWorker("/v1/x402-report", { method: "POST", body, headers: { "PAYMENT-SIGNATURE": PAY } });
+    return { status: r.status, j: await r.json() };
+  };
+
+  it("POST/GET /v1/x402-report without payment returns HTTP 402 with x402 v2 PAYMENT-REQUIRED < 3500 bytes and merchant-forensics tags", async () => {
+    for (const method of ["POST", "GET"]) {
+      const r = await callWorker("/v1/x402-report", method === "POST" ? { method, body: {} } : { method });
+      assert.equal(r.status, 402);
+      const hdr = r.headers.get("PAYMENT-REQUIRED");
+      assert.ok(hdr && hdr.length < 3500, "len " + (hdr || "").length);
+      const pr = JSON.parse(Buffer.from(hdr, "base64").toString("utf8"));
+      assert.equal(pr.x402Version, 2);
+      assert.equal(pr.accepts[0].amount, "10000");
+      assert.equal(pr.accepts[0].network, "eip155:8453");
+      assert.deepEqual(pr.resource.tags, ["security", "x402", "payment-audit", "merchant-forensics", "base"]);
+      assert.equal(pr.resource.serviceName, "TxGuard");
+      assert.ok(pr.resource.iconUrl.endsWith("/logo.png"));
+      assert.equal(pr.extensions.bazaar.info.output.example.kind, "x402-report");
+    }
+  });
+
+  it("paid /v1/x402-report audits a provided challenge: payTo inspection, official USDC, Bazaar compliance, signed receipt", async () => {
+    mockFetch(rpcMock());
+    const { status, j } = await report({ paymentRequired: CHALLENGE });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.kind, "x402-report");
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.acceptsCount, 1);
+    assert.equal(j.accepts[0].payToInspection.accountType, "eoa");
+    assert.equal(j.accepts[0].payToInspection.txCount, 5);
+    assert.equal(j.accepts[0].assetVerification.status, "official_usdc");
+    assert.equal(j.bazaarDiscovery.discoverable, true);
+    assert.equal(j.bazaarDiscovery.hasBazaarExtension, true);
+    assert.ok(j.attestation && j.attestation.signature && j.attestation.kind === "x402-report");
+    assert.equal(j.billing.paid, true);
+    const b64c = Buffer.from(JSON.stringify(CHALLENGE)).toString("base64");
+    const r2 = await report({ paymentRequiredHeader: b64c });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.j.accepts[0].assetVerification.officialUsdc, true);
+    const r3 = await report({ accepts: CHALLENGE.accepts });
+    assert.equal(r3.status, 200);
+  });
+
+  it("paid /v1/x402-report BLOCKs a spoofed USDC-like asset and flags missing Bazaar metadata", async () => {
+    mockFetch(rpcMock((url, { bodyJson }) => {
+      if (bodyJson?.method === "eth_call" && String(bodyJson.params?.[0]?.data).startsWith("0x95d89b41")) return { jsonrpc: "2.0", id: 1, result: "0x" + "0".repeat(62) + "20" + "0".repeat(62) + "04" + Buffer.from("USDC").toString("hex") + "0".repeat(56) };
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x6080" };
+      return undefined;
+    }));
+    const ch = { x402Version: 1, accepts: [{ scheme: "exact", network: "base", maxAmountRequired: "10000", asset: TOKEN_ADDR, payTo: PAY_TO, extra: { name: "USD Coin", version: "2" } }] };
+    const { status, j } = await report({ challenge: ch });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.verdict, "BLOCK");
+    assert.ok(j.reasonCodes.includes("X402R_ASSET_SPOOFED_USDC"));
+    assert.equal(j.bazaarDiscovery.discoverable, false);
+  });
+
+  it("x402-report SSRF guard rejects http, localhost, private & link-local IPs before charging; invalid input returns 400 uncharged", async () => {
+    mockFetch(rpcMock());
+    for (const url of ["http://example.com/api", "https://localhost/x", "https://127.0.0.1/", "https://10.0.0.1/", "https://172.16.0.1/", "https://172.31.255.1/", "https://192.168.1.1/", "https://169.254.169.254/latest", "https://[::1]/", "https://foo.internal/", "https://2130706433/"]) {
+      const { status, j } = await report({ url });
+      assert.equal(status, 400, url + " -> " + status);
+      assert.equal(j.charged, false);
+    }
+    const bad = await report({});
+    assert.equal(bad.status, 400);
+    assert.equal(bad.j.charged, false);
+  });
+
+  it("paid /v1/x402-report probes a live HTTPS url and captures its PAYMENT-REQUIRED header", async () => {
+    const probed = [];
+    mockFetch(rpcMock((url, { method }) => {
+      if (url.startsWith("https://merchant.example/")) {
+        probed.push(method);
+        return new Response(JSON.stringify({}), { status: 402, headers: { "PAYMENT-REQUIRED": Buffer.from(JSON.stringify(CHALLENGE)).toString("base64") } });
+      }
+      return undefined;
+    }));
+    const { status, j } = await report({ url: "https://merchant.example/api" });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.deepEqual(j.sources, ["live_probe"]);
+    assert.equal(j.liveProbe.status, 402);
+    assert.equal(j.liveProbe.capturedFrom, "PAYMENT-REQUIRED header");
+    assert.equal(j.accepts[0].assetVerification.status, "official_usdc");
+    assert.equal(probed.length, 1);
+  });
+
+  it("MCP x402_report and A2A x402_report return x402 v2 payment-required challenges when unpaid", async () => {
+    const m = await callWorker("/mcp", { method: "POST", body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x402_report", arguments: { paymentRequired: CHALLENGE } } } });
+    const mj = await m.json();
+    assert.equal(mj.result.isError, true);
+    assert.equal(mj.result._meta["x402/payment-required"].x402Version, 2);
+    assert.ok(mj.result.structuredContent.url.endsWith("/v1/x402-report"));
+    const list = await (await callWorker("/mcp", { method: "POST", body: { jsonrpc: "2.0", id: 2, method: "tools/list" } })).json();
+    assert.ok(list.result.tools.some((t) => t.name === "x402_report"));
+    assert.equal(list.result.tools.length, 15);
+    const a = await callWorker("/a2a", { method: "POST", body: { jsonrpc: "2.0", id: 3, method: "message/send", params: { message: { role: "user", messageId: "m1", parts: [{ kind: "data", data: { skill: "x402_report", paymentRequired: CHALLENGE } }] } } } });
+    const aj = await a.json();
+    assert.equal(aj.result.status.state, "input-required");
+    assert.equal(aj.result.status.message.metadata["x402.payment.status"], "payment-required");
+    assert.ok(JSON.stringify(aj).includes("/v1/x402-report"));
+    mockFetch(rpcMock());
+    const paidM = await callWorker("/mcp", { method: "POST", body: { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "x402_report", arguments: { paymentRequired: CHALLENGE }, _meta: { "x402/payment": PAY } } } });
+    const pmj = await paidM.json();
+    assert.equal(pmj.result.structuredContent.kind, "x402-report");
+  });
+
+  it("free /v1/x402-check advertises the paid upgrade to /v1/x402-report via body and headers", async () => {
+    mockFetch(rpcMock());
+    const r = await callWorker("/v1/x402-check", { method: "POST", body: { chain: "base", asset: USDC_BASE, authorization: { from: WALLET, to: PAY_TO, value: "10000", validAfter: "0", validBefore: String(Math.floor(Date.now() / 1000) + 60), nonce: "0x" + "11".repeat(32) } } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(j.upgrade.endpoint.endsWith("/v1/x402-report"));
+    assert.equal(j.upgrade.mcpTool, "x402_report");
+    assert.ok((r.headers.get("X-TxGuard-Upgrade-x402") || "").includes("/v1/x402-report"));
+    assert.ok((r.headers.get("Link") || "").includes('rel="payment"'));
+    assert.ok(!("marketTelemetry" in j));
+  });
+
+  it("/v1/pricing, /.well-known/x402, /openapi.json and agent card list the 8th paid endpoint", async () => {
+    const p = await (await callWorker("/v1/pricing")).json();
+    assert.equal(p.paidEndpoints.length, 8);
+    assert.ok(p.paidEndpoints.some((x) => x.path === "/v1/x402-report"));
+    assert.equal(p.freeEndpoints.find((x) => x.path === "/v1/x402-check").upgradeTo, "/v1/x402-report");
+    const w = await (await callWorker("/.well-known/x402")).json();
+    assert.ok(w.resources.includes(ORIGIN + "/v1/x402-report"));
+    const o = await (await callWorker("/openapi.json")).json();
+    assert.ok(o.paths["/v1/x402-report"]);
+    const fs = await import("node:fs");
+    const card = JSON.parse(fs.readFileSync("public/.well-known/agent-card.json", "utf8"));
+    assert.ok(card.skills.some((s) => s.id === "x402_report"));
+  });
+
+  it("fetchMarketTelemetry picks the highest-liquidity pair on the requested chain and fails open", async () => {
+    const { fetchMarketTelemetry, marketSignals } = await import("../src/index.js");
+    const now = Date.now();
+    mockFetch((url) => {
+      if (url.includes("api.dexscreener.com/latest/dex/tokens/")) return { pairs: [
+        { chainId: "ethereum", dexId: "uniswap", pairAddress: "0xeth", liquidity: { usd: 9e9 } },
+        { chainId: "base", dexId: "aerodrome", pairAddress: "0xlow", url: "https://dexscreener.com/base/0xlow", priceUsd: "1.0", liquidity: { usd: 1000 }, volume: { h24: 50 }, fdv: 2000, pairCreatedAt: now - 3600000 * 2, txns: { h24: { buys: 12, sells: 0 } }, baseToken: { address: USDC_BASE } },
+        { chainId: "base", dexId: "uniswap", pairAddress: "0xhigh", url: "https://dexscreener.com/base/0xhigh", priceUsd: "1.0", liquidity: { usd: 4000 }, volume: { h24: 70 }, fdv: 3000, pairCreatedAt: now - 3600000 * 3, txns: { h24: { buys: 20, sells: 0 } }, baseToken: { address: USDC_BASE } },
+      ] };
+      return undefined;
+    });
+    const mt = await fetchMarketTelemetry("base", USDC_BASE);
+    assert.equal(mt.pairAddress, "0xhigh");
+    assert.equal(mt.liquidityUsd, 4000);
+    assert.equal(mt.volume24hUsd, 70);
+    assert.equal(mt.fdvUsd, 3000);
+    assert.ok(mt.pairAgeHours > 2.9 && mt.pairAgeHours < 3.2);
+    assert.deepEqual(mt.txns24h, { buys: 20, sells: 0 });
+    const codes = marketSignals(mt).map((s) => s.code);
+    assert.deepEqual(codes.sort(), ["DEX_LIQUIDITY_VERY_LOW", "DEX_PAIR_NEW", "DEX_ZERO_SELLS"]);
+    assert.equal(await fetchMarketTelemetry("solana", USDC_BASE), null);
+    mockFetch(() => new Response("err", { status: 500 }));
+    assert.equal(await fetchMarketTelemetry("base", USDC_BASE), null);
+    mockFetch(() => { throw new Error("network down"); });
+    assert.equal(await fetchMarketTelemetry("base", USDC_BASE), null);
+  });
+
+  it("market telemetry is paid-only: batch token report items include it, verdict unchanged when DexScreener fails", async () => {
+    mockFetch(rpcMock((url, { bodyJson }) => {
+      if (url.includes("api.dexscreener.com")) return { pairs: [{ chainId: "base", dexId: "aerodrome", pairAddress: "0xp", liquidity: { usd: 100 }, txns: { h24: { buys: 1, sells: 1 } }, baseToken: { address: TOKEN_ADDR } }] };
+      if (bodyJson?.method === "eth_getCode") return { jsonrpc: "2.0", id: 1, result: "0x" };
+      return undefined;
+    }));
+    const r = await callWorker("/v1/batch-token-verdict", { method: "POST", body: { items: [{ chain: "base", token: TOKEN_ADDR }] }, headers: { "PAYMENT-SIGNATURE": PAY } });
+    const j = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(j));
+    assert.equal(j.items[0].verdict, "BLOCK");
+    assert.equal(j.items[0].marketTelemetry.liquidityUsd, 100);
+    assert.ok(j.items[0].marketSignals.some((s) => s.code === "DEX_LIQUIDITY_VERY_LOW"));
+    const f = await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } });
+    const fj = await f.json();
+    assert.ok(!("marketTelemetry" in fj) && !("marketSignals" in fj));
+  });
+
+  it("JS/TS and Python SDKs expose x402Report / x402_report", async () => {
+    const fs = await import("node:fs");
+    for (const f of ["sdk/txguard.mjs", "public/sdk/txguard.mjs"]) assert.ok(fs.readFileSync(f, "utf8").includes('x402Report(input, opts) { return this._postPaid("/v1/x402-report"'));
+    for (const f of ["sdk/txguard.py", "public/sdk/txguard.py"]) assert.ok(fs.readFileSync(f, "utf8").includes("def x402_report("));
+    for (const f of ["sdk/txguard.d.ts", "public/sdk/txguard.d.ts"]) assert.ok(fs.readFileSync(f, "utf8").includes("x402Report("));
   });
 });
