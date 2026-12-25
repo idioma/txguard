@@ -210,7 +210,7 @@
     "details": "/extra-checks.json",
     "reproduce": "node benchmark/run-extra-checks.mjs"
   },
-  "txguardVersion": "2.21.0",
+  "txguardVersion": "2.22.0",
   "cases": [
     {
       "id": "T1",

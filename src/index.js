@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.21.0";
+const VERSION = "2.22.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3715,6 +3715,7 @@ function paymentRequired(env, origin, err, R = RES.preflight) {
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: R.example }, output: { type: "json", example: R.outputExample || { verdict: "WARN", reasons: ["WARN: UNLIMITED USDC approval to 0x..."] } } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after the result is produced; not charged if the check fails.", example_body: R.example };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
+  body402.paymentRequired = pr2; // v2.22.0: full x402 v2 PaymentRequired mirrored in the JSON body (additive; body stays x402Version 1 for v1 clients)
   return J(body402, 402, { "PAYMENT-REQUIRED": b64(pr2) });
 }
 async function fac(op, v, payload, rq) {
@@ -4329,8 +4330,13 @@ export default {
       if (p === "/health") return J({ ok: true, version: VERSION });
       if (p === "/.well-known/x402" || p === "/.well-known/x402.json") {
         const allRes = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report];
+        // v2.22.0: additive x402 v2 manifest compatibility (x402Version + top-level accepts[] and per-endpoint accepts[])
+        // for crawlers such as Saylor Agent Bazaar; all pre-existing fields are unchanged.
+        const acceptsV2 = allRes.map((R) => ({ ...reqs(env, origin, 2, R), resource: origin + R.path, description: R.descr, mimeType: "application/json" }));
         return J({
           version: 1,
+          x402Version: 2,
+          accepts: acceptsV2,
           payTo: env.PAY_TO,
           asset: USDC_BASE,
           network: "base",
@@ -4349,10 +4355,12 @@ export default {
             index402: "https://402index.io",
           },
           resources: allRes.map((R) => origin + R.path),
-          endpoints: allRes.map((R) => ({
+          endpoints: allRes.map((R, i) => ({
             resource: origin + R.path,
+            url: origin + R.path,
             description: R.descr,
             mimeType: "application/json",
+            accepts: [acceptsV2[i]],
             price: R.priceLabel || "0.01 USDC on Base",
             maxAmountRequired: R.price || PRICE,
             network: "base",

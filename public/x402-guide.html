@@ -96,6 +96,51 @@ footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(
   </table>
   <p><strong>Payment details:</strong> Network <code>eip155:8453</code> (Base) · Asset <code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code> (USDC) · Recipient <code>0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60</code> · Facilitator <code>https://facilitator.payai.network</code> · Supports x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) and v1 (<code>X-PAYMENT</code>).</p>
 
+  <h2 id="x402-snippets">Pay with x402 in 5 lines (copy &amp; paste)</h2>
+<p>Paid reports settle in USDC on Base (<code>eip155:8453</code>) via x402 v2 (v1 clients also work). <code>POST /v1/token-verdict</code> costs <b>$0.01</b> and <code>POST /v1/guard-report</code> costs <b>$0.01</b>. Discovery: <a href="/.well-known/x402"><code>/.well-known/x402</code></a> (<code>x402Version: 2</code>, <code>accepts[]</code> for all 8 paid endpoints). Full guide: <a href="/x402">/x402</a>.</p>
+<h3><code>/v1/token-verdict</code> ($0.01) — JavaScript (<code>@x402/fetch</code> v2)</h3>
+<pre><code>// npm install @x402/fetch @x402/evm viem
+import { wrapFetchWithPayment, x402Client } from &quot;@x402/fetch&quot;;
+import { ExactEvmScheme } from &quot;@x402/evm/exact/client&quot;;
+import { privateKeyToAccount } from &quot;viem/accounts&quot;;
+const client = new x402Client().register(&quot;eip155:8453&quot;, new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));
+const r = await wrapFetchWithPayment(fetch, client)(&quot;https://txguard.aiutino-sfida.workers.dev/v1/token-verdict&quot;, { method: &quot;POST&quot;, headers: { &quot;content-type&quot;: &quot;application/json&quot; }, body: JSON.stringify({ chain: &quot;base&quot;, token: &quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot; }) });
+console.log(await r.json()); // verdict, riskScore, simulation, contractSecurity, attestation</code></pre>
+<h3><code>/v1/token-verdict</code> ($0.01) — Python (<code>x402</code> v2 + <code>httpx</code>)</h3>
+<pre><code># pip install &quot;x402[httpx,evm]&quot; eth-account   (EVM_PRIVATE_KEY = Base wallet with USDC)
+import asyncio, os
+from eth_account import Account
+from x402 import x402Client
+from x402.http.clients import x402HttpxClient
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+async def main():
+    client = register_exact_evm_client(x402Client(), Account.from_key(os.environ[&quot;EVM_PRIVATE_KEY&quot;]))
+    async with x402HttpxClient(client) as h:
+        r = await h.post(&quot;https://txguard.aiutino-sfida.workers.dev/v1/token-verdict&quot;, json={&quot;chain&quot;: &quot;base&quot;, &quot;token&quot;: &quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot;})
+        print(r.status_code, r.json())
+asyncio.run(main())</code></pre>
+<h3><code>/v1/guard-report</code> ($0.01) — JavaScript (<code>@x402/fetch</code> v2)</h3>
+<pre><code>// npm install @x402/fetch @x402/evm viem
+import { wrapFetchWithPayment, x402Client } from &quot;@x402/fetch&quot;;
+import { ExactEvmScheme } from &quot;@x402/evm/exact/client&quot;;
+import { privateKeyToAccount } from &quot;viem/accounts&quot;;
+const client = new x402Client().register(&quot;eip155:8453&quot;, new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));
+const r = await wrapFetchWithPayment(fetch, client)(&quot;https://txguard.aiutino-sfida.workers.dev/v1/guard-report&quot;, { method: &quot;POST&quot;, headers: { &quot;content-type&quot;: &quot;application/json&quot; }, body: JSON.stringify({ chain: &quot;base&quot;, preset: &quot;balanced&quot;, tx: { from: &quot;0xYourWallet&quot;, to: &quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot;, data: &quot;0x&quot;, value: &quot;0&quot; } }) });
+console.log(await r.json()); // verdict, policyPassed, usdTelemetry, remediation, attestation</code></pre>
+<h3><code>/v1/guard-report</code> ($0.01) — Python (<code>x402</code> v2 + <code>httpx</code>)</h3>
+<pre><code># pip install &quot;x402[httpx,evm]&quot; eth-account   (EVM_PRIVATE_KEY = Base wallet with USDC)
+import asyncio, os
+from eth_account import Account
+from x402 import x402Client
+from x402.http.clients import x402HttpxClient
+from x402.mechanisms.evm.exact.register import register_exact_evm_client
+async def main():
+    client = register_exact_evm_client(x402Client(), Account.from_key(os.environ[&quot;EVM_PRIVATE_KEY&quot;]))
+    async with x402HttpxClient(client) as h:
+        r = await h.post(&quot;https://txguard.aiutino-sfida.workers.dev/v1/guard-report&quot;, json={&quot;chain&quot;: &quot;base&quot;, &quot;preset&quot;: &quot;balanced&quot;, &quot;tx&quot;: {&quot;from&quot;: &quot;0xYourWallet&quot;, &quot;to&quot;: &quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot;, &quot;data&quot;: &quot;0x&quot;, &quot;value&quot;: &quot;0&quot;}})
+        print(r.status_code, r.json())
+asyncio.run(main())</code></pre>
+
   <h2>1-Command Quickstarts</h2>
   <h3>1. Node.js / TypeScript (<code>@x402/fetch</code> v2 + TxGuard SDK)</h3>
 <pre>npm install @x402/fetch @x402/evm viem

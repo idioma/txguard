@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.21.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.22.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -71,7 +71,30 @@ npm test
 
 ## Source
 
-`src/index.js` is the whole server (a Cloudflare Worker). Deploy your own with `npx wrangler deploy` (set `PAY_TO` in `wrangler.toml`).
+`src/index.js` is the whole server (a Cloudflare Worker). It is open source (MIT) and can be run and deployed independently — see [Self-Hosting](#self-hosting-run-your-own-instance).
+
+## Self-Hosting (Run Your Own Instance)
+
+TxGuard is a single Cloudflare Worker (`src/index.js`) plus static files in `public/`. You can run it locally and deploy your own instance to your own Cloudflare account; it does not depend on the hosted `txguard.aiutino-sfida.workers.dev` deployment.
+
+```bash
+git clone https://github.com/idioma/txguard.git
+cd txguard
+npm install
+npm test                 # deterministic unit & handler tests (mocked RPC/DEX, no keys needed)
+npx wrangler dev         # local instance, e.g. http://localhost:8787
+npx wrangler login       # once, to use your own Cloudflare account
+npx wrangler deploy      # deploy your own instance
+```
+
+Configuration (`wrangler.toml`):
+
+- `PAY_TO` — the Base address that receives USDC for the 8 paid x402 endpoints. Set it to your own wallet before deploying.
+- `TXGUARD_SIGNER_KEY` (optional secret) — private key of the EIP-191 attestation signer. Set it with `npx wrangler secret put TXGUARD_SIGNER_KEY`. If it is not set, responses are returned without the signed `attestation`; verdicts still work.
+- `TXGUARD_KV` (optional KV binding) — used for usage counters and the A2A task store (`tasks/get`, `tasks/cancel`). Create your own namespace with `npx wrangler kv namespace create TXGUARD_KV` and put its id in `wrangler.toml`, or remove the `[[kv_namespaces]]` block; features that use KV fall back to in-memory state or are skipped.
+- Remove or change `account_id` in `wrangler.toml` so the deploy targets your Cloudflare account.
+
+The MCP stdio server can also be run directly: `node stdio.mjs`.
 
 ## Limits
 
@@ -156,6 +179,12 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.22.0 — x402 v2 manifest compatibility & self-hosting
+
+- `/.well-known/x402` (and `/.well-known/x402.json`) now include top-level `x402Version: 2` and `accepts[]` with the standard x402 v2 payment requirements for all 8 paid endpoints, plus `url` and `accepts[]` on every `endpoints[]` entry, for x402 bazaar crawlers. All previous manifest fields are unchanged.
+- HTTP 402 responses mirror the full x402 v2 `PaymentRequired` object (same content as the `PAYMENT-REQUIRED` header) in the JSON body as `paymentRequired`; the body stays `x402Version: 1` for v1 clients.
+- New `test/x402-compat.test.mjs` strict x402 v2 client-compatibility suite; copy-paste `@x402/fetch` and Python `x402` snippets on the landing page and `/x402` guide; README self-hosting section.
 
 ## v2.21.0 — A2A tasks/get & tasks/cancel, /try Paid x402 Challenge Inspector
 
