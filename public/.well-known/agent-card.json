@@ -2,7 +2,7 @@
   "name": "TxGuard",
   "description": "Pre-sign transaction, token honeypot, address, EIP-712/ERC-4337/EIP-7702 signature firewall & Wallet Policy Guard for autonomous Web3 AI agents across 10 EVM chains + Solana. Full-spec MCP (14 tools, 4 resources, 3 prompts), A2A JSON-RPC 2.0, EIP-191 signed verdicts, and pay-after-success x402 forensic reports on Base USDC.",
   "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
-  "version": "2.22.0",
+  "version": "2.23.0",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {
@@ -11,8 +11,18 @@
     "stateTransitionHistory": false,
     "extensions": [
       {
+        "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
+        "description": "Supports x402 USDC micropayments on Base (eip155:8453) for 8 paid forensic security reports ($0.01-$0.03 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
+        "required": false
+      },
+      {
+        "uri": "https://github.com/google-agentic-commerce/a2a-x402/v0.1",
+        "description": "Alias of the canonical A2A x402 Payments Extension v0.1 URI (repository mirror).",
+        "required": false
+      },
+      {
         "uri": "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1",
-        "description": "Supports x402 USDC micropayments on Base (eip155:8453) for 7 paid forensic security reports ($0.01-$0.03 USDC, pay-after-success).",
+        "description": "Legacy alias of the A2A x402 Payments Extension v0.1. Supports x402 USDC micropayments on Base (eip155:8453) for 8 paid forensic security reports ($0.01-$0.03 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
         "required": false
       }
     ]

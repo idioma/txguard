@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.22.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.23.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -179,6 +179,21 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.23.0 — x402-MCP settlement & A2A x402 task continuation
+
+**MCP (POST /mcp, official @x402/mcp transport)** for the 8 paid tools (tx_preflight, token_verdict, batch_token_verdict, address_report, typed_data_report, guard_report, batch_guard_report, x402_report):
+
+1. Unpaid tools/call -> isError: true, structuredContent and content[0].text carry the x402 v2 PaymentRequired (x402Version: 2, accepts[]), plus _meta["x402/payment-required"].
+2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the PayAI facilitator only after the report is produced.
+3. Success -> report in structuredContent and _meta["x402/payment-response"] = { success, transaction, network, payer }. Invalid payment or failed settlement -> isError: true with a fresh PaymentRequired and the reason; nothing is charged.
+
+**A2A (POST /a2a, A2A x402 Payments Extension v0.1)**:
+
+- The Agent Card declares the canonical extension URI https://github.com/google-a2a/a2a-x402/v0.1 (plus mirror aliases). If the client sends X-A2A-Extensions with that URI, the response echoes it in X-A2A-Extensions.
+- Unpaid paid skill -> Task status.state: "input-required", status.message.metadata["x402.payment.status"]: "payment-required" and ["x402.payment.required"].
+- Official continuation: send a new message/send with message.taskId = that task id and message.metadata["x402.payment.payload"] = signed PaymentPayload (the original data part is optional). TxGuard recovers the original skill and input from the stored task, settles, and returns the same task id with status.state: "completed", x402.payment.status: "payment-completed" and x402.payment.receipts: [{ success, transaction, network, payer }].
+- Failed verification/settlement -> same task, input-required, x402.payment.status: "payment-failed", x402.payment.error (e.g. INVALID_SIGNATURE, INSUFFICIENT_FUNDS, SETTLEMENT_FAILED), a failed receipt and fresh x402.payment.required. x402.payment.status: "payment-rejected" from the client cancels the task. Unknown taskId -> -32001; paying an already completed task -> -32602.
 
 ## v2.22.0 — x402 v2 manifest compatibility & self-hosting
 

@@ -113,3 +113,18 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/token-verdict` and `POST /v1/batch-token-verdict` add `contractSecurity` (GoPlus contract security audit: `isOpenSource`, `isProxy`, `isMintable`, `hiddenOwner`, `canTakeBackOwnership`, `ownerChangeBalance`, `buyTaxPct`, `sellTaxPct`, `holderCount`, flags such as `GOPLUS_HIDDEN_OWNER`, `GOPLUS_OWNER_BALANCE_OVERRIDE`, `GOPLUS_HIGH_SELL_TAX`, `GOPLUS_MINTABLE_PROXY`). Signed inside the EIP-191 receipt. The free `POST /v1/token-check` lists `contract_security_audit` in `upgrade.includes`.
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
+
+## v2.23.0 x402-MCP settlement & A2A x402 task continuation
+
+**MCP (POST /mcp, official @x402/mcp transport)** for the 8 paid tools (tx_preflight, token_verdict, batch_token_verdict, address_report, typed_data_report, guard_report, batch_guard_report, x402_report):
+
+1. Unpaid tools/call -> isError: true, structuredContent and content[0].text carry the x402 v2 PaymentRequired (x402Version: 2, accepts[]), plus _meta["x402/payment-required"].
+2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the PayAI facilitator only after the report is produced.
+3. Success -> report in structuredContent and _meta["x402/payment-response"] = { success, transaction, network, payer }. Invalid payment or failed settlement -> isError: true with a fresh PaymentRequired and the reason; nothing is charged.
+
+**A2A (POST /a2a, A2A x402 Payments Extension v0.1)**:
+
+- The Agent Card declares the canonical extension URI https://github.com/google-a2a/a2a-x402/v0.1 (plus mirror aliases). If the client sends X-A2A-Extensions with that URI, the response echoes it in X-A2A-Extensions.
+- Unpaid paid skill -> Task status.state: "input-required", status.message.metadata["x402.payment.status"]: "payment-required" and ["x402.payment.required"].
+- Official continuation: send a new message/send with message.taskId = that task id and message.metadata["x402.payment.payload"] = signed PaymentPayload (the original data part is optional). TxGuard recovers the original skill and input from the stored task, settles, and returns the same task id with status.state: "completed", x402.payment.status: "payment-completed" and x402.payment.receipts: [{ success, transaction, network, payer }].
+- Failed verification/settlement -> same task, input-required, x402.payment.status: "payment-failed", x402.payment.error (e.g. INVALID_SIGNATURE, INSUFFICIENT_FUNDS, SETTLEMENT_FAILED), a failed receipt and fresh x402.payment.required. x402.payment.status: "payment-rejected" from the client cancels the task. Unknown taskId -> -32001; paying an already completed task -> -32602.

@@ -178,6 +178,19 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
   <h3>4. Dry-Run Live HTTP 402 Challenge (<code>curl</code>)</h3>
 <pre>curl -i https://txguard.aiutino-sfida.workers.dev/v1/guard-report</pre>
 
+  <h3>5. A2A x402 extension v0.1 (<code>POST /a2a</code>)</h3>
+<pre># 1) Ask for a paid skill -&gt; Task state "input-required",
+#    metadata "x402.payment.status": "payment-required", "x402.payment.required": {...}
+# 2) Pay by continuing the SAME task (original data part optional):
+{"jsonrpc":"2.0","id":2,"method":"message/send","params":{"message":{
+  "role":"user","messageId":"pay-1","taskId":"&lt;task.id from step 1&gt;",
+  "parts":[{"kind":"text","text":"Here is the payment authorization."}],
+  "metadata":{"x402.payment.status":"payment-submitted","x402.payment.payload":{ "...": "signed x402 PaymentPayload" }}
+}}}
+# -&gt; same task id, state "completed", "x402.payment.status": "payment-completed",
+#    "x402.payment.receipts": [{ "success": true, "transaction": "0x...", "network": "eip155:8453", "payer": "0x..." }]
+# Agent Card extension URI: https://github.com/google-a2a/a2a-x402/v0.1</pre>
+
 
   <h2>Side-by-Side JSON Output: Free Verdict vs $0.01 Paid Forensic Report</h2>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">

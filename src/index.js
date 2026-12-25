@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.22.0";
+const VERSION = "2.23.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3722,6 +3722,13 @@ async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
   try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
 }
+// v2.23.0: payment values may arrive as a PaymentPayload object (MCP arguments.x402_payment, A2A data.x402_payment)
+// or as a JSON / base64 string. Objects are serialized so paid() can parse them like header values.
+function payStr(v) {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v === "object") { try { return JSON.stringify(v); } catch { return null; } }
+  return String(v);
+}
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null) {
   if (R === RES.batchToken && body && body.items !== undefined) R.validate(body);
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
@@ -3920,7 +3927,7 @@ async function mcp(env, req, origin, ctx) {
       let out;
       if (PAID_TOOLS[name]) {
         const R = PAID_TOOLS[name];
-        const s2 = metaSig2 || a.x402_payment || req.headers.get("payment-signature");
+        const s2 = metaSig2 || payStr(a.x402_payment) || req.headers.get("payment-signature");
         const s1 = req.headers.get("x-payment");
         const clean = (({ x402_payment, ...r }) => r)(a);
         if (!s2 && !s1) {
@@ -3964,6 +3971,10 @@ async function mcp(env, req, origin, ctx) {
             structuredContent: x402Challenge,
             _meta: { "x402/payment-required": x402Challenge }
           });
+        }
+        if (r.status !== 200) {
+          // v2.23.0: malformed payment / invalid input -> isError tool result (never charged)
+          return ok({ isError: true, content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
         }
         const meta = out?.billing?.settlement ? { "x402/payment-response": out.billing.settlement } : undefined;
         return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out, ...(meta ? { _meta: meta } : {}) });
@@ -4054,7 +4065,8 @@ async function a2aCancelTask(env, m) {
 }
 
 async function a2aTask(env, id, skillName, summary, data, contextId, opts = {}) {
-  const tid = "task_" + crypto.randomUUID();
+  // v2.23.0: A2A x402 continuations reuse the original task id (opts.taskId) instead of minting a new task.
+  const tid = opts.taskId || ("task_" + crypto.randomUUID());
   const cid = contextId || ("ctx_" + crypto.randomUUID());
   const mid = "msg_" + crypto.randomUUID();
   const task = {
@@ -4087,6 +4099,20 @@ async function a2aTask(env, id, skillName, summary, data, contextId, opts = {}) 
   return J({ jsonrpc: "2.0", id: id ?? null, result: task });
 }
 
+const A2A_X402_URIS = ["https://github.com/google-a2a/a2a-x402/v0.1", "https://github.com/google-agentic-commerce/a2a-x402/v0.1", "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"];
+const A2A_PAID_SKILLS = ["tx_preflight", "token_verdict", "batch_token_verdict", "address_report", "typed_data_report", "guard_report", "batch_guard_report", "x402_report"];
+function a2aPaymentErrorCode(reason) {
+  const r = String(reason || "").toLowerCase();
+  if (/insufficient/.test(r)) return "INSUFFICIENT_FUNDS";
+  if (/expire|valid_before|validbefore|timeout/.test(r)) return "EXPIRED_PAYMENT";
+  if (/nonce|duplicate|already/.test(r)) return "DUPLICATE_NONCE";
+  if (/network/.test(r)) return "NETWORK_MISMATCH";
+  if (/amount|value/.test(r)) return "INVALID_AMOUNT";
+  if (/settlement failed/.test(r)) return "SETTLEMENT_FAILED";
+  if (/signature|invalid_payload|malformed/.test(r)) return "INVALID_SIGNATURE";
+  return "PAYMENT_FAILED";
+}
+
 async function a2a(env, req, origin, ctx) {
   let m;
   try { m = await req.json(); } catch { return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 200); }
@@ -4109,7 +4135,44 @@ async function a2a(env, req, origin, ctx) {
   if (!msg || typeof msg !== "object" || !Array.isArray(msg.parts) || msg.parts.length === 0) {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "params.message with non-empty parts array is required" } }, 200);
   }
-  const contextId = msg.contextId || params.contextId || undefined;
+  let contextId = msg.contextId || params.contextId || undefined;
+  // v2.23.0: official A2A x402 v0.1 clients submit payment as a follow-up message that carries only
+  // message.taskId + metadata["x402.payment.payload"] (no data part). Recover the original paid skill
+  // and input from the stored input-required task and continue that same task.
+  const contTaskId = typeof msg.taskId === "string" && msg.taskId ? msg.taskId : (typeof params.taskId === "string" && params.taskId ? params.taskId : null);
+  const contMeta = (msg.metadata && typeof msg.metadata === "object" ? msg.metadata : null) || (params.metadata && typeof params.metadata === "object" ? params.metadata : null) || {};
+  const contPay = contMeta["x402.payment.payload"];
+  const contRejected = contMeta["x402.payment.status"] === "payment-rejected";
+  let contTask = null;
+  let contSkill = null;
+  let contBody = null;
+  if (contTaskId && (contPay !== undefined || contRejected)) {
+    contTask = await a2aLoadTask(env, contTaskId);
+    if (contTask) {
+      const st = a2aNormState(contTask.status && contTask.status.state);
+      const art = Array.isArray(contTask.artifacts) ? contTask.artifacts.find((x) => x && x.artifactId === "txguard-result") : null;
+      const artData = art && Array.isArray(art.parts) ? (art.parts.find((x) => x && x.data && typeof x.data === "object") || {}).data : null;
+      if (st === "input-required" && art && A2A_PAID_SKILLS.includes(art.name) && artData && artData.payment_required) {
+        contSkill = art.name;
+        contBody = artData.body && typeof artData.body === "object" ? artData.body : {};
+        if (!contextId && contTask.contextId) contextId = contTask.contextId;
+      } else if (!contRejected) {
+        contTask = null; // not a payable task: fall through to normal handling unless it is the only input
+        if (A2A_TERMINAL_STATES.has(st)) {
+          const hasData = msg.parts.some((x) => x && typeof x === "object" && x.data && typeof x.data === "object");
+          if (!hasData) return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "task " + contTaskId + " is not awaiting x402 payment (state: " + st + ")" } }, 200);
+        }
+      }
+      if (contRejected && contSkill) {
+        const rejected = { ...contTask, status: { ...(contTask.status || {}), state: "canceled", timestamp: new Date().toISOString(), message: { kind: "message", messageId: "msg_" + crypto.randomUUID(), role: "agent", parts: [{ kind: "text", text: "TxGuard " + contSkill + ": x402 payment rejected by the client; nothing was charged." }], metadata: { "x402.payment.status": "payment-rejected" } } } };
+        await a2aStoreTask(env, rejected);
+        return J({ jsonrpc: "2.0", id: m.id ?? null, result: rejected });
+      }
+    } else if (contPay !== undefined) {
+      const hasData = msg.parts.some((x) => x && typeof x === "object" && ((x.data && typeof x.data === "object") || (typeof x.text === "string" && x.text.trim().startsWith("{"))));
+      if (!hasData) return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32001, message: "Task not found", data: { taskId: contTaskId } } }, 200);
+    }
+  }
   let dataPart = null;
   let textParts = [];
   for (const part of msg.parts) {
@@ -4128,6 +4191,8 @@ async function a2a(env, req, origin, ctx) {
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) dataPart = parsed;
     } catch {}
   }
+
+  if (!dataPart && contSkill) dataPart = { ...contBody, skill: contSkill };
 
   // Natural-language discovery / help probe when no structured payload is supplied
   if (!dataPart) {
@@ -4182,6 +4247,8 @@ async function a2a(env, req, origin, ctx) {
     else return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "could not infer TxGuard skill from data part; pass skill (e.g. tx_verdict, wallet_guard, token_check, typed_data_check, x402_check, address_check, batch_wallet_guard)" } }, 200);
   }
 
+  let a2aPaidSubmitted = false;
+  let a2aPaidHttpStatus = 200;
   try {
     let out;
     if (skill === "tx_verdict" || skill === "verdict" || skill === "tx_check" || skill === "preflight") {
@@ -4221,7 +4288,7 @@ async function a2a(env, req, origin, ctx) {
       const R = map[skill];
       const a2aMetaPay = msg.metadata?.["x402.payment.payload"] || params.metadata?.["x402.payment.payload"];
       const a2aMetaSig = a2aMetaPay ? (typeof a2aMetaPay === "string" ? a2aMetaPay : b64(a2aMetaPay)) : null;
-      const s2 = a2aMetaSig || payload.x402_payment || req.headers.get("payment-signature");
+      const s2 = a2aMetaSig || payStr(payload.x402_payment) || req.headers.get("payment-signature");
       const s1 = req.headers.get("x-payment");
       const clean = (({ x402_payment, ...r }) => r)(payload);
       const makeA2aPaymentReq = (errMsg = "PAYMENT-SIGNATURE header is required") => ({
@@ -4244,11 +4311,13 @@ async function a2a(env, req, origin, ctx) {
         body: clean,
         how: "POST body to url with any x402 client (@x402/fetch, x402-fetch, Python x402), or retry via A2A with message.metadata['x402.payment.payload'] or data.x402_payment.",
       });
+      a2aPaidSubmitted = !!(s2 || s1);
       if (!s2 && !s1) {
         out = makeA2aPaymentReq();
       } else {
         const r = await paid(env, origin, clean, s2, s1, R, req);
         out = await r.json();
+        a2aPaidHttpStatus = r.status;
         if (r.status === 402) {
           out = makeA2aPaymentReq(out.error || "Payment required");
         }
@@ -4259,9 +4328,21 @@ async function a2a(env, req, origin, ctx) {
     const summary = out.payment_required
       ? `TxGuard ${skill} requires x402 payment (${out.price_usdc} USDC on Base) at ${out.url}.`
       : `TxGuard ${skill}: ${out.verdict || out.worstVerdict || "OK"} (riskScore ${out.riskScore ?? "n/a"}/100). ${(out.reasons || []).slice(0, 2).join("; ")}`;
-    const taskOpts = out.payment_required
-      ? { state: "input-required", messageMetadata: { "x402.payment.status": "payment-required", "x402.payment.required": out.paymentRequired } }
-      : (out?.billing?.settlement ? { state: "completed", messageMetadata: { "x402.payment.status": "payment-completed", "x402.payment.receipts": [out.billing.settlement] } } : {});
+    const reuse = contTask && contSkill && contSkill === skill && contTaskId ? { taskId: contTaskId } : {};
+    let taskOpts;
+    if (out.payment_required && a2aPaidSubmitted) {
+      // v2.23.0: a submitted payment that failed verification/settlement -> x402.payment.status "payment-failed"
+      // (spec section 8), task stays input-required with fresh requirements so the client can retry.
+      const reason = String(out.paymentRequired?.error || "payment failed");
+      taskOpts = { ...reuse, state: "input-required", messageMetadata: { "x402.payment.status": "payment-failed", "x402.payment.error": a2aPaymentErrorCode(reason), "x402.payment.required": out.paymentRequired, "x402.payment.receipts": [{ success: false, errorReason: reason, network: "eip155:8453", transaction: "" }] } };
+    } else if (out.payment_required) {
+      taskOpts = { ...reuse, state: "input-required", messageMetadata: { "x402.payment.status": "payment-required", "x402.payment.required": out.paymentRequired } };
+    } else if (a2aPaidSubmitted && a2aPaidHttpStatus !== 200) {
+      // malformed payment or invalid input after payment submission: nothing charged
+      taskOpts = { ...reuse, state: "failed", messageMetadata: { "x402.payment.status": "payment-failed", "x402.payment.error": a2aPaidHttpStatus === 400 && /malformed/i.test(String(out.error)) ? "INVALID_SIGNATURE" : "INVALID_REQUEST" } };
+    } else if (out?.billing?.settlement) {
+      taskOpts = { ...reuse, state: "completed", messageMetadata: { "x402.payment.status": "payment-completed", "x402.payment.receipts": [out.billing.settlement] } };
+    } else taskOpts = { ...reuse };
     return a2aTask(env, m.id, skill, summary, out, contextId, taskOpts);
   } catch (e) {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: e instanceof Bad ? -32602 : -32603, message: String(e.message || e) } }, 200);
@@ -4275,7 +4356,16 @@ export default {
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
-      if (p === "/a2a" && req.method === "POST") return await a2a(env, req, origin, ctx);
+      if (p === "/a2a" && req.method === "POST") {
+        const res = await a2a(env, req, origin, ctx);
+        // v2.23.0: A2A x402 extension activation - echo the extension URI requested in X-A2A-Extensions.
+        const asked = (req.headers.get("x-a2a-extensions") || "").split(",").map((x) => x.trim()).filter((x) => A2A_X402_URIS.includes(x));
+        if (!asked.length) return res;
+        const h = new Headers(res.headers);
+        h.set("X-A2A-Extensions", asked.join(", "));
+        h.set("access-control-expose-headers", (CORS["access-control-expose-headers"] || "") + ", X-A2A-Extensions");
+        return new Response(res.body, { status: res.status, headers: h });
+      }
       if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", agentToolsVerify: "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "tasks/get", "GetTask", "tasks/cancel", "CancelTask", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
       if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await preflight(b, false); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
