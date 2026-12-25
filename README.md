@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.20.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.21.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -157,7 +157,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
 
-## v2.20.0 — A2A tasks/get & tasks/cancel, /try Paid x402 Challenge Inspector
+## v2.21.0 — A2A tasks/get & tasks/cancel, /try Paid x402 Challenge Inspector
 
 - **A2A task lifecycle (A2A v0.3 / v1.0):** `POST /a2a` now stores every returned Task snapshot by `task.id` (Cloudflare KV `TXGUARD_KV` with `expirationTtl: 3600`, bounded in-memory fallback) and implements `tasks/get` / `GetTask` and `tasks/cancel` / `CancelTask`. Lookup accepts `params.id` or A2A v1 `params.name` (`tasks/<id>`). Unknown ids return the A2A error `-32001 Task not found`; cancelling a terminal task (`completed` / `failed` / `canceled`) returns `-32002 Task is not cancelable`; cancelling an `input-required` task (e.g. unpaid x402 paid skill) transitions it to `canceled` and returns the updated task.
 - **/try Paid x402 Challenge Inspector:** pick any of the 8 paid endpoints, click **Inspect Live 402 Challenge** (one unpaid request, no wallet, no USDC spent) to see the decoded x402 v2 `PAYMENT-REQUIRED` JSON (price, network `eip155:8453`, payTo, facilitator, Bazaar schema) and copy ready-to-run `@x402/fetch` and Python snippets for that endpoint.

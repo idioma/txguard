@@ -82,7 +82,7 @@ const report = await fetchWithPayment("https://txguard.aiutino-sfida.workers.dev
 }).then((r) => r.json());
 ```
 
-Discovery: https://txguard.aiutino-sfida.workers.dev/.well-known/x402 · guide: https://txguard.aiutino-sfida.workers.dev/x402 · pricing: https://txguard.aiutino-sfida.workers.dev/v1/pricing
+Discovery: https://txguard.aiutino-sfida.workers.dev/.well-known/x402 · MCP Server Card: https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json · guide: https://txguard.aiutino-sfida.workers.dev/x402 · pricing: https://txguard.aiutino-sfida.workers.dev/v1/pricing
 
 ## A2A endpoint
 
@@ -107,3 +107,9 @@ Paid `POST /v1/preflight`, `POST /v1/guard-report` and `POST /v1/batch-guard-rep
 ## v2.20.0 A2A tasks/get & tasks/cancel
 
 After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id": "<task.id>"}` (or `{"name": "tasks/<task.id>"}`) to retrieve the stored Task (kept 1 hour). `tasks/cancel` / `CancelTask` cancels an `input-required` task (returns it with `status.state: "canceled"`); terminal tasks return `-32002 Task is not cancelable`; unknown ids return `-32001 Task not found`.
+
+## v2.21.0 paid contract security audit & actionable remediation
+
+- Paid `POST /v1/token-verdict` and `POST /v1/batch-token-verdict` add `contractSecurity` (GoPlus contract security audit: `isOpenSource`, `isProxy`, `isMintable`, `hiddenOwner`, `canTakeBackOwnership`, `ownerChangeBalance`, `buyTaxPct`, `sellTaxPct`, `holderCount`, flags such as `GOPLUS_HIDDEN_OWNER`, `GOPLUS_OWNER_BALANCE_OVERRIDE`, `GOPLUS_HIGH_SELL_TAX`, `GOPLUS_MINTABLE_PROXY`). Signed inside the EIP-191 receipt. The free `POST /v1/token-check` lists `contract_security_audit` in `upgrade.includes`.
+- Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
+- MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json

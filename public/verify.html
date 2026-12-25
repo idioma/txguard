@@ -16,7 +16,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 2.20.0</a>
+  <a class="brand" href="/">TxGuard 2.21.0</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs">Docs</a><a href="/compare">Compare</a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/verify"><b>Verify</b></a>
   </div>
@@ -41,9 +41,11 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
     <li><code>POST /v1/x402-report</code> (kind <code>x402-report</code>)</li>
   </ul>
   <p style="font-size:13.5px;color:var(--muted)">Paid <code>/v1/preflight</code>, <code>/v1/guard-report</code> and <code>/v1/batch-guard-report</code> receipts include <code>usdTelemetry</code> (live USD value-at-risk). It is part of the signed report, so editing it invalidates the receipt. Only <code>attestation</code> and <code>billing</code> (added after signing) are excluded from the hash.</p>
+  <div id="extras" style="display:none;margin-top:14px"><h2 style="font-size:17px">Paid forensic details in this receipt</h2><pre id="extrasPre" style="white-space:pre-wrap;font-size:12.5px;background:#fff;border:1px solid var(--bd);border-radius:8px;padding:12px"></pre></div>
+  <p style="font-size:13.5px;color:var(--muted)">Paid <code>/v1/token-verdict</code> and <code>/v1/batch-token-verdict</code> receipts include <code>contractSecurity</code> (GoPlus contract security audit); paid <code>/v1/guard-report</code> and <code>/v1/batch-guard-report</code> receipts include <code>remediation</code> (actionable fix with ready-to-sign revoke calldata). Both are part of the signed report.</p>
   <p style="margin-top:18px;font-size:13.5px;color:var(--muted)">Machine-readable verification spec: <a href="/verify?format=json">/verify?format=json</a></p>
 </div></main>
-<footer><div class="wrap">TxGuard 2.20.0 (MIT) · Zero-leak client-side EIP-191 verifier.</div></footer>
+<footer><div class="wrap">TxGuard 2.21.0 (MIT) · Zero-leak client-side EIP-191 verifier.</div></footer>
 <script type="module">
 import { verifyMessage } from "https://esm.sh/viem@2.21.54";
 const EXPECTED_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
@@ -61,6 +63,7 @@ async function runVerify(){
     if (computedHash !== attestation.reportHash) throw new Error("reportHash mismatch — payload was modified");
     const sigOk = await verifyMessage({ address: EXPECTED_SIGNER, message: attestation.message, signature: attestation.signature });
     if (!sigOk) throw new Error("EIP-191 signature did not recover TxGuard signer " + EXPECTED_SIGNER);
+    try { const o2 = JSON.parse(document.getElementById("proofJson").value); const ex = {}; if (o2.contractSecurity !== undefined) ex.contractSecurity = o2.contractSecurity; if (o2.remediation !== undefined) ex.remediation = o2.remediation; if (Array.isArray(o2.items)) o2.items.forEach((it, i) => { if (it && it.contractSecurity !== undefined) ex["items[" + i + "].contractSecurity"] = it.contractSecurity; }); if (Array.isArray(o2.results)) o2.results.forEach((it, i) => { if (it && it.remediation !== undefined) ex["results[" + i + "].remediation"] = it.remediation; }); const box2 = document.getElementById("extras"); if (Object.keys(ex).length) { box2.style.display = "block"; document.getElementById("extrasPre").textContent = JSON.stringify(ex, null, 2); } else box2.style.display = "none"; } catch {}
     box.className = "banner ok";
     box.textContent = "VERIFIED ✓ Authentic EIP-191 signature from TxGuard signer " + EXPECTED_SIGNER + " | Kind: " + (attestation.kind || obj.kind || "n/a") + " | " + (billing && billing.paid ? "Paid x402 receipt" : "Free verdict receipt") + " | Verdict: " + (obj.verdict || attestation.verdict) + " | Issued: " + attestation.issuedAt + (obj.usdTelemetry ? " | USD value at risk: $" + obj.usdTelemetry.estimatedValueAtRiskUsd : "");
   } catch (e) {

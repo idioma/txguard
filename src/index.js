@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.20.0";
+const VERSION = "2.21.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1709,7 +1709,7 @@ async function batchTokenCheck(b) {
   normBatchToken(b);
   const results = await Promise.all(
     b.items.map(async (it) => {
-      try { return attachRiskScore(await enrichMarketTelemetry(await tokenCheck(it, true))); }
+      try { return attachRiskScore(await withContractSecurity(await enrichMarketTelemetry(await tokenCheck(it, true)))); }
       catch (e) { return attachRiskScore({ verdict: "WARN", chain: it.chain || "base", token: it.token || it.tokenAddress || it.address || null, reasonCodes: ["CHECK_ERROR"], error: String(e.message || e) }); }
     })
   );
@@ -2796,12 +2796,12 @@ function attachRiskScore(report) {
 const X402_UPGRADES = {
   "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
   "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
-  "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt"] },
+  "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt", "contract_security_audit"] },
   "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "eip191_signed_receipt"] },
   "typed-data-check": { path: "/v1/typed-data-report", mcpTool: "typed_data_report", priceUsdc: "0.01", includes: ["spender_bytecode_and_proxy", "verifying_contract_proxy_and_token_metadata", "eip191_signed_receipt"] },
-  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
+  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"] },
   "x402-check": { path: "/v1/x402-report", mcpTool: "x402_report", priceUsdc: "0.01", includes: ["live_payto_onchain_inspection", "official_usdc_asset_verification", "bazaar_discovery_compliance_audit", "live_https_402_probe", "eip191_signed_receipt"] },
-  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
+  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"] },
 };
 function attachUpgradeHint(origin, kind, report) {
   if (!report || typeof report !== "object" || report.upgrade) return report;
@@ -3524,6 +3524,145 @@ async function withUsdTelemetry(kind, body, p) {
   try { if (rep && typeof rep === "object" && !rep.error) rep.usdTelemetry = await buildUsdTelemetry(kind, body || {}, rep); } catch {}
   return rep;
 }
+// ---------- v2.21.0: paid-only GoPlus contract security audit (POST /v1/token-verdict & /v1/batch-token-verdict) ----------
+const GOPLUS_TIMEOUT_MS = 2500;
+const gpBool = (v) => (v === "1" || v === 1 || v === true ? true : v === "0" || v === 0 || v === false ? false : null);
+const gpTaxPct = (v) => { if (v === undefined || v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100 * 100) / 100 : null; };
+function buildContractSecurity(raw, chainId, token) {
+  if (!raw || typeof raw !== "object") return null;
+  const hc = raw.holder_count === undefined || raw.holder_count === "" ? null : Number(raw.holder_count);
+  const cs = {
+    source: "goplus",
+    chainId,
+    token,
+    isOpenSource: gpBool(raw.is_open_source),
+    isProxy: gpBool(raw.is_proxy),
+    isMintable: gpBool(raw.is_mintable),
+    hiddenOwner: gpBool(raw.hidden_owner),
+    canTakeBackOwnership: gpBool(raw.can_take_back_ownership),
+    ownerChangeBalance: gpBool(raw.owner_change_balance),
+    buyTaxPct: gpTaxPct(raw.buy_tax),
+    sellTaxPct: gpTaxPct(raw.sell_tax),
+    holderCount: Number.isFinite(hc) ? hc : null,
+    ownerAddress: raw.owner_address ? lc(raw.owner_address) : null,
+    creatorAddress: raw.creator_address ? lc(raw.creator_address) : null,
+    flags: [],
+    warnings: [],
+  };
+  const flag = (code, level, msg) => { cs.flags.push(code); cs.warnings.push({ level, code, message: level + ": " + msg }); };
+  if (cs.hiddenOwner === true) flag("GOPLUS_HIDDEN_OWNER", "BLOCK", "contract has a hidden owner that can still control privileged functions");
+  if (cs.ownerChangeBalance === true) flag("GOPLUS_OWNER_BALANCE_OVERRIDE", "BLOCK", "owner can modify holder balances (funds can be seized or altered)");
+  if (cs.canTakeBackOwnership === true) flag("GOPLUS_CAN_TAKE_BACK_OWNERSHIP", "WARN", "previous owner can reclaim ownership even after renouncing");
+  if (cs.sellTaxPct !== null && cs.sellTaxPct >= 10) flag("GOPLUS_HIGH_SELL_TAX", cs.sellTaxPct >= 50 ? "BLOCK" : "WARN", "sell tax is " + cs.sellTaxPct + "%");
+  if (cs.buyTaxPct !== null && cs.buyTaxPct >= 10) flag("GOPLUS_HIGH_BUY_TAX", cs.buyTaxPct >= 50 ? "BLOCK" : "WARN", "buy tax is " + cs.buyTaxPct + "%");
+  if (cs.isMintable === true && cs.isProxy === true) flag("GOPLUS_MINTABLE_PROXY", "WARN", "mintable token behind an upgradeable proxy: supply and logic can change");
+  else if (cs.isMintable === true) flag("GOPLUS_MINTABLE", "INFO", "token supply is mintable by a privileged address");
+  if (cs.isOpenSource === false) flag("GOPLUS_NOT_OPEN_SOURCE", "WARN", "contract source code is not verified (closed source)");
+  if (gpBool(raw.is_honeypot) === true) flag("GOPLUS_HONEYPOT", "BLOCK", "GoPlus classifies this token as a honeypot");
+  if (gpBool(raw.cannot_sell_all) === true) flag("GOPLUS_CANNOT_SELL_ALL", "WARN", "holders cannot sell their entire balance");
+  if (gpBool(raw.transfer_pausable) === true) flag("GOPLUS_TRANSFER_PAUSABLE", "WARN", "owner can pause transfers");
+  if (gpBool(raw.is_blacklisted) === true) flag("GOPLUS_BLACKLIST", "INFO", "contract has a blacklist function");
+  if (gpBool(raw.selfdestruct) === true) flag("GOPLUS_SELFDESTRUCT", "WARN", "contract can self-destruct");
+  cs.riskLevel = cs.warnings.some((w) => w.level === "BLOCK") ? "HIGH" : cs.warnings.some((w) => w.level === "WARN") ? "MEDIUM" : "LOW";
+  return cs;
+}
+async function fetchContractSecurity(chain, token) {
+  try {
+    const cfg = CHAINS[chain];
+    if (!cfg || !token || !/^0x[0-9a-fA-F]{40}$/.test(token)) return null; // Solana / unsupported: no GoPlus EVM audit
+    const addr = lc(token);
+    const r = await fetch("https://api.gopluslabs.io/api/v1/token_security/" + cfg.id + "?contract_addresses=" + addr, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(GOPLUS_TIMEOUT_MS) });
+    if (r.status !== 200) return null;
+    const j = await r.json();
+    if (!j || Number(j.code) !== 1 || !j.result || typeof j.result !== "object") return null;
+    const raw = j.result[addr] || j.result[Object.keys(j.result).find((k) => lc(k) === addr)];
+    return buildContractSecurity(raw, cfg.id, addr);
+  } catch { return null; }
+}
+async function withContractSecurity(rep) {
+  try {
+    if (!rep || typeof rep !== "object" || rep.error) return rep;
+    rep.contractSecurity = await fetchContractSecurity(rep.chain, rep.token);
+  } catch { rep.contractSecurity = null; }
+  return rep;
+}
+
+// ---------- v2.21.0: paid-only actionable remediation engine (POST /v1/guard-report & /v1/batch-guard-report) ----------
+const REM_PAD = (a) => lc(String(a || "")).replace(/^0x/, "").padStart(64, "0");
+const REM_ZERO32 = "0".repeat(64);
+const REM_ABORT_RE = /HONEYPOT|SELL_REVERT|CANNOT_SELL|ROUND_TRIP_LOSS_SEVERE|HIDDEN_SELL_TAX_HIGH|BURN|THIRD_PARTY|HIJACK|DRAIN|PERMIT|SEAPORT_ZERO|EIP7702|DELEGATECALL|TAKEOVER|SELFDESTRUCT|SWEEP|UNKNOWN_RECIPIENT|UNBOUND_RECIPIENT/;
+const REM_SLIPPAGE_RE = /ZERO_SLIPPAGE/;
+function remCalls(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  out.push(node);
+  for (const c of node.calls || []) remCalls(c, out);
+  return out;
+}
+function remArg(args, idx, name) {
+  if (Array.isArray(args)) return args[idx];
+  if (args && typeof args === "object") return args[name] ?? args[Object.keys(args)[idx]];
+  return undefined;
+}
+function remIsUnlimited(v) { if (v === undefined || v === null) return false; if (typeof v === "string" && v.startsWith("unlimited")) return true; try { return BigInt(String(v)) >= UNLIM_GUARD; } catch { return false; } }
+function remIsAddr(a) { return typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a); }
+function buildRemediation(rep, input) {
+  const verdict = rep?.verdict;
+  if (verdict === "ALLOW") return { action: "PROCEED", summary: "No remediation required." };
+  const tx = rep?.tx && typeof rep.tx === "object" ? rep.tx : {};
+  const codes = [...new Set([...(rep?.reasonCodes || []), ...(tx.reasonCodes || []), ...(rep?.token?.reasonCodes || []), ...(rep?.typedData?.reasonCodes || [])])];
+  let ntx = null; try { ntx = input ? normGuard(input).normTx : null; } catch { ntx = null; }
+  const chain = rep?.chain || tx.chain || null;
+  const chainId = rep?.chainId ?? tx.chainId ?? (chain && CHAINS[chain] ? CHAINS[chain].id : null);
+  const isEvm = !!(chain && CHAINS[chain]);
+  const data = ntx && typeof ntx.data === "string" ? lc(ntx.data) : "";
+  const sel = data.slice(0, 10);
+  const to = lc(tx.to || ntx?.to || "");
+  const findings = codes.filter((c) => c !== "ROUND_TRIP_OK" && c !== "NATIVE_TRANSFER");
+  const base = { verdict, triggeredBy: findings, chainId };
+  const abortCodes = codes.filter((c) => REM_ABORT_RE.test(c));
+  if (abortCodes.length) {
+    return { ...base, action: "ABORT_TRANSACTION", summary: "Do not sign: " + abortCodes.join(", ") + ".", reason: "Transaction shows recipient hijack, drainer, honeypot, burn, or dangerous permit/delegation behaviour (" + abortCodes.join(", ") + ").", verificationSteps: ["Do not sign or broadcast this transaction.", "Confirm the recipient/spender addresses with the dApp or counterparty through an independent channel.", "Check the decoded call and asset changes in tx.decodedCall / tx.assetChanges of this report.", "Rebuild the transaction from the official dApp UI and re-run TxGuard before signing."] };
+  }
+  if (isEvm) {
+    const calls = remCalls(tx.decodedCall);
+    // setApprovalForAll(operator, true)
+    let op = null, coll = null;
+    if (sel === "0xa22cb465" && data.length >= 138 && BigInt("0x" + data.slice(74, 138)) !== 0n) { op = "0x" + data.slice(34, 74); coll = to; }
+    if (!op) { const c = calls.find((c) => c.function === "setApprovalForAll" && remIsAddr(remArg(c.args, 0, "operator")) && ![false, "false", "0"].includes(remArg(c.args, 1, "approved"))); if (c) { op = lc(remArg(c.args, 0, "operator")); coll = lc(c.to || to); } }
+    if (!op) { const a = (tx.approvals || []).find((x) => x.kind === "nft-all" && x.approved !== false); if (a) { op = lc(a.spender); coll = lc(a.collection); } }
+    if (op && remIsAddr(op) && remIsAddr(coll)) {
+      return { ...base, action: "REVOKE_OPERATOR", summary: "Do not grant operator control of all NFTs to " + op + "; if already granted, revoke it.", operator: op, collection: coll, revokeCalldata: { to: coll, data: "0xa22cb465" + REM_PAD(op) + REM_ZERO32, value: "0x0", chainId }, guidance: "Reject this transaction. To revoke an existing operator approval, sign revokeCalldata (setApprovalForAll(operator, false)) from the NFT owner wallet on chainId " + chainId + "." };
+    }
+    // ERC-20 approve / increaseAllowance
+    let spender = null, token = null, unlimited = false, amount = null;
+    if ((sel === "0x095ea7b3" || sel === "0x39509351") && data.length >= 138) { spender = "0x" + data.slice(34, 74); token = to; amount = BigInt("0x" + data.slice(74, 138)); unlimited = amount >= UNLIM_GUARD; }
+    if (!spender) { const c = calls.find((c) => (c.function === "approve" || c.function === "increaseAllowance") && remIsAddr(remArg(c.args, 0, "spender"))); if (c) { spender = lc(remArg(c.args, 0, "spender")); token = lc(c.to || to); const amt = remArg(c.args, 1, c.function === "approve" ? "amount" : "addedValue"); unlimited = remIsUnlimited(amt); amount = amt ?? null; } }
+    if (!spender) { const a = (tx.approvals || []).find((x) => x.kind === "erc20" && x.amount !== "0"); if (a) { spender = lc(a.spender); token = lc(a.token); unlimited = !!a.unlimited; amount = a.amount ?? null; } }
+    const approvalFlagged = codes.some((c) => /APPROVAL|ALLOWANCE/.test(c));
+    if (spender && remIsAddr(spender) && remIsAddr(token) && (unlimited || approvalFlagged || verdict !== "ALLOW") && String(amount) !== "0") {
+      return { ...base, action: "REVOKE_OR_CAP_APPROVAL", summary: (unlimited ? "Unlimited" : "Risky") + " ERC-20 approval to " + spender + ": do not sign as-is; approve only the exact amount needed, or revoke with approve(spender, 0).", token, spender, unlimited, requestedAmount: amount === null ? null : String(amount), revokeCalldata: { to: token, data: "0x095ea7b3" + REM_PAD(spender) + REM_ZERO32, value: "0x0", chainId }, guidance: "Prefer an exact-amount approval for the swap/deposit you intend. If this spender was already approved, sign revokeCalldata (approve(spender, 0)) from the token owner wallet on chainId " + chainId + ". Never grant unlimited allowance to an unverified or EOA spender." };
+    }
+    const slip = codes.filter((c) => REM_SLIPPAGE_RE.test(c));
+    if (slip.length) {
+      return { ...base, action: "SET_SLIPPAGE_PROTECTION", summary: "Swap/withdrawal has no minimum output (amountOutMin = 0): rebuild with slippage protection.", triggeredBy: slip, guidance: "Get a fresh quote for the expected output, set amountOutMin (or minReturnAmount/outputMin) to quotedOut * (1 - slippage) with slippage <= 1% for liquid pairs, set a short deadline, and re-run TxGuard before signing." };
+    }
+  }
+  if (verdict === "BLOCK") return { ...base, action: "ABORT_TRANSACTION", summary: "Do not sign: TxGuard BLOCKED this transaction.", reason: "BLOCK findings: " + (findings.join(", ") || "see reasons") + ".", verificationSteps: ["Do not sign or broadcast this transaction.", "Review the reasons and reasonCodes in this report.", "Rebuild the transaction from a trusted source and re-run TxGuard."] };
+  return { ...base, action: "REVIEW_BEFORE_SIGNING", summary: "Review WARN findings before signing: " + (findings.join(", ") || "see reasons") + ".", guidance: "Verify the target contract, amounts and recipients against your intent; proceed only if every WARN is understood and expected." };
+}
+async function withRemediation(kind, body, p) {
+  const rep = await p;
+  try {
+    if (!rep || typeof rep !== "object" || rep.error) return rep;
+    if (kind === "batch") {
+      const items = (rep.results || []).map((r, i) => { const tx = body?.txs?.[i]; const inp = { chain: body?.chain ?? tx?.chain ?? "base", tx, ...(tx?.typedData ? { typedData: tx.typedData } : {}) }; return { index: i, ...buildRemediation(r, inp) }; });
+      if (rep.verdict === "ALLOW") rep.remediation = { action: "PROCEED", summary: "No remediation required.", items };
+      else { const worst = items.find((x) => x.action === "ABORT_TRANSACTION") || items.find((x) => x.action !== "PROCEED") || null; rep.remediation = { action: worst?.action || "REVIEW_BEFORE_SIGNING", summary: "Bundle verdict " + rep.verdict + ": apply per-transaction remediation in items before signing.", items }; }
+    } else rep.remediation = buildRemediation(rep, body);
+  } catch { rep.remediation = rep.verdict === "ALLOW" ? { action: "PROCEED", summary: "No remediation required." } : { action: "REVIEW_BEFORE_SIGNING", summary: "Review findings before signing." }; }
+  return rep;
+}
+
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
 const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
@@ -3532,11 +3671,11 @@ const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
 const RES = {
   preflight: { path: "/v1/preflight", descr: DESCR, schema: INPUT_SCHEMA, example: EXAMPLE, free: "POST /v1/verdict (same body) returns the verdict only, free", validate: (b) => norm(b), run: (b) => withUsdTelemetry("preflight", b, preflight(b, true)), kind: "tx-preflight", tags: ["security", "preflight", "transaction-simulation", "evm", "approvals"], outputExample: { kind: "tx-preflight", verdict: "BLOCK", riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], reasons: ["BLOCK: unlimited USDC approval to an EOA spender"], assetChanges: [], approvals: [{ token: "USDC", spender: "0x...dead", unlimited: true }], sellBackTests: [] } },
-  token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: async (b) => enrichMarketTelemetry(await tokenCheck(b, true)), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"], outputExample: { kind: "token-verdict", verdict: "ALLOW", riskScore: 5, riskLevel: "LOW", recommendedAction: "PROCEED", reasonCodes: ["ROUND_TRIP_OK"], reasons: ["INFO: simulated buy and sell-back succeeded"], simulation: { buyOk: true, sellOk: true, roundTripLossPct: 0.1 } } },
+  token: { path: "/v1/token-verdict", descr: TOKEN_DESCR, schema: TOKEN_INPUT, example: TOKEN_EXAMPLE, free: "POST /v1/token-check (same body) returns the verdict only, free", validate: (b) => normToken(b), run: async (b) => withContractSecurity(await enrichMarketTelemetry(await tokenCheck(b, true))), kind: "token-verdict", tags: ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"], outputExample: { kind: "token-verdict", verdict: "ALLOW", riskScore: 5, riskLevel: "LOW", recommendedAction: "PROCEED", reasonCodes: ["ROUND_TRIP_OK"], reasons: ["INFO: simulated buy and sell-back succeeded"], simulation: { buyOk: true, sellOk: true, roundTripLossPct: 0.1 } } },
   addressReport: { path: "/v1/address-report", descr: "Full forensic EVM/Solana address & contract report: bytecode & proxy inspection, ERC-20 metadata, owner/paused/admin probes, native balance, txCount, and EIP-191 signed receipt. 0.01 USDC on Base.", schema: ADDRESS_INPUT, example: { chain: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, free: "POST /v1/address-check (same body) returns the free signed verdict", validate: (b) => normAddressInput(b), run: (b) => addressReport(b), kind: "address-report", tags: ["security", "address", "contract-forensics", "proxy", "evm", "solana"], outputExample: { kind: "address-report", verdict: "ALLOW", riskScore: 10, riskLevel: "LOW", recommendedAction: "PROCEED", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", isContract: true, knownLabel: "Circle (USDC)", forensics: { erc20: { symbol: "USDC", decimals: 6 }, governance: { owner: null, paused: null } } } },
   typedDataReport: { path: "/v1/typed-data-report", descr: TYPED_DATA_REPORT_DESCR, schema: TYPED_DATA_SCHEMA, example: TYPED_DATA_REPORT_EXAMPLE, free: "POST /v1/typed-data-check (same body) returns the free signed verdict", validate: (b) => normTypedDataInput(b), run: (b) => typedDataReport(b), kind: "typed-data-report", tags: ["security", "eip-712", "forensics", "permit", "seaport", "x402"], outputExample: { kind: "typed-data-report", verdict: "BLOCK", riskScore: 90, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", primaryType: "Permit", reasonCodes: ["PERMIT_UNLIMITED_UNKNOWN_SPENDER"], reasons: ["BLOCK: unlimited EIP-2612 Permit to an unverified spender"], forensics: { spender: "0x...", unlimited: true } } },
-  batchGuardReport: { path: "/v1/batch-guard-report", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_GUARD_REPORT_DESCR, schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE, free: "POST /v1/batch-guard (same body) returns the free signed bundle verdict", validate: (b) => normBatchGuard(b), run: (b) => withUsdTelemetry("batch", b, batchWalletGuard(b, true)), kind: "batch-guard-report", tags: ["security", "bundle", "policy", "wallet-guard", "x402"], outputExample: { kind: "batch-guard-report", verdict: "BLOCK", worstVerdict: "BLOCK", count: 2, blockedIndex: 1, allPassed: false, riskScore: 88, results: [{ index: 0, verdict: "ALLOW" }, { index: 1, verdict: "BLOCK", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"] }] } },
-  guardReport: { path: "/v1/guard-report", descr: GUARD_REPORT_DESCR, schema: GUARD_INPUT, example: GUARD_EXAMPLE, free: "POST /v1/guard (same body) returns the free signed policy verdict", validate: (b) => normGuard(b), run: (b) => withUsdTelemetry("guard", b, walletGuard(b, true)), kind: "guard-report", tags: ["security", "policy", "wallet-guard", "preflight", "evm", "solana"], outputExample: { kind: "guard-report", verdict: "BLOCK", policyPassed: false, riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], policyViolations: ["blockUnlimitedApproval"] } },
+  batchGuardReport: { path: "/v1/batch-guard-report", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_GUARD_REPORT_DESCR, schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE, free: "POST /v1/batch-guard (same body) returns the free signed bundle verdict", validate: (b) => normBatchGuard(b), run: (b) => withRemediation("batch", b, withUsdTelemetry("batch", b, batchWalletGuard(b, true))), kind: "batch-guard-report", tags: ["security", "bundle", "policy", "wallet-guard", "x402"], outputExample: { kind: "batch-guard-report", verdict: "BLOCK", worstVerdict: "BLOCK", count: 2, blockedIndex: 1, allPassed: false, riskScore: 88, results: [{ index: 0, verdict: "ALLOW" }, { index: 1, verdict: "BLOCK", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"] }] } },
+  guardReport: { path: "/v1/guard-report", descr: GUARD_REPORT_DESCR, schema: GUARD_INPUT, example: GUARD_EXAMPLE, free: "POST /v1/guard (same body) returns the free signed policy verdict", validate: (b) => normGuard(b), run: (b) => withRemediation("guard", b, withUsdTelemetry("guard", b, walletGuard(b, true))), kind: "guard-report", tags: ["security", "policy", "wallet-guard", "preflight", "evm", "solana"], outputExample: { kind: "guard-report", verdict: "BLOCK", policyPassed: false, riskScore: 88, riskLevel: "CRITICAL", recommendedAction: "REJECT_DO_NOT_SIGN", reasonCodes: ["UNLIMITED_APPROVAL_TO_EOA"], policyViolations: ["blockUnlimitedApproval"] } },
   batchToken: { path: "/v1/batch-token-verdict", price: "30000", priceLabel: "0.03 USDC on Base", descr: BATCH_TOKEN_DESCR, schema: BATCH_TOKEN_INPUT, example: BATCH_TOKEN_EXAMPLE, free: "POST /v1/token-check returns a single free verdict per token", validate: (b) => normBatchToken(b), run: (b) => batchTokenCheck(b), kind: "batch-token-verdict", tags: ["security", "batch", "token-verdict", "honeypot", "x402"], outputExample: { kind: "batch-token-verdict", verdict: "WARN", worstVerdict: "WARN", count: 2, riskScore: 45, results: [{ chain: "base", token: "USDC", verdict: "ALLOW" }, { chain: "bsc", token: "0x8b40...7143", verdict: "WARN", reasonCodes: ["HIGH_SELL_TAX"] }] } },
   x402Report: { path: "/v1/x402-report", descr: X402_REPORT_DESCR, schema: X402_REPORT_SCHEMA, example: X402_REPORT_EXAMPLE, free: "POST /v1/x402-check returns the free signed check of an EIP-3009 payment authorization", validate: (b) => normX402Report(b), run: (b) => x402Report(b), kind: "x402-report", tags: ["security", "x402", "payment-audit", "merchant-forensics", "base"], outputExample: { kind: "x402-report", verdict: "ALLOW", riskScore: 5, riskLevel: "LOW", recommendedAction: "PROCEED", reasonCodes: ["X402R_ASSET_OFFICIAL_USDC"], accepts: [{ network: "eip155:8453", payToInspection: { accountType: "eoa", txCount: 42 }, assetVerification: { status: "official_usdc" } }], bazaarDiscovery: { discoverable: true } } },
 };
@@ -4200,6 +4339,7 @@ export default {
           x402Guide: origin + "/x402",
           skill: origin + "/skill.md",
           pricingCatalog: origin + "/v1/pricing",
+          mcpServerCard: origin + "/.well-known/mcp/server-card.json",
           verifiedDirectories: {
             x402Trust: "https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev",
         a2aRegistry: "https://www.a2a-registry.org/agent/dev.workers.txguard",
@@ -4243,6 +4383,8 @@ export default {
             { name: "defi_lending_safety_check", description: "Audit a DeFi lending, swap, bridge, or Safe governance transaction before signing." },
           ],
           authentication: { required: false, optionalPayment: { protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, discovery: origin + "/.well-known/x402.json" } },
+          authenticationMethods: { freeTools: { type: "none", description: "Free verdict tools need no authentication or payment." }, paidForensicTools: { type: "x402", protocol: "x402", scheme: "exact", network: "eip155:8453", asset: USDC_BASE, currency: "USDC", payTo: env.PAY_TO, paymentHeaders: ["PAYMENT-SIGNATURE", "X-PAYMENT"], discovery: origin + "/.well-known/x402.json", pricing: origin + "/v1/pricing" } },
+          specification: "MCP Server Card (SEP-1649)",
           links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", source: "https://github.com/idioma/txguard" },
         });
       }
@@ -4257,7 +4399,7 @@ export default {
           facilitator: FACILITATOR,
           supportedChains: { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id })), aliases: CHAIN_ALIASES, solana: true },
           guarantee: "Charged only after the report is produced; failures are not charged.",
-          paidOnlyFeatures: { usdTelemetry: { field: "usdTelemetry", source: "defillama", endpoints: ["/v1/preflight", "/v1/guard-report", "/v1/batch-guard-report"], benefit: "usd_value_at_risk_telemetry", description: "Live USD prices for the native asset and every touched token, USD value of native/token outflows and approval exposure, estimatedValueAtRiskUsd and highValueAlert (>= 500 USD). Fail-open: if prices are unavailable the report is still returned." } },
+          paidOnlyFeatures: { usdTelemetry: { field: "usdTelemetry", source: "defillama", endpoints: ["/v1/preflight", "/v1/guard-report", "/v1/batch-guard-report"], benefit: "usd_value_at_risk_telemetry", description: "Live USD prices for the native asset and every touched token, USD value of native/token outflows and approval exposure, estimatedValueAtRiskUsd and highValueAlert (>= 500 USD). Fail-open: if prices are unavailable the report is still returned." }, contractSecurity: { field: "contractSecurity", source: "goplus", endpoints: ["/v1/token-verdict", "/v1/batch-token-verdict"], benefit: "contract_security_audit", description: "GoPlus contract security audit: isOpenSource, isProxy, isMintable, hiddenOwner, canTakeBackOwnership, ownerChangeBalance, buyTaxPct, sellTaxPct, holderCount, plus deterministic forensic flags (GOPLUS_HIDDEN_OWNER, GOPLUS_OWNER_BALANCE_OVERRIDE, GOPLUS_HIGH_SELL_TAX, GOPLUS_MINTABLE_PROXY, ...). Signed inside the EIP-191 receipt. Fail-open: null if the source is unavailable; verdict unaffected." }, remediation: { field: "remediation", endpoints: ["/v1/guard-report", "/v1/batch-guard-report"], benefit: "actionable_remediation_calldata", description: "Deterministic remediation for WARN/BLOCK transactions: REVOKE_OR_CAP_APPROVAL or REVOKE_OPERATOR with ready-to-sign revokeCalldata (approve(spender, 0) / setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION with verification steps; PROCEED when ALLOW. Signed inside the EIP-191 receipt." } },
           upgradePolicy: "Call any free verdict endpoint first; escalate via response.upgrade.endpoint with PAYMENT-SIGNATURE (x402 v2) or X-PAYMENT (v1) on WARN/BLOCK or high-value transactions.",
           sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py", mcp: origin + "/mcp", a2a: origin + "/a2a" },
           freeEndpoints: [
@@ -4309,4 +4451,4 @@ export default {
   },
 };
 
-export { fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };
+export { fetchContractSecurity, buildContractSecurity, buildRemediation, fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, CHAINS, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution };

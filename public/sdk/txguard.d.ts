@@ -4,7 +4,48 @@ export type Verdict = "ALLOW" | "WARN" | "BLOCK";
 
 export type Chain = "base" | "ethereum" | "eth" | "arbitrum" | "optimism" | "polygon" | "bsc" | "avalanche" | "avax" | "gnosis" | "xdai" | "linea" | "unichain" | "solana" | (string & {});
 
+export interface ContractSecurity {
+  source: "goplus";
+  chainId: number;
+  token: string;
+  isOpenSource: boolean | null;
+  isProxy: boolean | null;
+  isMintable: boolean | null;
+  hiddenOwner: boolean | null;
+  canTakeBackOwnership: boolean | null;
+  ownerChangeBalance: boolean | null;
+  buyTaxPct: number | null;
+  sellTaxPct: number | null;
+  holderCount: number | null;
+  flags: string[];
+  warnings: Array<{ level: string; code: string; message: string }>;
+  riskLevel?: "LOW" | "MEDIUM" | "HIGH";
+  [key: string]: unknown;
+}
+
+export interface RemediationCalldata {
+  to: string;
+  data: string;
+  value: string;
+  chainId: number | null;
+}
+
+export interface Remediation {
+  action: "PROCEED" | "REVOKE_OR_CAP_APPROVAL" | "REVOKE_OPERATOR" | "SET_SLIPPAGE_PROTECTION" | "ABORT_TRANSACTION" | "REVIEW_BEFORE_SIGNING";
+  summary: string;
+  revokeCalldata?: RemediationCalldata;
+  guidance?: string;
+  reason?: string;
+  verificationSteps?: string[];
+  items?: Array<Remediation & { index: number }>;
+  [key: string]: unknown;
+}
+
 export interface TxGuardResult {
+  /** Paid /v1/token-verdict (and batch items): GoPlus contract security audit, signed in the receipt. */
+  contractSecurity?: ContractSecurity | null;
+  /** Paid /v1/guard-report and /v1/batch-guard-report: actionable remediation, signed in the receipt. */
+  remediation?: Remediation;
   verdict: Verdict;
   findings?: number;
   reasonCodes?: string[];

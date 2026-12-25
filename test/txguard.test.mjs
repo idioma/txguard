@@ -1348,7 +1348,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.20.0"));
+    assert.ok(body.includes("TxGuard 2.21.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1975,7 +1975,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.20.0");
+    assert.equal(j.version, "2.21.0");
   });
 });
 
@@ -1984,7 +1984,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.20.0");
+    assert.equal(card.version, "2.21.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2241,7 +2241,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.20.0");
+    assert.equal(j.serverInfo.version, "2.21.0");
     assert.equal(j.tools.length, 15);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2595,9 +2595,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.20.0");
+    assert.equal(h.version, "2.21.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.20.0");
+    assert.equal(info.version, "2.21.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3520,7 +3520,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.20.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.21.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4888,7 +4888,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.20.0");
+    assert.equal(spec.info.version, "2.21.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5021,7 +5021,7 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.20.0");
+    assert.equal(j.version, "2.21.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.equal(j.endpoints.length, 8);
@@ -5119,7 +5119,7 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.20.0");
+    assert.equal(card.version, "2.21.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
     assert.equal(card.skills.length, 15);
@@ -5693,5 +5693,164 @@ describe("v2.20.0 /try Paid x402 Challenge Inspector & playground repair", () =>
     assert.ok(html.trimEnd().endsWith("</script></body></html>"));
     // throws SyntaxError if the inline script is broken
     new Function(scripts[0]);
+  });
+});
+
+describe("v2.21.0 paid contract security audit, remediation & MCP server card", () => {
+  const PAY = Buffer.from(JSON.stringify({ x402Version: 2, payload: {} })).toString("base64");
+  const MAXU = "f".repeat(64);
+  const approveData = (spender, amtHex) => "0x095ea7b3" + spender.slice(2).padStart(64, "0") + amtHex;
+  const setAllData = (op, on) => "0xa22cb465" + op.slice(2).padStart(64, "0") + (on ? "1" : "0").padStart(64, "0");
+  const GOPLUS = { is_open_source: "1", is_proxy: "1", is_mintable: "1", hidden_owner: "1", can_take_back_ownership: "0", owner_change_balance: "1", buy_tax: "0.02", sell_tax: "0.15", holder_count: "1234", owner_address: "0x0000000000000000000000000000000000000000" };
+  const mk = ({ goplus = () => ({ code: 1, message: "OK", result: { [TOKEN_ADDR]: GOPLUS } }), logs = [], spenderCode = "0x" } = {}) => (url, { bodyJson }) => {
+    if (url.includes("api.gopluslabs.io")) return goplus(url);
+    if (url.includes("facilitator.payai.network/verify")) return { isValid: true, payer: WALLET };
+    if (url.includes("facilitator.payai.network/settle")) return { success: true, transaction: "0xabc", network: "eip155:8453", payer: WALLET };
+    const m = bodyJson?.method;
+    if (m === "eth_getCode") { const a0 = String(bodyJson.params?.[0] || "").toLowerCase(); return { jsonrpc: "2.0", id: 1, result: a0 === EOA_SPENDER ? spenderCode : a0 === TOKEN_ADDR ? "0x" : "0x6080604052" }; }
+    if (m === "eth_simulateV1") return { jsonrpc: "2.0", id: 1, result: [{ number: "0x100", calls: [{ status: "0x1", gasUsed: "0x5208", logs }] }] };
+    return { jsonrpc: "2.0", id: 1, result: "0x" };
+  };
+  const paid = async (path, body) => { const r = await callWorker(path, { method: "POST", body, headers: { "PAYMENT-SIGNATURE": PAY } }); return { status: r.status, j: await r.json() }; };
+  const signedOk = (j) => { const { attestation, billing, ...rest } = j; return sha256(canon(rest)) === attestation.reportHash; };
+
+  it("fetchContractSecurity normalizes GoPlus fields and derives deterministic flags; fails open", async () => {
+    const { fetchContractSecurity } = await import("../src/index.js");
+    let seen = "";
+    mockFetch(mk({ goplus: (u) => { seen = u; return { code: 1, result: { [TOKEN_ADDR]: GOPLUS } }; } }));
+    const cs = await fetchContractSecurity("base", TOKEN_ADDR);
+    assert.ok(seen.includes("/api/v1/token_security/8453?contract_addresses=" + TOKEN_ADDR));
+    assert.equal(cs.source, "goplus");
+    assert.equal(cs.isOpenSource, true);
+    assert.equal(cs.isProxy, true);
+    assert.equal(cs.isMintable, true);
+    assert.equal(cs.hiddenOwner, true);
+    assert.equal(cs.canTakeBackOwnership, false);
+    assert.equal(cs.ownerChangeBalance, true);
+    assert.equal(cs.buyTaxPct, 2);
+    assert.equal(cs.sellTaxPct, 15);
+    assert.equal(cs.holderCount, 1234);
+    for (const f of ["GOPLUS_HIDDEN_OWNER", "GOPLUS_OWNER_BALANCE_OVERRIDE", "GOPLUS_HIGH_SELL_TAX", "GOPLUS_MINTABLE_PROXY"]) assert.ok(cs.flags.includes(f), f);
+    assert.equal(cs.riskLevel, "HIGH");
+    assert.equal(await fetchContractSecurity("solana", TOKEN_ADDR), null);
+    mockFetch(mk({ goplus: () => new Response("rate limited", { status: 429 }) }));
+    assert.equal(await fetchContractSecurity("ethereum", TOKEN_ADDR), null);
+    mockFetch(mk({ goplus: () => { throw new Error("timeout"); } }));
+    assert.equal(await fetchContractSecurity("base", TOKEN_ADDR), null);
+    mockFetch(mk({ goplus: () => ({ code: 4029, message: "too many requests", result: null }) }));
+    assert.equal(await fetchContractSecurity("base", TOKEN_ADDR), null);
+    mockFetch(mk({ goplus: () => ({ code: 1, result: {} }) }));
+    assert.equal(await fetchContractSecurity("base", TOKEN_ADDR), null);
+  });
+
+  it("paid /v1/token-verdict and /v1/batch-token-verdict include signed contractSecurity; free token-check does not", async () => {
+    mockFetch(mk());
+    let { status, j } = await paid("/v1/token-verdict", { chain: "base", token: TOKEN_ADDR });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.contractSecurity.hiddenOwner, true);
+    assert.ok(j.contractSecurity.flags.includes("GOPLUS_HIDDEN_OWNER"));
+    assert.ok(signedOk(j), "contractSecurity covered by receipt");
+    const verdictBefore = j.verdict;
+    ({ status, j } = await paid("/v1/batch-token-verdict", { items: [{ chain: "base", token: TOKEN_ADDR }, { chain: "base", token: TOKEN_ADDR }] }));
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.items[0].contractSecurity.sellTaxPct, 15);
+    assert.equal(j.items[1].contractSecurity.holderCount, 1234);
+    assert.ok(signedOk(j));
+    mockFetch(mk({ goplus: () => { throw new Error("goplus down"); } }));
+    ({ status, j } = await paid("/v1/token-verdict", { chain: "base", token: TOKEN_ADDR }));
+    assert.equal(status, 200);
+    assert.equal(j.contractSecurity, null);
+    assert.equal(j.verdict, verdictBefore);
+    assert.equal(j.billing.paid, true);
+    mockFetch(mk());
+    const f = await (await callWorker("/v1/token-check", { method: "POST", body: { chain: "base", token: TOKEN_ADDR } })).json();
+    assert.ok(!("contractSecurity" in f));
+    assert.ok(f.upgrade.includes.includes("contract_security_audit"));
+  });
+
+  it("paid /v1/guard-report returns exact approve(spender, 0) revokeCalldata for unlimited approvals", async () => {
+    mockFetch(mk({ logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL, pad32(WALLET), pad32(EOA_SPENDER)], data: "0x" + MAXU }] }));
+    const body = { chain: "base", tx: { from: WALLET, to: TOKEN_ADDR, data: approveData(EOA_SPENDER, MAXU), value: "0" } };
+    const { status, j } = await paid("/v1/guard-report", body);
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.notEqual(j.verdict, "ALLOW");
+    const rm = j.remediation;
+    assert.equal(rm.action, "REVOKE_OR_CAP_APPROVAL", JSON.stringify(rm));
+    assert.deepEqual(rm.revokeCalldata, { to: TOKEN_ADDR, data: "0x095ea7b3" + EOA_SPENDER.slice(2).padStart(64, "0") + "0".repeat(64), value: "0x0", chainId: 8453 });
+    assert.equal(rm.spender, EOA_SPENDER);
+    assert.equal(rm.unlimited, true);
+    assert.ok(typeof rm.guidance === "string" && rm.guidance.length > 10);
+    assert.ok(signedOk(j), "remediation covered by receipt");
+    assert.ok(j.usdTelemetry, "usdTelemetry still present");
+    const free = await (await callWorker("/v1/guard", { method: "POST", body })).json();
+    assert.ok(!("remediation" in free));
+    assert.ok(free.upgrade.includes.includes("actionable_remediation_calldata"));
+  });
+
+  it("paid guard reports: REVOKE_OPERATOR exact setApprovalForAll(operator,false), PROCEED on ALLOW, batch items", async () => {
+    mockFetch(mk({ logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL_ALL, pad32(WALLET), pad32(EOA_SPENDER)], data: padUint(1) }] }));
+    const nft = { from: WALLET, to: TOKEN_ADDR, data: setAllData(EOA_SPENDER, true), value: "0" };
+    let { status, j } = await paid("/v1/guard-report", { chain: "base", tx: nft });
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.remediation.action, "REVOKE_OPERATOR", JSON.stringify(j.remediation) + j.verdict);
+    assert.deepEqual(j.remediation.revokeCalldata, { to: TOKEN_ADDR, data: "0xa22cb465" + EOA_SPENDER.slice(2).padStart(64, "0") + "0".repeat(64), value: "0x0", chainId: 8453 });
+    mockFetch(mk({ spenderCode: "0x6080" }));
+    const plain = { from: WALLET, to: CONTRACT_SPENDER, data: "0x", value: "0" };
+    ({ status, j } = await paid("/v1/guard-report", { chain: "base", tx: plain }));
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.verdict, "ALLOW");
+    assert.equal(j.remediation.action, "PROCEED");
+    assert.equal(j.remediation.summary, "No remediation required.");
+    mockFetch(mk({ logs: [{ address: TOKEN_ADDR, topics: [T_APPROVAL, pad32(WALLET), pad32(EOA_SPENDER)], data: "0x" + MAXU }] }));
+    ({ status, j } = await paid("/v1/batch-guard-report", { chain: "base", txs: [{ from: WALLET, to: TOKEN_ADDR, data: approveData(EOA_SPENDER, MAXU), value: "0" }] }));
+    assert.equal(status, 200, JSON.stringify(j));
+    assert.equal(j.remediation.action, "REVOKE_OR_CAP_APPROVAL", JSON.stringify(j.remediation));
+    assert.equal(j.remediation.items[0].revokeCalldata.data, "0x095ea7b3" + EOA_SPENDER.slice(2).padStart(64, "0") + "0".repeat(64));
+    assert.ok(signedOk(j));
+    const bf = await (await callWorker("/v1/batch-guard", { method: "POST", body: { chain: "base", txs: [plain] } })).json();
+    assert.ok(!("remediation" in bf));
+    assert.ok(bf.upgrade.includes.includes("actionable_remediation_calldata"));
+  });
+
+  it("buildRemediation maps honeypot/burn/hijack to ABORT_TRANSACTION and zero slippage to SET_SLIPPAGE_PROTECTION", async () => {
+    const { buildRemediation } = await import("../src/index.js");
+    const inp = { chain: "base", tx: { from: WALLET, to: CONTRACT_SPENDER, data: "0x", value: "0" } };
+    let rm = buildRemediation({ verdict: "BLOCK", chain: "base", chainId: 8453, reasonCodes: ["HONEYPOT_SELL_REVERTS"], tx: {} }, inp);
+    assert.equal(rm.action, "ABORT_TRANSACTION");
+    assert.ok(rm.verificationSteps.length >= 3);
+    rm = buildRemediation({ verdict: "BLOCK", chain: "base", chainId: 8453, reasonCodes: ["SWAP_BURN_RECIPIENT"], tx: {} }, inp);
+    assert.equal(rm.action, "ABORT_TRANSACTION");
+    rm = buildRemediation({ verdict: "WARN", chain: "base", chainId: 8453, reasonCodes: ["SWAP_ZERO_SLIPPAGE_PROTECTION"], tx: {} }, inp);
+    assert.equal(rm.action, "SET_SLIPPAGE_PROTECTION");
+    assert.ok(rm.guidance.includes("1%"));
+    rm = buildRemediation({ verdict: "ALLOW", chain: "base", reasonCodes: [] }, inp);
+    assert.deepEqual(rm, { action: "PROCEED", summary: "No remediation required." });
+  });
+
+  it("MCP Server Card, pricing and /.well-known/x402 advertise v2.21.0 features", async () => {
+    const r = await callWorker("/.well-known/mcp/server-card.json");
+    assert.equal(r.status, 200);
+    assert.ok((r.headers.get("content-type") || "").includes("application/json"));
+    assert.equal(r.headers.get("access-control-allow-origin"), "*");
+    const j = await r.json();
+    assert.equal(j.serverInfo.version, "2.21.0");
+    assert.equal(j.transport.type, "streamable-http");
+    assert.ok(j.transport.endpoint.endsWith("/mcp"));
+    assert.ok(j.capabilities.tools && j.capabilities.resources && j.capabilities.prompts);
+    assert.equal(j.tools.length, 15);
+    assert.equal(j.authenticationMethods.freeTools.type, "none");
+    assert.equal(j.authenticationMethods.paidForensicTools.type, "x402");
+    assert.equal(j.authenticationMethods.paidForensicTools.network, "eip155:8453");
+    const p = await (await callWorker("/v1/pricing")).json();
+    assert.equal(p.paidOnlyFeatures.contractSecurity.benefit, "contract_security_audit");
+    assert.equal(p.paidOnlyFeatures.remediation.benefit, "actionable_remediation_calldata");
+    const w = await (await callWorker("/.well-known/x402")).json();
+    assert.ok(w.mcpServerCard.endsWith("/.well-known/mcp/server-card.json"));
+    const fs = await import("node:fs");
+    for (const f of ["public/llms.txt", "public/skill.md"]) assert.ok(fs.readFileSync(f, "utf8").includes("/.well-known/mcp/server-card.json"), f);
+    assert.ok(fs.readFileSync("public/llms.txt", "utf8").includes("contractSecurity"));
+    assert.ok(fs.readFileSync("public/skill.md", "utf8").includes("remediation"));
+    for (const f of ["sdk/txguard.d.ts", "public/sdk/txguard.d.ts"]) assert.ok(fs.readFileSync(f, "utf8").includes("interface Remediation"));
+    assert.ok(fs.readFileSync("public/verify.html", "utf8").includes("contractSecurity"));
   });
 });
