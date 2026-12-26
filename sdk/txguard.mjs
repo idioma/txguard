@@ -337,6 +337,25 @@ export class TxGuardClient {
           },
         },
       },
+      {
+        type: "function",
+        function: {
+          name: "txguard_wallet_audit",
+          description: "0.05 USDC (x402) or 5 credits (X-TxGuard-Key). Multi-chain EVM wallet hygiene & exposure audit: EIP-7702 delegation, native & ERC-20 USD balances, active/unlimited token & NFT approvals, GoPlus address risk signals, and ready-to-sign revoke calldata.",
+          parameters: {
+            type: "object",
+            properties: {
+              address: { type: "string", description: "EVM wallet address (0x...)" },
+              chain: { type: "string", description: "Primary EVM chain (default: base)" },
+              chains: { type: "array", items: { type: "string" }, description: "Up to 4 EVM chains" },
+              tokens: { type: "array", items: { type: "string" } },
+              spenders: { type: "array", items: { type: "string" } },
+              nftCollections: { type: "array", items: { type: "string" } },
+            },
+            required: ["address"],
+          },
+        },
+      },
     ];
     return [...free, ...paid];
   }
@@ -357,6 +376,7 @@ export class TxGuardClient {
       case "txguard_typed_data_report": return this.typedDataReport(args, opts);
       case "txguard_address_report": return this.addressReport(args, opts);
       case "txguard_x402_report": return this.x402Report(args, opts);
+      case "txguard_wallet_audit": return this.walletAudit(args, opts);
       default: throw new Error("Unknown TxGuard tool: " + name);
     }
   }
@@ -409,14 +429,15 @@ export function guardViemClient(walletClient, options = {}) {
         baseUrl: options.baseUrl || DEFAULT_BASE_URL,
         fetchImpl: options.fetchImpl || globalThis.fetch,
         paidFetch: options.paidFetch || null,
+        apiKey: options.apiKey || null,
       });
-  const paidMode = options.paid || (client.paidFetch || options.payment ? "always" : "never");
+  const paidMode = options.paid || (client.paidFetch || client.apiKey || options.apiKey || options.payment ? "always" : "never");
   const blockOnWarn = Boolean(options.blockOnWarn);
   const escalateThreshold = options.escalateThreshold ?? 40;
   const preset = options.preset;
   const policy = options.policy;
   const onReceipt = typeof options.onReceipt === "function" ? options.onReceipt : null;
-  const paidOpts = { ...(options.paidFetch ? { paidFetch: options.paidFetch } : {}), ...(options.payment ? { payment: options.payment } : {}) };
+  const paidOpts = { ...(options.paidFetch ? { paidFetch: options.paidFetch } : {}), ...(options.apiKey ? { apiKey: options.apiKey } : {}), ...(options.payment ? { payment: options.payment } : {}) };
 
   async function enforceVerdict(result, ctx) {
     if (onReceipt) await onReceipt(result, ctx);

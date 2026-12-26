@@ -39,6 +39,8 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
     <li><code>POST /v1/guard-report</code> (kind <code>guard-report</code>)</li>
     <li><code>POST /v1/batch-guard-report</code> (kind <code>batch-guard-report</code>)</li>
     <li><code>POST /v1/x402-report</code> (kind <code>x402-report</code>)</li>
+    <li><code>POST /v1/wallet-audit</code> (kind <code>wallet-audit</code>)</li>
+    <li><code>POST /v1/credit-pass</code> (kind <code>credit-pass</code>)</li>
   </ul>
   <p style="font-size:13.5px;color:var(--muted)">Paid <code>/v1/preflight</code>, <code>/v1/guard-report</code> and <code>/v1/batch-guard-report</code> receipts include <code>usdTelemetry</code> (live USD value-at-risk). It is part of the signed report, so editing it invalidates the receipt. Only <code>attestation</code> and <code>billing</code> (added after signing) are excluded from the hash.</p>
   <div id="extras" style="display:none;margin-top:14px"><h2 style="font-size:17px">Paid forensic details in this receipt</h2><pre id="extrasPre" style="white-space:pre-wrap;font-size:12.5px;background:#fff;border:1px solid var(--bd);border-radius:8px;padding:12px"></pre></div>

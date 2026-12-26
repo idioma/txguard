@@ -16,7 +16,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
-USER_AGENT = "txguard-py/2.34.0"
+USER_AGENT = "txguard-py/2.35.0"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",
@@ -388,6 +388,8 @@ class TxGuardClient:
             return self.address_report(address=args["address"], chain=args.get("chain", "base"), paid_post=paid_post, payment=payment)
         if name == "txguard_x402_report":
             return self.x402_report(args, paid_post=paid_post, payment=payment)
+        if name == "txguard_wallet_audit":
+            return self.wallet_audit(address=args["address"], chain=args.get("chain", "base"), chains=args.get("chains"), tokens=args.get("tokens"), spenders=args.get("spenders"), nft_collections=args.get("nftCollections"), payment=payment)
         raise ValueError(f"Unknown TxGuard tool: {name}")
 
 

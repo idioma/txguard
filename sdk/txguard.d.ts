@@ -127,6 +127,7 @@ export interface GuardViemOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   paidFetch?: typeof fetch | null;
+  apiKey?: string | null;
   payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>);
   paid?: "always" | "escalate" | "never";
   chain?: Chain;

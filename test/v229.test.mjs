@@ -20,7 +20,7 @@ test("v2.29.0: vercelAiTools exposes bound execute() for free and paid x402 tool
 
   const all = client.vercelAiTools();
   const freeOnly = client.vercelAiTools({ includePaid: false });
-  assert.equal(Object.keys(all).length, 10);
+  assert.equal(Object.keys(all).length, 11);
   assert.equal(Object.keys(freeOnly).length, 4);
   assert.equal(typeof all.txguard_guard_report.execute, "function");
 
@@ -36,7 +36,7 @@ test("v2.29.0: createAgentKitActions returns AgentKit-compatible descriptors and
   const seen = [];
   const paidFetch = makeJsonFetch((url, body) => { seen.push({ url, body }); return { verdict: "ALLOW", paid: true }; });
   const actions = createAgentKitActions({ paidFetch });
-  assert.equal(actions.length, 10);
+  assert.equal(actions.length, 11);
   const x402Action = actions.find((a) => a.name === "txguard_x402_report");
   assert.ok(x402Action && x402Action.schema && typeof x402Action.invoke === "function");
   const res = await x402Action.invoke({ url: "https://merchant.example/api" });
