@@ -114,6 +114,11 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
+- Wrap any viem `WalletClient` with `guardViemClient(walletClient, { paidFetch })` from `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` to enforce pre-sign TxGuard checks automatically.
+- Wrap `@x402/fetch` with `guardX402Fetch(fetchWithPayment)` to audit third-party x402 merchants before signing USDC transfers.
+- Use `client.openaiTools()` + `client.handleToolCall(name, args)` for LLM tool-use frameworks, or discover via `GET /.well-known/ai-catalog.json`.
+
 ## v2.25.0 — A2A TCK conformance (trailing-slash JSON-RPC endpoint, ListTasks, task/media-type errors)
 
 - A2A JSON-RPC now also accepts `POST /a2a/` (trailing slash). The official A2A TCK JSON-RPC client uses the agent card interface URL as an HTTP base URL and posts to `/`, which resolves to `/a2a/`; previously that returned an empty 404, which caused the JSON-RPC failures reported on inference-gateway/awesome-a2a#43.

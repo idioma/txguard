@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.25.0";
+const VERSION = "2.26.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -4681,6 +4681,32 @@ export default {
         });
       }
       if (p === "/openapi.json") return J(openapi(origin));
+      if (p === "/.well-known/ai-catalog.json") {
+        return J({
+          schemaVersion: "1.0",
+          catalog: { name: "TxGuard", description: DESCR, url: origin },
+          artifacts: [
+            {
+              identifier: "urn:air:txguard.aiutino-sfida.workers.dev:agent:txguard",
+              name: "TxGuard",
+              version: VERSION,
+              type: "application/a2a-agent-card+json",
+              url: origin + "/.well-known/agent-card.json",
+              description: DESCR,
+              tags: ["web3", "security", "firewall", "pre-sign", "honeypot", "eip-712", "x402", "evm", "solana", "defi", "agent-wallet"],
+            },
+            {
+              identifier: "urn:air:txguard.aiutino-sfida.workers.dev:mcp:txguard",
+              name: "TxGuard MCP Server",
+              version: VERSION,
+              type: "application/mcp-server-card+json",
+              url: origin + "/.well-known/mcp/server-card.json",
+              description: "Streamable HTTP MCP server (14 tools: 6 free, 8 x402 paid) for pre-sign EVM/Solana transaction & token security.",
+              tags: ["mcp", "security", "x402", "evm", "solana"],
+            },
+          ],
+        });
+      }
       if (p === "/.well-known/mcp/server-card.json" || p === "/.well-known/mcp.json") {
         return J({
           serverInfo: { name: "txguard", version: VERSION, title: "TxGuard Pre-Sign Security Firewall", websiteUrl: origin },
@@ -4701,7 +4727,7 @@ export default {
           authentication: { required: false, optionalPayment: { protocol: "x402", network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, discovery: origin + "/.well-known/x402.json" } },
           authenticationMethods: { freeTools: { type: "none", description: "Free verdict tools need no authentication or payment." }, paidForensicTools: { type: "x402", protocol: "x402", scheme: "exact", network: "eip155:8453", asset: USDC_BASE, currency: "USDC", payTo: env.PAY_TO, paymentHeaders: ["PAYMENT-SIGNATURE", "X-PAYMENT"], discovery: origin + "/.well-known/x402.json", pricing: origin + "/v1/pricing" } },
           specification: "MCP Server Card (SEP-1649)",
-          links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", source: "https://github.com/idioma/txguard" },
+          links: { docs: origin + "/docs", openapi: origin + "/openapi.json", benchmark: origin + "/benchmark", agentCard: origin + "/.well-known/agent-card.json", aiCatalog: origin + "/.well-known/ai-catalog.json", source: "https://github.com/idioma/txguard" },
         });
       }
       if (p === "/v1/pricing") {
@@ -4753,6 +4779,7 @@ export default {
             mcpServerCard: origin + "/.well-known/mcp/server-card.json",
             a2a: origin + "/a2a",
             agentCard: origin + "/.well-known/agent-card.json",
+            aiCatalog: origin + "/.well-known/ai-catalog.json",
             x402Discovery: origin + "/.well-known/x402.json",
             openapi: origin + "/openapi.json",
           },

@@ -87,6 +87,12 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
+- `sdk/txguard.mjs`: `guardViemClient(walletClient, { paidFetch, preset, policy, onReceipt })` intercepts `sendTransaction`, `signTransaction`, `signTypedData` before signing (defaults to paid `/v1/guard-report` & `/v1/typed-data-report` when `paidFetch` is passed).
+- `sdk/txguard.mjs`: `guardX402Fetch(paidFetch, { txguardPaidFetch })` audits third-party HTTP 402 challenges via TxGuard before signing EIP-3009 USDC transfers.
+- `sdk/txguard.mjs`: `client.openaiTools()` & `client.handleToolCall(name, args)` for OpenAI/xAI/Anthropic function calling.
+- `GET /.well-known/ai-catalog.json`: Official `a2a-cli` AI Catalog discovery document.
+
 ## v2.25.0 — A2A TCK conformance (trailing-slash JSON-RPC endpoint, ListTasks, task/media-type errors)
 
 - A2A JSON-RPC now also accepts `POST /a2a/` (trailing slash). The official A2A TCK JSON-RPC client uses the agent card interface URL as an HTTP base URL and posts to `/`, which resolves to `/a2a/`; previously that returned an empty 404, which caused the JSON-RPC failures reported on inference-gateway/awesome-a2a#43.

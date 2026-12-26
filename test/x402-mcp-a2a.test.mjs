@@ -142,7 +142,7 @@ const dataMsg = (data, metadata, taskId) => ({ parts: [{ kind: "data", data }], 
 describe("v2.25.0 A2A x402 extension v0.1: discovery, taskId continuation & settlement", () => {
   it("agent card declares the canonical extension URI and keeps legacy aliases", () => {
     const card = JSON.parse(readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8"));
-    assert.equal(card.version, "2.25.0");
+    assert.equal(card.version, "2.26.0");
     const uris = card.capabilities.extensions.map((e) => e.uri);
     assert.equal(uris[0], "https://github.com/google-a2a/a2a-x402/v0.1");
     assert.ok(uris.includes("https://github.com/google-agentic-commerce/a2a-x402/v0.1"));
