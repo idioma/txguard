@@ -1,6 +1,6 @@
 {
   "name": "TxGuard Agent Skills",
-  "version": "2.39.0",
+  "version": "2.40.0",
   "description": "Pre-sign transaction simulation, token honeypot screening, EIP-712/EIP-7702 firewall, and 13 paid x402 security endpoints ($0.005-$1.00 USDC + Prepaid Credit Pass) for autonomous onchain AI agents across 12 EVM chains and Solana.",
   "homepage": "https://txguard.aiutino-sfida.workers.dev",
   "repository": "https://github.com/idioma/txguard",

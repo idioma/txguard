@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.39.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.40.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -199,9 +199,9 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
 
-## v2.39.0 — Prepaid Credit Pass Promotion, SwapRail Cross-Links & Ecosystem Consistency (12 EVM + Solana, 13 Paid x402 v2, 21 MCP Tools)
+## v2.40.0 — Prepaid Credit Pass Promotion, SwapRail Cross-Links & Ecosystem Consistency (12 EVM + Solana, 13 Paid x402 v2, 21 MCP Tools)
 - Featured Prepaid Credit Pass (`POST /v1/credit-pass`, $1.00 USDC = 150 credits via `X-TxGuard-Key`, zero per-call signing latency) across `/`, `/.well-known/agent-card.json`, and `/apis.json`.
-- Updated `POST /a2a` `agent/authenticatedExtendedCard`, `/apis.json`, `/docs`, `/llms.txt`, `/skill.md`, `server-card.json`, and `server.json` to `2.39.0` (12 EVM chains + Solana, 13 paid x402 v2 endpoints, 21 MCP tools) with direct cross-links to sister service [SwapRail](https://swaprail.aiutino-sfida.workers.dev).
+- Updated `POST /a2a` `agent/authenticatedExtendedCard`, `/apis.json`, `/docs`, `/llms.txt`, `/skill.md`, `server-card.json`, and `server.json` to `2.40.0` (12 EVM chains + Solana, 13 paid x402 v2 endpoints, 21 MCP tools) with direct cross-links to sister service [SwapRail](https://swaprail.aiutino-sfida.workers.dev).
 
 ## v2.31.0 — Complete `llms-install.md` (All 15 MCP Tools + 1-Line SDK Wrappers) & `stdio.mjs` Test Coverage
 

@@ -92,7 +92,7 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
-## v2.39.0 — 12 EVM Chains + Solana, 13 Paid x402 v2 Endpoints, 21 MCP Tools & Prepaid Credit Pass
+## v2.40.0 — 12 EVM Chains + Solana, 13 Paid x402 v2 Endpoints, 21 MCP Tools & Prepaid Credit Pass
 - Full support for 12 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Avalanche, Gnosis, Linea, Unichain, Scroll, zkSync) + Solana, 21 MCP tools, and 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency).
 - Companion 10-chain DEX swap router with live TxGuard precheck: SwapRail (https://swaprail.aiutino-sfida.workers.dev).
 
