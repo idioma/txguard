@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **16 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
+- **19 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
 - **A2A JSON-RPC 2.0 endpoint:** `https://txguard.aiutino-sfida.workers.dev/a2a` (Agent Card at `/.well-known/agent-card.json`).
 - **No API key required.** Every free response includes a machine-readable `upgrade` object pointing to its paid x402 forensic report.
 
@@ -112,5 +112,9 @@ a2a catalog add txguard https://txguard.aiutino-sfida.workers.dev   # resolves /
 
 ## High-Value Wallet Audit & Prepaid Credit Pass (v2.34.0)
 
+- **Fast Memecoin Honeypot & Liquidity Screen** (`POST /v1/pump-check`, MCP tool `pump_check`, A2A skill `pump_check`, $0.005 USDC or 1 credit): half-cent fast honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen.
+- **Fast Counterparty Screen** (`POST /v1/address-screen`, MCP tool `address_screen`, A2A skill `address_screen`, $0.005 USDC or 1 credit): half-cent sanctions, phishing, drainer, mixer & protocol counterparty screen.
+- **Atomic Safe Swap Builder** (`POST /v1/safe-swap`, MCP tool `safe_swap`, A2A skill `safe_swap`, $0.015 USDC or 2 credits + 0.15% SwapRail fee): screens tokenOut, builds SwapRail calldata, runs `eth_simulateV1` preflight, omits `unsignedTx` on `BLOCK`.
+- **1-line Zero-Credential Installs:** `npx -y github:idioma/txguard` (stdio MCP) · `pip install git+https://github.com/idioma/txguard.git` (Python SDK) · `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
 - **Multi-Chain Wallet Hygiene Audit** (`POST /v1/wallet-audit`, MCP tool `wallet_audit`, A2A skill `wallet_audit`, $0.05 USDC or 5 credits): inspects EIP-7702 delegation, native & ERC-20 USD balances, active/unlimited token & NFT approvals, GoPlus risk signals, and returns ready-to-sign revoke calldata.
 - **Prepaid Credit Pass** (`POST /v1/credit-pass`, $1.00 USDC = 150 credits, 90-day TTL): eliminates per-call x402 signing latency for bots & frameworks. Pass `X-TxGuard-Key: txg_...` (or `Authorization: Bearer txg_...`) on any paid endpoint, or `txguard_key` in MCP/A2A paid tool calls. Check remaining credits free via `GET /v1/credit-balance`.

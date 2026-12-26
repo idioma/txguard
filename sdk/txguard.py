@@ -133,6 +133,41 @@ class TxGuardClient:
             return self.paid_post(self.base_url + "/v1/wallet-audit", payload)
         return self._post("/v1/wallet-audit", payload, headers=headers)
 
+    def pump_check(self, token: str, chain: str = "base", payment: Optional[str] = None, api_key: Optional[str] = None) -> Dict[str, Any]:
+        """Paid ($0.005 USDC / 1 credit): fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen."""
+        headers = {"PAYMENT-SIGNATURE": payment} if payment else ({"X-TxGuard-Key": api_key or self.api_key} if (api_key or self.api_key) else {}); return self._post("/v1/pump-check", {"chain": chain, "token": token}, headers=headers) if (payment or api_key or self.api_key or self.paid_post is None) else self.paid_post(self.base_url + "/v1/pump-check", {"chain": chain, "token": token})
+
+    def address_screen(self, address: str, chain: str = "base", payment: Optional[str] = None, api_key: Optional[str] = None) -> Dict[str, Any]:
+        """Paid ($0.005 USDC / 1 credit): fast sanctions, phishing, drainer, mixer & protocol counterparty screen."""
+        headers = {"PAYMENT-SIGNATURE": payment} if payment else ({"X-TxGuard-Key": api_key or self.api_key} if (api_key or self.api_key) else {}); return self._post("/v1/address-screen", {"chain": chain, "address": address}, headers=headers) if (payment or api_key or self.api_key or self.paid_post is None) else self.paid_post(self.base_url + "/v1/address-screen", {"chain": chain, "address": address})
+
+    def safe_swap(
+        self,
+        token_in: str,
+        token_out: str,
+        amount_in: str,
+        sender: str,
+        chain: str = "base",
+        recipient: Optional[str] = None,
+        slippage_bps: int = 50,
+        max_sell_tax_pct: float = 10.0,
+        payment: Optional[str] = None,
+        api_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Paid ($0.015 USDC / 2 credits + 0.15% SwapRail fee): atomic tokenOut safety + SwapRail calldata + eth_simulateV1 preflight (omits unsignedTx on BLOCK)."""
+        payload: Dict[str, Any] = {
+            "chain": chain,
+            "tokenIn": token_in,
+            "tokenOut": token_out,
+            "amountIn": str(amount_in),
+            "sender": sender,
+            "slippageBps": slippage_bps,
+            "maxSellTaxPct": max_sell_tax_pct,
+        }
+        if recipient is not None:
+            payload["recipient"] = recipient
+        headers = {"PAYMENT-SIGNATURE": payment} if payment else ({"X-TxGuard-Key": api_key or self.api_key} if (api_key or self.api_key) else {}); return self._post("/v1/safe-swap", payload, headers=headers) if (payment or api_key or self.api_key or self.paid_post is None) else self.paid_post(self.base_url + "/v1/safe-swap", payload)
+
     def check_token(self, token: str, chain: str = "base", amount_native: Optional[str] = None) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"chain": chain, "token": token}
         if amount_native is not None:

@@ -70,6 +70,9 @@ Full signed reports with asset changes, approvals, sell-back honeypot tests, dec
 | Batch token report (1-5 tokens) | `POST /v1/batch-token-verdict` | 0.03 USDC |
 | Batch guard report | `POST /v1/batch-guard-report` | 0.03 USDC |
 | x402 merchant forensic report | `POST /v1/x402-report` | 0.01 USDC (1 cr) |
+| Fast memecoin honeypot & DEX liquidity screen | `POST /v1/pump-check` | 0.005 USDC (1 cr) |
+| Fast sanctions, phishing & drainer counterparty screen | `POST /v1/address-screen` | 0.005 USDC (1 cr) |
+| Atomic safe swap builder + SwapRail calldata + preflight | `POST /v1/safe-swap` | 0.015 USDC (2 cr + 0.15% fee) |
 | Multi-chain EVM wallet hygiene & exposure audit | `POST /v1/wallet-audit` | 0.05 USDC (5 cr) |
 | Prepaid Credit Pass (150 credits, 90-day TTL) | `POST /v1/credit-pass` | 1.00 USDC |
 | Check Credit Pass balance | `GET /v1/credit-balance` | Free |

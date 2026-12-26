@@ -97,6 +97,9 @@ export class TxGuardClient {
   getInfo(): Promise<Record<string, unknown>>;
   getPricing(): Promise<Record<string, unknown>>;
   walletAudit(params: { address: string; chain?: string; chains?: string[]; tokens?: string[]; spenders?: string[]; nftCollections?: string[] }, opts?: { paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>); apiKey?: string; headers?: Record<string, string> }): Promise<TxGuardResult>;
+  pumpCheck(input: { chain?: Chain; token: string }, opts?: Record<string, unknown>): Promise<TxGuardResult>;
+  addressScreen(input: { chain?: Chain; address: string }, opts?: Record<string, unknown>): Promise<TxGuardResult>;
+  safeSwap(input: { chain?: Chain; tokenIn: string; tokenOut: string; amountIn: string; sender: string; recipient?: string; slippageBps?: number; maxSellTaxPct?: number }, opts?: Record<string, unknown>): Promise<TxGuardResult>;
   buyCreditPass(params?: { label?: string; existingKey?: string }, opts?: { paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>); headers?: Record<string, string> }): Promise<Record<string, unknown>>;
   creditBalance(apiKey?: string): Promise<Record<string, unknown>>;
   checkToken(input: { chain?: Chain; token: string; amountNative?: string }): Promise<TxGuardResult>;

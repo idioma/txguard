@@ -153,6 +153,9 @@ export class TxGuardClient {
   guardReport(input, opts) { return this._postPaid("/v1/guard-report", input, opts); }
   batchGuardReport(input, opts) { return this._postPaid("/v1/batch-guard-report", input, opts); }
   x402Report(input, opts) { return this._postPaid("/v1/x402-report", input, opts); }
+  pumpCheck(input, opts) { return this._postPaid("/v1/pump-check", input, opts); }
+  addressScreen(input, opts) { return this._postPaid("/v1/address-screen", input, opts); }
+  safeSwap(input, opts) { return this._postPaid("/v1/safe-swap", input, opts); }
 
   async guardOrThrow(checkPromise, { blockOnWarn = false } = {}) {
     const result = await checkPromise;

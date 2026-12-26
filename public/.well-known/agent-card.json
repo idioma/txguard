@@ -2,7 +2,7 @@
   "name": "TxGuard",
   "description": "Pre-sign transaction, token honeypot, address, EIP-712/ERC-4337/EIP-7702 signature firewall & Wallet Policy Guard for autonomous Web3 AI agents across 10 EVM chains + Solana. Full-spec MCP (14 tools, 4 resources, 3 prompts), A2A JSON-RPC 2.0, EIP-191 signed verdicts, and pay-after-success x402 forensic reports on Base USDC.",
   "url": "https://txguard.aiutino-sfida.workers.dev/a2a",
-  "version": "2.35.0",
+  "version": "2.36.0",
   "protocolVersion": "0.3.0",
   "preferredTransport": "JSONRPC",
   "capabilities": {
@@ -224,6 +224,46 @@
         "approvals",
         "revoke",
         "eip-7702",
+        "x402"
+      ]
+    },
+    {
+      "id": "pump_check",
+      "name": "Fast Memecoin Honeypot & Liquidity Screen (x402)",
+      "description": "0.005 USDC (x402, Base) or 1 credit. Half-cent fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen across Base, Solana & 10 EVM chains. EIP-191 signed SAFE/CAUTION/AVOID verdict (POST /v1/pump-check).",
+      "tags": [
+        "security",
+        "honeypot",
+        "memecoin",
+        "pump-check",
+        "liquidity",
+        "x402"
+      ]
+    },
+    {
+      "id": "address_screen",
+      "name": "Fast Sanctions, Phishing & Drainer Counterparty Screen (x402)",
+      "description": "0.005 USDC (x402, Base) or 1 credit. Half-cent fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen across 10 EVM chains & Solana before transferring or approving funds (POST /v1/address-screen).",
+      "tags": [
+        "security",
+        "sanctions",
+        "phishing",
+        "drainer",
+        "compliance",
+        "x402"
+      ]
+    },
+    {
+      "id": "safe_swap",
+      "name": "Atomic Safe Swap Builder + Preflight (x402 + SwapRail)",
+      "description": "0.015 USDC (x402, Base) or 2 credits + 0.15% SwapRail non-custodial swap fee. Screens tokenOut for honeypot/sell-tax, fetches best-price SwapRail calldata, and runs eth_simulateV1 preflight in ONE call; omits unsignedTx if BLOCK (POST /v1/safe-swap).",
+      "tags": [
+        "defi",
+        "swap",
+        "security",
+        "honeypot",
+        "simulation",
+        "swaprail",
         "x402"
       ]
     }

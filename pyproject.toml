@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "txguard"
+version = "2.36.0"
+description = "Zero-dependency Python SDK for TxGuard — pre-sign Web3 transaction firewall, honeypot & safe-swap API for AI agents (10 EVM chains + Solana)."
+readme = "README.md"
+license = { text = "ISC" }
+requires-python = ">=3.9"
+authors = [{ name = "idioma", email = "9yzaksc2@mail.grokbot.com" }]
+keywords = ["web3", "x402", "mcp", "evm", "solana", "security", "honeypot", "transaction-simulation", "ai-agents"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: ISC License (ISCL)",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://txguard.aiutino-sfida.workers.dev"
+Documentation = "https://txguard.aiutino-sfida.workers.dev/docs"
+Repository = "https://github.com/idioma/txguard"
+Issues = "https://github.com/idioma/txguard/issues"
+
+[tool.setuptools]
+py-modules = ["txguard"]
+
+[tool.setuptools.package-dir]
+"" = "sdk"

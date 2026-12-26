@@ -23,6 +23,9 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/preflight` | **0.01 USDC on Base via [x402](https://x402.org)** (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`) — full signed report; charged only after the report is produced |
 | `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
 | `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
+| `POST /v1/pump-check` | **0.005 USDC** (or 1 credit) fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen (Base, Solana & 10 EVM chains) |
+| `POST /v1/address-screen` | **0.005 USDC** (or 1 credit) fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen (10 EVM chains & Solana) |
+| `POST /v1/safe-swap` | **0.015 USDC** (or 2 credits + 0.15% SwapRail fee) atomic tokenOut honeypot screen + SwapRail best-price calldata + `eth_simulateV1` preflight (omits `unsignedTx` on `BLOCK`) |
 | `POST /v1/wallet-audit` | **0.05 USDC** (or 5 credits) multi-chain EVM wallet hygiene & exposure audit: EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited token & NFT approvals, GoPlus address risk signals, and ready-to-sign revoke calldata (`approve(0)` / `setApprovalForAll(false)`), EIP-191 signed. |
 | `POST /v1/credit-pass` | **1.00 USDC** (x402, Base) Prepaid Credit Pass API key (`txg_...`) loaded with **150 credits** (90-day TTL, 33% bulk discount). Pass `X-TxGuard-Key: txg_...` or `Authorization: Bearer txg_...` on any paid `/v1/*` endpoint for zero per-call x402 signing latency. Free balance check: `GET /v1/credit-balance`. |
 | `POST /v1/x402-report` | **0.01 USDC** (x402, Base) paid x402 merchant forensic report: audits a merchant `PaymentRequired` challenge (provided as `paymentRequired` / `challenge` / `accepts` / base64 `paymentRequiredHeader`, or captured live from an SSRF-protected HTTPS `url`): on-chain `payTo` inspection (EOA/contract/proxy, balance, txCount), official USDC asset verification, Bazaar discovery compliance, optional EIP-3009 authorization check, EIP-191 receipt. MCP `x402_report`, A2A `x402_report`. Free `/v1/x402-check` advertises it via `upgrade` + `X-TxGuard-Upgrade-x402` |
@@ -74,6 +77,16 @@ npm test
 ## Source
 
 `src/index.js` is the whole server (a Cloudflare Worker). It is open source (MIT) and can be run and deployed independently — see [Self-Hosting](#self-hosting-run-your-own-instance).
+
+## 1-Click MCP & SDK Install (Zero Credentials Required)
+
+- **Cursor (1-click MCP install):** [Install TxGuard in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYWl1dGluby1zZmlkYS53b3JrZXJzLmRldi9tY3AifQ==)
+- **VS Code (1-click MCP install):** [Install TxGuard in VS Code](vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.aiutino-sfida.workers.dev%2Fmcp%22%7D)
+- **Claude Code (1-line):** `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
+- **Node / stdio MCP bridge (1-line):** `npx -y github:idioma/txguard`
+- **Python SDK (1-line, zero dependencies):** `pip install git+https://github.com/idioma/txguard.git`
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/idioma/txguard)
 
 ## Self-Hosting (Run Your Own Instance)
 

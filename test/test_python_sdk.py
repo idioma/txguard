@@ -127,5 +127,21 @@ class PythonSdkV227Tests(unittest.TestCase):
             client.handle_tool_call("unknown_tool", {})
 
 
+
+    def test_v236_new_paid_endpoints(self):
+        calls = []
+        class FakeClient(TxGuardClient):
+            def _post(self, path, payload, headers=None):
+                calls.append((path, payload, headers or {}))
+                return {"verdict": "ALLOW", "kind": path.split("/")[-1]}
+        c = FakeClient(api_key="txg_" + "9" * 32)
+        c.pump_check("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain="base")
+        c.address_screen("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain="base")
+        c.safe_swap("native", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", "10000000000000000", "0x1111111111111111111111111111111111111111")
+        self.assertEqual([x[0] for x in calls], ["/v1/pump-check", "/v1/address-screen", "/v1/safe-swap"])
+        for _, _, hdrs in calls:
+            self.assertEqual(hdrs.get("X-TxGuard-Key"), "txg_" + "9" * 32)
+
+
 if __name__ == "__main__":
     unittest.main()

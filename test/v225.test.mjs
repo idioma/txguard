@@ -104,9 +104,9 @@ describe("v2.25.0 A2A TCK conformance", () => {
     assert.equal(got.body.result.id, ida);
   });
 
-  it("reports version 2.35.0", async () => {
+  it("reports version 2.36.0", async () => {
     const res = await worker.fetch(new Request(ORIGIN + "/health"), makeEnv(), ctx);
-    assert.equal((await res.json()).version, "2.35.0");
+    assert.equal((await res.json()).version, "2.36.0");
   });
 });
 

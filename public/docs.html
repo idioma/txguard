@@ -38,7 +38,12 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
-    <h3>Option A — Remote Streamable HTTP (no install, 16 MCP tools)</h3>
+    <h3>1-Click IDE / CLI / SDK Install (19 MCP tools)</h3>
+    <p><a href="cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYWl1dGluby1zZmlkYS53b3JrZXJzLmRldi9tY3AifQ=="><b>Install in Cursor (1-click)</b></a> · <a href="vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.aiutino-sfida.workers.dev%2Fmcp%22%7D"><b>Install in VS Code (1-click)</b></a> · <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/idioma/txguard" target="_blank" rel="noopener"><b>Deploy to Cloudflare Workers</b></a></p>
+    <pre><code>claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp
+npx -y github:idioma/txguard
+pip install git+https://github.com/idioma/txguard.git</code></pre>
+    <h3>Option A — Remote Streamable HTTP (no install, 19 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
@@ -112,6 +117,9 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
     <tr><td><code>POST /v1/address-report</code></td><td>$0.01</td><td>Full signed EVM/Solana address &amp; contract forensics (bytecode, proxy, live owner/paused/admin probes, balance)</td></tr>
     <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
+    <tr><td><code>POST /v1/pump-check</code></td><td>$0.005 (1 cr)</td><td>Fast memecoin honeypot, buy/sell tax, DEX liquidity &amp; mint/freeze/proxy screen across Base, Solana &amp; 10 EVM chains.</td></tr>
+    <tr><td><code>POST /v1/address-screen</code></td><td>$0.005 (1 cr)</td><td>Fast-path sanctions, phishing, drainer, mixer &amp; protocol counterparty screen across 10 EVM chains &amp; Solana.</td></tr>
+    <tr><td><code>POST /v1/safe-swap</code></td><td>$0.015 (2 cr)</td><td>Atomic tokenOut honeypot/sell-tax screen + SwapRail calldata (0.15% non-custodial fee) + <code>eth_simulateV1</code> preflight; omits <code>unsignedTx</code> on <code>BLOCK</code>.</td></tr>
     <tr><td><code>POST /v1/wallet-audit</code></td><td>$0.05 (5 cr)</td><td>Multi-chain EVM wallet hygiene &amp; exposure audit: EIP-7702 delegation, balances &amp; USD exposure, active/unlimited approvals, GoPlus risk signals &amp; ready-to-sign revoke calldata</td></tr>
     <tr><td><code>POST /v1/credit-pass</code></td><td>$1.00</td><td>Prepaid Credit Pass API key (<code>txg_...</code>): 150 credits (90-day TTL, 33% discount). Use via <code>X-TxGuard-Key</code> or <code>Authorization: Bearer txg_...</code> for zero per-call x402 signing latency; check balance free at <code>GET /v1/credit-balance</code></td></tr>
     <tr><td><code>POST /v1/x402-report</code></td><td>$0.01</td><td>Full signed x402 merchant forensic report (payTo on-chain inspection, official USDC verification, Bazaar discovery audit, optional live HTTPS 402 probe)</td></tr>
