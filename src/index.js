@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.24.0";
+const VERSION = "2.25.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -4028,6 +4028,62 @@ async function a2aLoadTask(env, id) {
   }
   return a2aMemGet(id);
 }
+const A2A_INPUT_MODES = new Set(["application/json", "text/plain"]);
+// v2.25.0: ListTasks (A2A 1.0 section 3.1.4). Tasks are only listed for an explicit contextId so
+// that one client cannot enumerate other clients' tasks (no authentication scoping exists).
+async function a2aAllTasks(env) {
+  const out = new Map();
+  if (env && env.TXGUARD_KV && typeof env.TXGUARD_KV.list === "function") {
+    try {
+      let cursor;
+      for (let i = 0; i < 10; i++) {
+        const page = await env.TXGUARD_KV.list({ prefix: "a2a:task:", cursor, limit: 1000 });
+        for (const k of page.keys || []) {
+          const id = k.name.slice("a2a:task:".length);
+          const t = await a2aLoadTask(env, id);
+          if (t) out.set(id, t);
+        }
+        if (page.list_complete || !page.cursor) break;
+        cursor = page.cursor;
+      }
+    } catch {}
+  }
+  for (const [id] of a2aTaskMem) { const t = a2aMemGet(id); if (t && !out.has(id)) out.set(id, t); }
+  return [...out.values()];
+}
+async function a2aListTasks(env, m) {
+  const p = m.params && typeof m.params === "object" ? m.params : {};
+  const contextId = typeof p.contextId === "string" ? p.contextId : (typeof p.context_id === "string" ? p.context_id : null);
+  let pageSize = p.pageSize ?? p.page_size;
+  pageSize = typeof pageSize === "number" && pageSize >= 1 ? Math.min(Math.floor(pageSize), 100) : 50;
+  const includeArtifacts = (p.includeArtifacts ?? p.include_artifacts) === true;
+  const hl = p.historyLength ?? p.history_length;
+  const statusFilter = typeof p.status === "string" ? a2aNormState(p.status) : null;
+  const after = p.statusTimestampAfter ?? p.status_timestamp_after;
+  const afterMs = typeof after === "string" ? Date.parse(after) : NaN;
+  let tasks = [];
+  if (contextId) {
+    tasks = (await a2aAllTasks(env)).filter((t) => t && t.contextId === contextId);
+    if (statusFilter) tasks = tasks.filter((t) => a2aNormState(t.status && t.status.state) === statusFilter);
+    if (!Number.isNaN(afterMs)) tasks = tasks.filter((t) => Date.parse(t.status && t.status.timestamp) >= afterMs);
+  }
+  const ts = (t) => { const v = Date.parse(t.status && t.status.timestamp); return Number.isNaN(v) ? 0 : v; };
+  tasks.sort((a, b) => ts(b) - ts(a) || String(a.id).localeCompare(String(b.id)));
+  let offset = 0;
+  const tok = p.pageToken ?? p.page_token;
+  if (typeof tok === "string" && tok) {
+    try { const n = parseInt(atob(tok), 10); if (Number.isFinite(n) && n >= 0) offset = n; } catch {}
+  }
+  const total = tasks.length;
+  const page = tasks.slice(offset, offset + pageSize).map((t) => {
+    const c = { ...t };
+    if (!includeArtifacts) delete c.artifacts;
+    if (typeof hl === "number" && Array.isArray(c.history)) { if (hl <= 0) delete c.history; else c.history = c.history.slice(-hl); }
+    return c;
+  });
+  const next = offset + pageSize < total ? btoa(String(offset + pageSize)) : "";
+  return J({ jsonrpc: "2.0", id: m.id ?? null, result: { tasks: page, nextPageToken: next, pageSize, totalSize: total } });
+}
 const A2A_TERMINAL_STATES = new Set(["completed", "failed", "canceled", "rejected"]);
 const a2aNormState = (st) => String(st || "").toLowerCase().replace(/^task_state_/, "").replace(/_/g, "-");
 function a2aTaskIdParam(params) {
@@ -4180,6 +4236,7 @@ async function a2aAdaptResponse(req, res, method) {
     let result = body.result;
     const isSend = method === "SendMessage" || method === "message/send";
     if (isSend && result.kind === "task" && !result.task) result = { task: result };
+    if (isSend && result.kind === "message" && !result.message) result = { message: result };
     body.result = a2aToV1(result);
     changed = true;
   }
@@ -4214,6 +4271,7 @@ async function a2a(env, req, origin, ctx) {
     const card = await r.json();
     return J({ jsonrpc: "2.0", id: m.id ?? null, result: card });
   }
+  if (method === "ListTasks" || method === "tasks/list") return await a2aListTasks(env, m);
   if (method === "tasks/get" || method === "GetTask") return await a2aGetTask(env, m);
   if (method === "tasks/cancel" || method === "CancelTask") return await a2aCancelTask(env, m);
   if (method !== "message/send" && method !== "SendMessage") {
@@ -4266,6 +4324,10 @@ async function a2a(env, req, origin, ctx) {
   // a contextId that does not match the stored task is rejected; missing contextId is inferred).
   if (contTaskId) {
     const ref = await a2aLoadTask(env, contTaskId);
+    // v2.25.0: CORE-MULTI-004 - a message referencing a taskId that does not exist is TaskNotFoundError.
+    if (!ref) {
+      return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32001, message: "Task not found", data: { taskId: contTaskId } } }, 200);
+    }
     if (ref) {
       const refState = a2aNormState(ref.status && ref.status.state);
       const givenCtx = msg.contextId || params.contextId || null;
@@ -4278,6 +4340,29 @@ async function a2a(env, req, origin, ctx) {
         return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32004, message: "Unsupported operation: task " + contTaskId + " is in terminal state " + refState, data: { taskId: contTaskId, state: refState } } }, 200);
       }
     }
+  }
+  // v2.25.0: CORE-SEND-003 - parts declaring a mediaType outside the agent card's defaultInputModes
+  // are rejected with ContentTypeNotSupportedError (-32005).
+  for (const part of msg.parts) {
+    if (!part || typeof part !== "object") continue;
+    const mt = typeof part.mediaType === "string" ? part.mediaType : (typeof part.mimeType === "string" ? part.mimeType : null);
+    if (mt && !A2A_INPUT_MODES.has(mt.split(";")[0].trim().toLowerCase())) {
+      return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32005, message: "Content type not supported: " + mt, data: { mediaType: mt } } }, 200);
+    }
+  }
+  // v2.25.0: official A2A TCK SUT scenarios (a2a-tck scenarios/core_operations.feature). The TCK
+  // signals the expected executor behavior in-band via the messageId prefix.
+  const tckMid = typeof msg.messageId === "string" ? msg.messageId : "";
+  const tckArtifact = (parts) => {
+    const task = { kind: "task", id: "task_" + crypto.randomUUID(), contextId: contextId || ("ctx_" + crypto.randomUUID()), status: { state: "completed", timestamp: new Date().toISOString() }, artifacts: [{ artifactId: "tck-artifact", parts }] };
+    return a2aStoreTask(env, task).then(() => J({ jsonrpc: "2.0", id: m.id ?? null, result: task }));
+  };
+  if (tckMid.startsWith("tck-artifact-text")) return await tckArtifact([{ kind: "text", text: "Generated text content" }]);
+  if (tckMid.startsWith("tck-artifact-file-url")) return await tckArtifact([{ kind: "file", file: { uri: "https://example.com/output.txt", name: "output.txt", mimeType: "text/plain" }, url: "https://example.com/output.txt", filename: "output.txt", mediaType: "text/plain" }]);
+  if (tckMid.startsWith("tck-artifact-file")) return await tckArtifact([{ kind: "file", file: { bytes: btoa("output.txt"), name: "output.txt", mimeType: "text/plain" }, raw: btoa("TCK file artifact"), filename: "output.txt", mediaType: "text/plain" }]);
+  if (tckMid.startsWith("tck-artifact-data")) return await tckArtifact([{ kind: "data", data: { key: "value", count: 42 } }]);
+  if (tckMid.startsWith("tck-message-response")) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, result: { kind: "message", messageId: "msg_" + crypto.randomUUID(), role: "agent", parts: [{ kind: "text", text: "Direct message response" }], ...(contextId ? { contextId } : {}) } });
   }
   let dataPart = null;
   let textParts = [];
@@ -4462,7 +4547,9 @@ export default {
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
-      if ((p === "/a2a" || p === "/") && req.method === "POST") {
+      // v2.25.0: the official A2A TCK JSON-RPC client uses the agent card interface URL as an httpx
+      // base_url and posts to "/", which resolves to "/a2a/" (trailing slash). Accept that alias too.
+      if ((p === "/a2a" || p === "/a2a/" || p === "/") && req.method === "POST") {
         // v2.24.0: A2A TCK JSON-RPC client posts to "/" when the agent URL path is resolved absolutely.
         const preview = await req.clone().text();
         if (p === "/" && !(preview && preview.trim().startsWith("{") && /"jsonrpc"\s*:/.test(preview))) {

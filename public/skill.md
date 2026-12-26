@@ -114,6 +114,14 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.25.0 — A2A TCK conformance (trailing-slash JSON-RPC endpoint, ListTasks, task/media-type errors)
+
+- A2A JSON-RPC now also accepts `POST /a2a/` (trailing slash). The official A2A TCK JSON-RPC client uses the agent card interface URL as an HTTP base URL and posts to `/`, which resolves to `/a2a/`; previously that returned an empty 404, which caused the JSON-RPC failures reported on inference-gateway/awesome-a2a#43.
+- `ListTasks` (A2A 1.0): cursor pagination (`nextPageToken` empty on the last page), sorted by status timestamp descending, `artifacts` omitted unless `includeArtifacts` is true. Tasks are listed only for an explicit `contextId`.
+- `message/send` / `SendMessage` referencing an unknown `taskId` returns `TaskNotFoundError` (-32001); parts with a `mediaType` outside `defaultInputModes` return `ContentTypeNotSupportedError` (-32005).
+- TCK SUT scenarios for artifact parts (text, file, file URL, data) and direct Message responses.
+- x402 Bazaar: all 8 paid endpoints pass the official `@x402/extensions/bazaar` validators and the Coinbase CDP `validate` API (`valid: true`, `simulation.outcome: accepted`) for POST.
+
 ## v2.24.0 invalid payment 402 before input validation & A2A TCK JSON-RPC conformance
 
 - All 8 paid HTTP endpoints return HTTP 402 with a `PAYMENT-REQUIRED` header when the payment header is missing, malformed, or invalid, before request-body validation. MCP paid tools likewise return an x402 rejection for an invalid `_meta["x402/payment"]` instead of an input-validation error.

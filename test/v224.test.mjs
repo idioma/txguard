@@ -44,7 +44,7 @@ function decodePr(res) {
   return JSON.parse(Buffer.from(h, "base64").toString("utf8"));
 }
 
-describe("v2.24.0 paid endpoints reject invalid payment before body validation", () => {
+describe("v2.25.0 paid endpoints reject invalid payment before body validation", () => {
   it("all 8 paid endpoints return 402 + PAYMENT-REQUIRED for missing, malformed, and invalid payment with {}", async () => {
     const real = globalThis.fetch;
     globalThis.fetch = async (url) => {
@@ -98,7 +98,7 @@ describe("v2.24.0 paid endpoints reject invalid payment before body validation",
   });
 });
 
-describe("v2.24.0 A2A TCK JSON-RPC conformance", () => {
+describe("v2.25.0 A2A TCK JSON-RPC conformance", () => {
   const rpc = async (method, params, headers = {}, env = makeEnv(), path = "/a2a") => {
     const res = await call(path, { env, headers, body: { jsonrpc: "2.0", id: 1, method, params } });
     return res.json();

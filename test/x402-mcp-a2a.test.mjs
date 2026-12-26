@@ -1,4 +1,4 @@
-// v2.24.0: x402-MCP transport and A2A x402 extension v0.1 payment settlement & continuation flows.
+// v2.25.0: x402-MCP transport and A2A x402 extension v0.1 payment settlement & continuation flows.
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -61,7 +61,7 @@ const PAID_TOOLS = ["tx_preflight", "token_verdict", "batch_token_verdict", "add
 
 const mcpCall = (env, name, args, meta) => call("/mcp", { env, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args, ...(meta ? { _meta: meta } : {}) } } }).then((r) => r.json());
 
-describe("v2.24.0 x402-MCP transport: payment settlement", () => {
+describe("v2.25.0 x402-MCP transport: payment settlement", () => {
   it("unpaid paid tools return isError + PaymentRequired in structuredContent, content[0].text and _meta", async () => {
     const env = makeEnv();
     for (const name of PAID_TOOLS) {
@@ -139,10 +139,10 @@ describe("v2.24.0 x402-MCP transport: payment settlement", () => {
 const a2aSend = (env, message, headers = {}) => call("/a2a", { env, headers, body: { jsonrpc: "2.0", id: 7, method: "message/send", params: { message: { kind: "message", role: "user", messageId: "m" + Math.random(), ...message } } } });
 const dataMsg = (data, metadata, taskId) => ({ parts: [{ kind: "data", data }], ...(metadata ? { metadata } : {}), ...(taskId ? { taskId } : {}) });
 
-describe("v2.24.0 A2A x402 extension v0.1: discovery, taskId continuation & settlement", () => {
+describe("v2.25.0 A2A x402 extension v0.1: discovery, taskId continuation & settlement", () => {
   it("agent card declares the canonical extension URI and keeps legacy aliases", () => {
     const card = JSON.parse(readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8"));
-    assert.equal(card.version, "2.24.0");
+    assert.equal(card.version, "2.25.0");
     const uris = card.capabilities.extensions.map((e) => e.uri);
     assert.equal(uris[0], "https://github.com/google-a2a/a2a-x402/v0.1");
     assert.ok(uris.includes("https://github.com/google-agentic-commerce/a2a-x402/v0.1"));
