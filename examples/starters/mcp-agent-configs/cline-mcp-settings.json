@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "txguard": {
+      "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
+      "type": "streamableHttp",
+      "disabled": false,
+      "autoApprove": [
+        "tx_verdict",
+        "token_check",
+        "address_check",
+        "typed_data_check"
+      ]
+    },
+    "swaprail": {
+      "url": "https://swaprail.aiutino-sfida.workers.dev/mcp",
+      "type": "streamableHttp",
+      "disabled": false,
+      "autoApprove": [
+        "swap_chains",
+        "swap_quote"
+      ]
+    }
+  }
+}

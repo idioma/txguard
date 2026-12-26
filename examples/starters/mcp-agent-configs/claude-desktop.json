@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "txguard": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://txguard.aiutino-sfida.workers.dev/mcp"
+      ]
+    },
+    "swaprail": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://swaprail.aiutino-sfida.workers.dev/mcp"
+      ]
+    }
+  }
+}

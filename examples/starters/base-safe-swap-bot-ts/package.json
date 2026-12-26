@@ -1,0 +1,16 @@
+{
+  "name": "base-safe-swap-bot-ts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous Base DeFi swap bot with TxGuard pre-sign firewall, EIP-191 attestation verification, Credit Pass / x402 v2 payments, and SwapRail routing.",
+  "scripts": {
+    "dry-run": "node src/bot.ts --dry-run",
+    "start": "node src/bot.ts"
+  },
+  "dependencies": {
+    "@x402/evm": "^2.0.0",
+    "@x402/fetch": "^2.0.0",
+    "viem": "^2.21.0"
+  }
+}

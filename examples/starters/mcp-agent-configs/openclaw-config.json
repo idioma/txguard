@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "servers": {
+      "txguard": {
+        "transport": "streamable-http",
+        "url": "https://txguard.aiutino-sfida.workers.dev/mcp",
+        "headers": {
+          "X-TxGuard-Key": "${TXGUARD_API_KEY}"
+        }
+      },
+      "swaprail": {
+        "transport": "streamable-http",
+        "url": "https://swaprail.aiutino-sfida.workers.dev/mcp"
+      }
+    }
+  }
+}

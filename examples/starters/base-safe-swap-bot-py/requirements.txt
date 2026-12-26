@@ -1,0 +1,5 @@
+# Optional packages for live x402 v2 auto-pay and cryptographic EIP-191 signature verification.
+# --dry-run works with Python 3 standard library only (zero installs required).
+x402>=1.0.0
+eth-account>=0.13.0
+httpx>=0.27.0

@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.37.0",
+    "version": "2.38.0",
     "title": "TxGuard Pre-Sign Security Firewall",
     "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
   },
@@ -758,7 +758,7 @@
     },
     {
       "name": "pump_check",
-      "description": "0.005 USDC (x402, Base) or 1 credit. Fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen across Base, Solana & 10 EVM chains. Returns EIP-191 signed SAFE/CAUTION/AVOID verdict.",
+      "description": "0.005 USDC (x402, Base) or 1 credit. Fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen across Base, Solana & 12 EVM chains. Returns EIP-191 signed SAFE/CAUTION/AVOID verdict.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -793,7 +793,7 @@
     },
     {
       "name": "address_screen",
-      "description": "0.005 USDC (x402, Base) or 1 credit. Fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen across 10 EVM chains & Solana. Returns EIP-191 signed CLEAN/FLAGGED/SANCTIONED_OR_MALICIOUS verdict.",
+      "description": "0.005 USDC (x402, Base) or 1 credit. Fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen across 12 EVM chains & Solana. Returns EIP-191 signed CLEAN/FLAGGED/SANCTIONED_OR_MALICIOUS verdict.",
       "inputSchema": {
         "type": "object",
         "required": [

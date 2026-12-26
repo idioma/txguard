@@ -23,7 +23,7 @@ async function req(p, init = {}) {
   return worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev" + p, init), ENV, { waitUntil() {} });
 }
 
-describe("v2.37.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 13 paid endpoints", () => {
+describe("v2.38.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 13 paid endpoints", () => {
   it("every RES entry has tags.length <= 5", () => {
     const entries = Object.values(RES);
     assert.equal(entries.length, 13);
@@ -47,7 +47,7 @@ describe("v2.37.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 13 paid en
   });
 });
 
-describe("v2.37.0 P0 #2: Numeric chainId & CAIP-2 eip155:* support + HTTP 400 on unknown chain/chainId", () => {
+describe("v2.38.0 P0 #2: Numeric chainId & CAIP-2 eip155:* support + HTTP 400 on unknown chain/chainId", () => {
   it("parseChainParam maps numeric IDs, CAIP-2, and solana cleanly", () => {
     assert.equal(parseChainParam({ chainId: 1 }), "ethereum");
     assert.equal(parseChainParam({ chainId: 8453 }), "base");
@@ -79,7 +79,7 @@ describe("v2.37.0 P0 #2: Numeric chainId & CAIP-2 eip155:* support + HTTP 400 on
   });
 });
 
-describe("v2.37.0 P0 #3: EIP-7702 authorizationList forwarded in /v1/guard & /v1/batch-guard", () => {
+describe("v2.38.0 P0 #3: EIP-7702 authorizationList forwarded in /v1/guard & /v1/batch-guard", () => {
   it("POST /v1/guard detects EIP-7702 unverified delegation with both authorizationList and authorization_list", async () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url, opts) => {
@@ -134,7 +134,7 @@ describe("v2.37.0 P0 #3: EIP-7702 authorizationList forwarded in /v1/guard & /v1
   });
 });
 
-describe("v2.37.0 P1 #2: Solana RPC failure returns HTTP 503 with Retry-After (not 500)", () => {
+describe("v2.38.0 P1 #2: Solana RPC failure returns HTTP 503 with Retry-After (not 500)", () => {
   it("POST /v1/token-check on Solana returns 503 when all Solana RPCs fail", async () => {
     const origFetch = globalThis.fetch;
     globalThis.fetch = async () => new Response("upstream down", { status: 502 });
@@ -154,7 +154,7 @@ describe("v2.37.0 P1 #2: Solana RPC failure returns HTTP 503 with Retry-After (n
   });
 });
 
-describe("v2.37.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BLOCK, agent-card & skills.sh", () => {
+describe("v2.38.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BLOCK, agent-card & skills.sh", () => {
   it("MCP tools/list exposes 21 tools including credit_pass & credit_balance, and credit_balance works", async () => {
     const r = await req("/mcp", {
       method: "POST",
@@ -217,7 +217,7 @@ describe("v2.37.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BL
 
   it("agent-card.json reflects 13 paid endpoints ($0.005-$1.00) and skills.sh.json + adapters exist", () => {
     const card = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/.well-known/agent-card.json"), "utf8"));
-    assert.equal(card.version, "2.37.0");
+    assert.equal(card.version, "2.38.0");
     assert.ok(card.capabilities.extensions[0].description.includes("13 paid x402 endpoints"));
     assert.ok(card.capabilities.extensions[2].description.includes("13 paid x402 endpoints"));
 

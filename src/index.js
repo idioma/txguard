@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.37.0";
+const VERSION = "2.38.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -14,13 +14,15 @@ const CHAINS = {
   optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58"] },
   polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org"], weth: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", v2: "0xa5E0829CaCEd8fFDD4De3c43696c57F7D7A678ff", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", "0xc2132D05D31c914a87C6611C10748AEb04B58e8F"] },
   bsc: { id: 56, rpc: ["https://bsc-dataseed.bnbchain.org", "https://bsc-rpc.publicnode.com", "https://bsc.drpc.org", "https://1rpc.io/bnb"], weth: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", v2: "0x10ED43C718714eb63d5aA57B78B54704E256024E", v3: { factory: "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865", router: "0x1b81D678ffb9C0263b24A97847620C99d213eB14", deadline: true }, stables: ["0x55d398326f99059fF775485246999027B3197955", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"] },
-  avalanche: { id: 43114, rpc: ["https://avalanche-c-chain-rpc.publicnode.com", "https://api.avax.network/ext/bc/C/rpc", "https://avalanche.drpc.org", "https://1rpc.io/avax/c"], weth: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", stables: ["0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E"] },
-  gnosis: { id: 100, rpc: ["https://gnosis-rpc.publicnode.com", "https://gnosis.drpc.org", "https://1rpc.io/gnosis", "https://rpc.gnosischain.com"], weth: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d", stables: ["0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"] },
-  linea: { id: 59144, rpc: ["https://linea-rpc.publicnode.com", "https://rpc.linea.build", "https://linea.drpc.org", "https://1rpc.io/linea"], weth: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", stables: ["0x176211869cA2b568f2A7D4EE941E073a821EE1ff"] },
+  avalanche: { id: 43114, noSimV1: true, rpc: ["https://api.avax.network/ext/bc/C/rpc", "https://avalanche-c-chain-rpc.publicnode.com", "https://avax.meowrpc.com"], weth: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7", stables: ["0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E"] },
+  gnosis: { id: 100, rpc: ["https://gnosis-rpc.publicnode.com", "https://gnosis.drpc.org", "https://rpc.gnosischain.com"], weth: "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d", stables: ["0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"] },
+  linea: { id: 59144, rpc: ["https://linea-rpc.publicnode.com", "https://rpc.linea.build", "https://linea.drpc.org"], weth: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f", stables: ["0x176211869cA2b568f2A7D4EE941E073a821EE1ff"] },
   unichain: { id: 130, rpc: ["https://unichain-rpc.publicnode.com", "https://unichain.drpc.org", "https://mainnet.unichain.org"], weth: "0x4200000000000000000000000000000000000006", stables: ["0x078D782b760474a361dDA0AF3839290b0EF57AD6"] },
+  scroll: { id: 534352, noSimV1: true, rpc: ["https://scroll-rpc.publicnode.com", "https://rpc.scroll.io", "https://scroll.drpc.org"], weth: "0x5300000000000000000000000000000000000004", stables: ["0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4", "0xf55BEC9cafDbE8730f096Aa55dad6D22d44099Df"] },
+  zksync: { id: 324, noSimV1: true, rpc: ["https://zksync.drpc.org", "https://mainnet.era.zksync.io", "https://zksync-era-rpc.publicnode.com"], weth: "0x5AEa5775959fBC2557Cc8789bC1bf90A239D9a91", stables: ["0x1d17CBcF0D6D143135aE902365D2E5e2A16538D4", "0x3355df6D4c9C3035724Fd0e3914dE96A5a83aaf4"] },
 };
 const BYID = Object.fromEntries(Object.entries(CHAINS).map(([k, v]) => [String(v.id), k]));
-const CHAIN_ALIASES = { avax: "avalanche", "avalanche-c": "avalanche", xdai: "gnosis", "gnosis-chain": "gnosis", eth: "ethereum", mainnet: "ethereum", arb: "arbitrum", op: "optimism", matic: "polygon", bnb: "bsc" };
+const CHAIN_ALIASES = { avax: "avalanche", "avalanche-c": "avalanche", xdai: "gnosis", "gnosis-chain": "gnosis", eth: "ethereum", mainnet: "ethereum", arb: "arbitrum", op: "optimism", matic: "polygon", bnb: "bsc", "zksync-era": "zksync", era: "zksync", "zk-sync": "zksync", zks: "zksync" };
 Object.assign(BYID, CHAIN_ALIASES);
 function resolveChainName(c) { c = lc(c).trim(); if (c.startsWith("eip155:")) c = c.slice(7); return CHAINS[c] ? c : (BYID[c] || null); }
 function parseChainParam(obj, { allowSolana = true, defaultChain = "base" } = {}) {
@@ -139,7 +141,9 @@ function norm(p) {
 }
 const call = (t) => ({ from: t.from, to: t.to, data: t.data, value: "0x" + BigInt(t.value || 0).toString(16) });
 
+const isSimUnsupported = (e) => /does not exist|not available|not whitelisted|method not found|not supported|unsupported method/i.test(String(e?.message || e || ""));
 async function simulate(chain, calls, overrides) {
+  if (CHAINS[chain]?.noSimV1) throw new Error("eth_simulateV1: method not available on " + chain);
   for (let i = 0; i < 3; i++) {
     const bsc = { calls }; if (overrides) bsc.stateOverrides = overrides;
     const r = await rpc(chain, "eth_simulateV1", [{ blockStateCalls: [bsc], traceTransfers: true, validation: false }, "latest"]);
@@ -612,9 +616,14 @@ async function preflight(p, full) {
   const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null);
   const inspectP = codeP.then((cd) => inspectCall(chain, tx, !!cd && cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
   const selP = inspectDrainerAndAdminSelectors(chain, tx).catch(() => ({ findings: [], knownProtocol: lookupKnownProtocol(tx.to) }));
-  const [res, code, selInfo] = await Promise.all([simulate(chain, [call(tx)]), codeP, selP]);
-  const c = res[0]; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
-  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res.blockNumber ?? "latest", ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
+  let simUnsupportedErr = null;
+  const simP = simulate(chain, [call(tx)]).catch((e) => {
+    if (isSimUnsupported(e)) { simUnsupportedErr = String(e.message || e).slice(0, 160); return null; }
+    throw e;
+  });
+  const [res, code, selInfo] = await Promise.all([simP, codeP, selP]);
+  const c = res ? res[0] : null; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
+  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res?.blockNumber ?? "latest", ...(simUnsupportedErr ? { simulationFallback: "static_analysis_no_simulateV1" } : {}), ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
   const extraCodes = [];
   for (const f of selInfo.findings) { bump(f.lv, f.msg); extraCodes.push(f.code); }
   const applyStaticChecks = async () => {
@@ -675,15 +684,28 @@ async function preflight(p, full) {
       const rcv = lc(String(a[1] || ""));
       if (isBurnA(rcv)) addCode(2, pre + "ERC-4626 " + fn + "() sends vault " + (fn === "deposit" || fn === "mint" ? "shares" : "assets") + " to zero/burn receiver " + rcv, "VAULT_BURN_RECEIVER");
       else if (txFrom && rcv && rcv !== txFrom && !lookupKnownProtocol(rcv)) addCode(1, pre + "ERC-4626 " + fn + "() receiver " + rcv + " differs from the signing wallet " + txFrom, "VAULT_THIRD_PARTY_RECEIVER");
+    } else if (fn === "approve" && a.length === 2 && nested) {
+      const sp = lc(String(a[0] || ""));
+      let amt = 0n; try { amt = /^unlimited/i.test(String(a[1])) ? (1n << 256n) - 1n : BigInt(String(a[1])); } catch {}
+      if (isBurnA(sp)) addCode(2, pre + "approve() grants token allowance to zero/burn spender " + sp, "NESTED_BURN_APPROVAL");
+      else if (amt >= (1n << 128n) && sp && !lookupKnownProtocol(sp)) addCode(2, pre + "approve() grants UNLIMITED token allowance to unverified spender " + sp, "NESTED_UNLIMITED_APPROVAL");
     } else if ((fn === "transfer" && a.length === 2) || (fn === "transferFrom" && a.length === 3)) {
       const rc = lc(String((fn === "transfer" ? a[0] : a[1]) || ""));
+      const srcA = fn === "transferFrom" ? lc(String(a[0] || "")) : "";
       if (isBurnA(rc)) {
         // A direct, user-visible transfer to 0x...dead is the conventional deliberate token burn: informational only.
         // Zero / 0x...01 recipients, or any burn recipient hidden inside a batch, are BLOCKED.
         if (!nested && rc === "0x000000000000000000000000000000000000dead") bump(0, fn + "() sends tokens to the conventional burn address " + rc + " (deliberate burn; irreversible)");
         else addCode(2, pre + fn + "() sends tokens to burn address " + rc + " (irreversible loss)", "TRANSFER_TO_BURN");
+      } else if (nested && fn === "transferFrom" && rc && rc !== txFrom && rc !== srcA && !lookupKnownProtocol(rc)) {
+        addCode(2, pre + "transferFrom() pulls tokens from " + (srcA || "account") + " to unverified third-party recipient " + rc, "NESTED_TRANSFER_FROM_THIRD_PARTY");
       }
-    
+    } else if (fn === "handleOps" && a.length === 2) {
+      const ops = Array.isArray(a[0]) ? a[0] : [];
+      const ben = lc(String(a[1] || ""));
+      if (isBurnA(ben)) addCode(2, pre + "ERC-4337 EntryPoint handleOps() sends bundler gas refund to zero/burn beneficiary " + ben, "ERC4337_HANDLEOPS_BURN_BENEFICIARY");
+      else if (ben && (!txFrom || ben !== txFrom) && !lookupKnownProtocol(ben)) addCode(nested ? 2 : 1, pre + "ERC-4337 EntryPoint handleOps() sends gas refund to unverified third-party beneficiary " + ben, "ERC4337_HANDLEOPS_THIRD_PARTY_BENEFICIARY");
+      if (ops.length === 0) addCode(1, pre + "ERC-4337 EntryPoint handleOps() contains an empty UserOperation array (suspicious/no-op bundle)", "ERC4337_HANDLEOPS_EMPTY_OPS");
     } else if (fn === "setApprovalForAll" && a.length === 2 && (a[1] === true || String(a[1]) === "true")) {
       const op = lc(String(a[0] || ""));
       if (isBurnA(op)) addCode(2, pre + "setApprovalForAll() grants NFT collection operator control to zero/burn address " + op, "NFT_SET_APPROVAL_FOR_ALL_BURN");
@@ -1019,6 +1041,11 @@ async function preflight(p, full) {
     out.eip7702Authorizations = auths;
   }
   };
+  if (!c) {
+    await applyStaticChecks();
+    if (!reasons.length) bump(0, "static calldata, selector, proxy, and EIP-7702/ERC-4337 checks completed (eth_simulateV1 not exposed on public " + chain + " RPC)");
+    return finish(out, level, reasons, full, {}, extraCodes);
+  }
   if (c.status !== "0x1") {
     bump(2, "the transaction REVERTS on the current chain state" + (c.error && c.error.message ? " (" + c.error.message.slice(0, 160) + ")" : "") + "; signing it would only burn gas.");
     await applyStaticChecks();
@@ -1102,7 +1129,7 @@ function finish(out, level, reasons, full, extra, extraCodes = []) {
 // ---------- token-only check: simulated buy + sell round trip from a fresh probe account (balance supplied by state override, nothing is broadcast) ----------
 const PROBE = "0x00000000000000000000000000000000deadbeef";
 const pad = (a) => lc(a).slice(2).padStart(64, "0");
-const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract (EVM) or SPL / Token-2022 mint address (solana) to test" }, amountNative: { type: "string", description: "optional probe buy size in the native coin's smallest unit (default 0.002 ETH/BNB/POL in wei, or 0.05 SOL in lamports)" } } };
+const TOKEN_INPUT = { type: "object", required: ["token"], properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana (or chainId)", default: "base" }, token: { type: "string", description: "ERC-20 token contract (EVM) or SPL / Token-2022 mint address (solana) to test" }, amountNative: { type: "string", description: "optional probe buy size in the native coin's smallest unit (default 0.002 ETH/BNB/POL in wei, or 0.05 SOL in lamports)" } } };
 const TOKEN_EXAMPLE = { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" };
 function normToken(p) {
   const chain = parseChainParam(p, { allowSolana: true });
@@ -1274,13 +1301,13 @@ async function v3RoundTrip(chain, token, amt, ov) {
 }
 
 // ---------- Solana token check (SPL Token / Token-2022): mint authorities, Token-2022 extensions, and a Jupiter buy+sell round-trip quote ----------
-const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://1rpc.io/sol", "https://solana-rpc.publicnode.com"];
+const SOL_RPC = ["https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com", "https://solana.drpc.org"];
 const WSOL = "So11111111111111111111111111111111111111112";
 const SPL_PROG = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", T22_PROG = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const SOL_KNOWN = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC (Circle)", Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT (Tether)", "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "PYUSD (Paxos)" };
 const isSolAddr = (a) => typeof a === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
 async function solRpcOnce(u, method, params) {
-  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(1500) });
+  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(2500) });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const j = await r.json();
   if (j.error || !("result" in j)) throw new Error("rpc error");
@@ -1319,7 +1346,29 @@ async function solTokenCheck(nt, full) {
   const known = SOL_KNOWN[token];
   const accP = solRpc("getAccountInfo", [token, { encoding: "jsonParsed", commitment: "confirmed" }]);
   const buyP = token === WSOL ? Promise.resolve(null) : jupQuote(WSOL, token, amt);
-  const acc = await accP;
+  let acc;
+  try {
+    acc = await accP;
+  } catch (solErr) {
+    if (known) {
+      out.knownIssuer = known;
+      out.fallback = "known_issuer_jupiter_verified";
+      const buy = await buyP.catch(() => undefined);
+      if (buy && buy.out > 0n) {
+        const sell = await jupQuote(token, WSOL, buy.out).catch(() => undefined);
+        if (sell && sell.out > 0n) {
+          const rt = pct(sell.out, amt);
+          out.buy = { quotedTokens: buy.out.toString(), hops: buy.hops };
+          out.sell = { result: "sellable", quotedOutLamports: sell.out.toString(), hops: sell.hops };
+          out.roundTrip = { spentLamports: amt.toString(), receivedBackLamports: sell.out.toString(), roundTripLossPct: rt };
+          bump(0, "ROUND_TRIP_OK", "Jupiter buy+sell quotes succeed for verified Solana blue-chip " + known + " (round trip loss " + rt + "%)");
+          return tokenFinish(out, level, reasons, codes, full);
+        }
+      }
+      // Both Solana RPC and Jupiter failed -> preserve 503 ServiceUnavailable
+    }
+    throw solErr;
+  }
   out.simulatedAtBlock = acc?.context?.slot ?? null;
   const v = acc?.value;
   if (!v) { bump(2, "NOT_A_CONTRACT", "no account exists at this address on Solana"); return tokenFinish(out, level, reasons, codes, full); }
@@ -1398,6 +1447,21 @@ const KNOWN_ISSUERS = {
   "bsc:0x55d398326f99059ff775485246999027b3197955": "Binance-Peg (USDT)",
   "bsc:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": "Binance-Peg (USDC)",
   "bsc:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": "BNB Chain (WBNB)",
+  "avalanche:0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e": "Circle (USDC)",
+  "avalanche:0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": "Tether (USDt)",
+  "avalanche:0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7": "Avalanche (WAVAX)",
+  "gnosis:0xddafbb505ad214d7b80b1f830fccc89b60fb7a83": "Gnosis Bridge (USDC)",
+  "gnosis:0xe91d153e0b41518a2ce8dd3d7944fa863463a97d": "Gnosis (WXDAI)",
+  "linea:0x176211869ca2b568f2a7d4ee941e073a821ee1ff": "Circle (USDC)",
+  "linea:0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f": "Linea (WETH)",
+  "unichain:0x078d782b760474a361dda0af3839290b0ef57ad6": "Circle (USDC)",
+  "unichain:0x4200000000000000000000000000000000000006": "Unichain (WETH)",
+  "scroll:0x06efdbff2a14a7c8e15944d1f4a48f9f95f663a4": "Circle (USDC)",
+  "scroll:0xf55bec9cafdbe8730f096aa55dad6d22d44099df": "Tether (USDT)",
+  "scroll:0x5300000000000000000000000000000000000004": "Scroll (WETH)",
+  "zksync:0x1d17cbcf0d6d143135ae902365d2e5e2a16538d4": "Circle (USDC)",
+  "zksync:0x3355df6d4c9c3035724fd0e3914de96a5a83aaf4": "zkSync Bridge (USDC.e)",
+  "zksync:0x5aea5775959fbc2557cc8789bc1bf90a239d9a91": "zkSync (WETH)",
 };
 const EIP1967_ADMIN_SLOT = "0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103";
 const ADMIN_SIGS = {
@@ -1614,7 +1678,16 @@ async function tokenCheck(p, full) {
     await new Promise((r) => setTimeout(r, 250));
     buy = await ksRoute(chain, NATIVE, token, amt, PROBE, { bypassCooldown: true }).catch(() => undefined);
   }
-  if (buy === undefined) throw new Error("routing service unavailable, try again");
+  if (buy === undefined) {
+    if (isKnownBlueChip) {
+      out.fallback = "known_issuer_onchain_verified";
+      bump(0, "KNOWN_BLUECHIP_VERIFIED", "verified blue-chip token (" + KNOWN_ISSUERS[chain + ":" + token] + ") with live on-chain bytecode (aggregator routing unavailable on " + chain + ")");
+      return done();
+    }
+    out.fallback = "static_risk_only_routing_unavailable";
+    bump(1, "ROUTING_UNAVAILABLE", "DEX aggregator routing unavailable on " + chain + "; static bytecode/proxy/owner checks completed");
+    return done();
+  }
   if (buy === null && cfg.v3) {
     const v3 = fastV3;
     if (v3 && v3.funded) {
@@ -1633,7 +1706,34 @@ async function tokenCheck(p, full) {
   }
   if (buy === null) { bump(1, "NO_BUY_ROUTE", "no DEX route found to buy this token with the native coin (no liquidity reachable by the router, or unsupported venue)"); return done(); }
   const buyCall = { from: PROBE, to: buy.router, data: buy.data, value: "0x" + BigInt(buy.value || amt).toString(16) };
-  const rb = await simulate(chain, [buyCall, { from: PROBE, to: token, data: "0x70a08231" + pad(PROBE) }], ov);
+  let rb;
+  try {
+    rb = await simulate(chain, [buyCall, { from: PROBE, to: token, data: "0x70a08231" + pad(PROBE) }], ov);
+  } catch (simErr) {
+    if (!isSimUnsupported(simErr)) throw simErr;
+    out.simulationMode = "quote_fallback_no_simulateV1";
+    const sellQ = await ksRoute(chain, token, NATIVE, buy.quoted, PROBE).catch(() => undefined);
+    if (sellQ && sellQ.quoted > 0n) {
+      const rt = pct(sellQ.quoted, amt);
+      out.buy = { quotedTokens: buy.quoted.toString(), note: "aggregator buy quote (public " + chain + " RPC does not expose eth_simulateV1)" };
+      out.sell = { result: "sellable_quoted", quotedOutWei: sellQ.quoted.toString() };
+      out.roundTrip = { spentWei: amt.toString(), quotedBackWei: sellQ.quoted.toString(), roundTripLossPct: rt };
+      if (rt != null && rt > 50) bump(2, "ROUND_TRIP_LOSS_SEVERE", "a buy+sell quoted round trip loses " + rt + "% (extreme tax or thin liquidity)");
+      else if (rt != null && rt > 15) bump(1, "ROUND_TRIP_LOSS_HIGH", "a buy+sell quoted round trip loses " + rt + "% (taxes, fees or thin liquidity)");
+      else bump(0, "ROUND_TRIP_OK", "buy and sell quotes both succeed with normal costs (quoted round trip loss " + rt + "%; eth_simulateV1 not exposed on public " + chain + " RPC)");
+      return done();
+    }
+    if (sellQ === null) {
+      bump(1, "NO_SELL_LIQUIDITY", "buy quote succeeded but no route found to sell the token back");
+      return done();
+    }
+    if (isKnownBlueChip) {
+      bump(0, "KNOWN_BLUECHIP_VERIFIED", "verified blue-chip token (" + KNOWN_ISSUERS[chain + ":" + token] + ") with live on-chain bytecode (eth_simulateV1 not exposed on public " + chain + " RPC)");
+      return done();
+    }
+    bump(1, "SIMULATION_UNAVAILABLE", "eth_simulateV1 not exposed on public " + chain + " RPC; static bytecode/proxy/owner checks completed");
+    return done();
+  }
   out.simulatedAtBlock = rb.blockNumber;
   let prefix = [buyCall];
   if (rb[0].status !== "0x1" && cfg.v2) {
@@ -1686,7 +1786,16 @@ async function tokenCheck(p, full) {
     await new Promise((r) => setTimeout(r, 250));
     sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE, { bypassCooldown: true }).catch(() => undefined);
   }
-  if (sell === undefined) throw new Error("routing service unavailable, try again");
+  if (sell === undefined) {
+    if (isKnownBlueChip) {
+      out.fallback = "known_issuer_onchain_verified";
+      bump(0, "KNOWN_BLUECHIP_VERIFIED", "buy simulated cleanly for verified blue-chip token (" + KNOWN_ISSUERS[chain + ":" + token] + "); sell aggregator route temporarily unavailable on " + chain);
+      return done();
+    }
+    out.fallback = "buy_ok_sell_routing_unavailable";
+    bump(1, "ROUTING_UNAVAILABLE", "buy succeeded in simulation but sell aggregator routing is temporarily unavailable on " + chain);
+    return done();
+  }
   if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return done(); }
   const approve = { from: PROBE, to: token, data: "0x095ea7b3" + pad(sell.router) + sellAmt.toString(16).padStart(64, "0") };
   const rs = await simulate(chain, [buyCall, approve, { from: PROBE, to: sell.router, data: sell.data, value: "0x0" }], ov);
@@ -2386,7 +2495,7 @@ const ADDRESS_INPUT = {
   type: "object",
   required: ["address"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana (or chainId)", default: "base" },
     address: { type: "string", description: "0x EVM address or base58 Solana address" },
   },
 };
@@ -2622,7 +2731,10 @@ const DEC_ABI = parseAbi([
   "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params)",
   "function exactInput((bytes path, address recipient, uint256 amountIn, uint256 amountOutMinimum) params)",
   "function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures)",
+  "function execute(address dest, uint256 value, bytes func)",
   "function executeBatch(address[] dest, bytes[] func)",
+  "function executeBatch(address[] dest, uint256[] value, bytes[] func)",
+  "function handleOps((address sender,uint256 nonce,bytes initCode,bytes callData,uint256 callGasLimit,uint256 verificationGasLimit,uint256 preVerificationGas,uint256 maxFeePerGas,uint256 maxPriorityFeePerGas,bytes paymasterAndData,bytes signature)[] ops, address beneficiary)",
   "function handleOps((address sender,uint256 nonce,bytes initCode,bytes callData,bytes32 accountGasLimits,uint256 preVerificationGas,bytes32 gasFees,bytes paymasterAndData,bytes signature)[] ops, address beneficiary)",
   "function transferOwnership(address newOwner)", "function renounceOwnership()",
   "function upgradeTo(address newImplementation)", "function upgradeToAndCall(address newImplementation, bytes data)",
@@ -2693,8 +2805,14 @@ function decodeOne(to, data, depth, budget) {
   if (f.name === "multicall") { inner = a[a.length - 1]; }
   else if (f.name === "aggregate" || f.name === "tryAggregate") { const cs = f.name === "aggregate" ? a[0] : a[1]; inner = cs.map((c) => c.callData); innerTargets = cs.map((c) => c.target); }
   else if (f.name === "aggregate3" || f.name === "aggregate3Value") { inner = a[0].map((c) => c.callData); innerTargets = cs3(a[0]); }
+  else if (f.name === "execute" && f.inputs.length === 3 && f.inputs[0].type === "address") { inner = [a[2]]; innerTargets = [a[0]]; innerMeta = [{ operation: "CALL", value: short(a[1]) }]; }
+  else if (f.name === "executeBatch" && a.length === 3 && Array.isArray(a[0]) && Array.isArray(a[1]) && Array.isArray(a[2])) { inner = a[2]; innerTargets = a[0]; innerMeta = a[1].map((v) => ({ operation: "CALL", value: short(v) })); }
   else if (f.name === "executeBatch" && Array.isArray(a[0]) && Array.isArray(a[1])) { inner = a[1]; innerTargets = a[0]; }
-  else if (f.name === "handleOps" && Array.isArray(a[0])) { inner = a[0].map((op) => op.callData || "0x"); innerTargets = a[0].map((op) => op.sender || to); }
+  else if (f.name === "handleOps" && Array.isArray(a[0])) {
+    const isV06 = Array.isArray(f.inputs?.[0]?.components) && f.inputs[0].components.length === 11;
+    node.erc4337 = { version: isV06 ? "v0.6" : "v0.7", opCount: a[0].length, beneficiary: lc(String(a[1] || "")), senders: a[0].map((op) => lc(String(op.sender || ""))) };
+    inner = a[0].map((op) => op.callData || "0x"); innerTargets = a[0].map((op) => op.sender || to);
+  }
   else if (f.name === "multiSend") {
     const ms = parseSafeMultiSend(a[0]);
     node.safeMultiSend = { entries: ms.entries.length, malformed: ms.malformed };
@@ -2938,7 +3056,7 @@ const GUARD_INPUT = {
   type: "object",
   required: ["tx"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (default base)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana (default base)", default: "base" },
     tx: { type: "object", description: "Unsigned tx object: {from, to, data?, value?} (EVM) or {transaction} (Solana)" },
     token: { type: "string", description: "Optional token address to also run token safety check in parallel" },
     preset: { type: "string", enum: ["strict", "balanced", "defi-trader"], description: "Optional built-in policy preset (strict | balanced | defi-trader); explicit policy fields override preset defaults" },
@@ -3141,7 +3259,7 @@ const BATCH_GUARD_INPUT = {
   type: "object",
   required: ["txs"],
   properties: {
-    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (default base)", default: "base" },
+    chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana (default base)", default: "base" },
     preset: { type: "string", enum: ["strict", "balanced", "defi-trader"], description: "Optional built-in policy preset" },
     policy: { type: "object", description: "Optional custom wallet policy overrides" },
     txs: { type: "array", minItems: 1, maxItems: 5, items: { type: "object" }, description: "Array of 1 to 5 unsigned tx objects" },
@@ -3201,6 +3319,8 @@ const OFFICIAL_USDC = {
   avalanche: ["0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e", "0xa7d7079b0fead91f3e65f86e8915cb59c1a4c664"],
   linea: ["0x176211869ca2b568f2a7d4ee941e073a821ee1ff"],
   unichain: ["0x078d782b760474a361dda0af3839290b0ef57ad6"],
+  scroll: ["0x06efdbff2a14a7c8e15944d1f4a48f9f95f663a4"],
+  zksync: ["0x1d17cbcf0d6d143135ae902365d2e5e2a16538d4", "0x3355df6d4c9c3035724fd0e3914de96a5a83aaf4"],
 };
 const X402_REPORT_SCHEMA = {
   type: "object",
@@ -3426,7 +3546,7 @@ async function cachedEnrich(env, cacheKey, fn) {
   return val;
 }
 // ---------- v2.18.0: paid-only DEX market & liquidity telemetry (DexScreener public API) ----------
-const DEXSCREENER_CHAIN = { ethereum: "ethereum", base: "base", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", bsc: "bsc", avalanche: "avalanche", linea: "linea", scroll: "scroll", gnosis: "gnosis", solana: "solana", unichain: "unichain" };
+const DEXSCREENER_CHAIN = { ethereum: "ethereum", base: "base", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", bsc: "bsc", avalanche: "avalanche", linea: "linea", scroll: "scroll", zksync: "zksync", gnosis: "gnosis", solana: "solana", unichain: "unichain" };
 async function fetchMarketTelemetry(chain, token, env = null, timeoutMs = FAST_ENRICH_TIMEOUT_MS) {
   if (!token) return null;
   return cachedEnrich(env, "mkt:" + String(chain || "") + ":" + lc(token), async () => {
@@ -3470,8 +3590,8 @@ async function enrichMarketTelemetry(rep) {
   return rep;
 }
 // ---------- v2.20.0: paid-only live USD value-at-risk & asset delta telemetry (DeFiLlama coins API, keyless) ----------
-const LLAMA_CHAIN = { ethereum: "ethereum", base: "base", bsc: "bsc", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", avalanche: "avax", gnosis: "xdai", linea: "linea", scroll: "scroll", unichain: "unichain", solana: "solana" };
-const NATIVE_COIN = { ethereum: "coingecko:ethereum", base: "coingecko:ethereum", arbitrum: "coingecko:ethereum", optimism: "coingecko:ethereum", linea: "coingecko:ethereum", scroll: "coingecko:ethereum", unichain: "coingecko:ethereum", bsc: "coingecko:binancecoin", polygon: "coingecko:polygon-ecosystem-token", avalanche: "coingecko:avalanche-2", gnosis: "coingecko:xdai", solana: "coingecko:solana" };
+const LLAMA_CHAIN = { ethereum: "ethereum", base: "base", bsc: "bsc", arbitrum: "arbitrum", optimism: "optimism", polygon: "polygon", avalanche: "avax", gnosis: "xdai", linea: "linea", scroll: "scroll", zksync: "era", unichain: "unichain", solana: "solana" };
+const NATIVE_COIN = { ethereum: "coingecko:ethereum", base: "coingecko:ethereum", arbitrum: "coingecko:ethereum", optimism: "coingecko:ethereum", linea: "coingecko:ethereum", scroll: "coingecko:ethereum", zksync: "coingecko:ethereum", unichain: "coingecko:ethereum", bsc: "coingecko:binancecoin", polygon: "coingecko:polygon-ecosystem-token", avalanche: "coingecko:avalanche-2", gnosis: "coingecko:xdai", solana: "coingecko:solana" };
 const NATIVE_SYMBOL = { bsc: "BNB", polygon: "POL", avalanche: "AVAX", gnosis: "xDAI", solana: "SOL" };
 const USD_PRICE_TTL_MS = 60000;
 const USD_PRICE_TIMEOUT_MS = 900;
@@ -3886,6 +4006,8 @@ const WALLET_AUDIT_SPENDERS = {
   gnosis: ["0x000000000022d473030f116ddee9f6b43ac78ba3", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae"],
   linea: ["0x000000000022d473030f116ddee9f6b43ac78ba3", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae"],
   unichain: ["0x000000000022d473030f116ddee9f6b43ac78ba3", "0x66a9893cc07d91d95644aedd05d03f95e1dba8af"],
+  scroll: ["0x000000000022d473030f116ddee9f6b43ac78ba3", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae"],
+  zksync: ["0x000000000022d473030f116ddee9f6b43ac78ba3", "0x1231deb6f5749ef6ce6943a275a1d3e7486f4eae"],
 };
 
 const WALLET_AUDIT_INPUT = {
@@ -4337,7 +4459,7 @@ const PUMP_CHECK_INPUT = {
   type: "object",
   required: ["token"],
   properties: {
-    chain: { type: "string", default: "base", description: "base | solana | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain" },
+    chain: { type: "string", default: "base", description: "base | solana | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync" },
     token: { type: "string", description: "Token contract address (0x...) or Solana SPL/Token-2022 mint" },
   },
 };
@@ -4493,7 +4615,7 @@ const ADDRESS_SCREEN_INPUT = {
   type: "object",
   required: ["address"],
   properties: {
-    chain: { type: "string", default: "base", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana" },
+    chain: { type: "string", default: "base", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana" },
     address: { type: "string", description: "Counterparty 0x EVM address or Solana base58 address to screen" },
   },
 };
@@ -4753,7 +4875,7 @@ async function safeSwap(b, env = null) {
 
 // ---------- x402 ----------
 const DESCR = "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.";
-const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
+const INPUT_SCHEMA = { type: "object", properties: { chain: { type: "string", description: "base | ethereum | arbitrum | optimism | polygon | bsc | avalanche | gnosis | linea | unichain | scroll | zksync | solana (or chainId)", default: "base" }, from: { type: "string", description: "EVM wallet that would sign" }, to: { type: "string", description: "EVM target address" }, data: { type: "string", description: "0x calldata (EVM)" }, value: { type: "string", description: "wei (EVM)" }, transaction: { type: "string", description: "Base64-encoded Solana transaction (when chain=solana)" }, serializedTransaction: { type: "string", description: "Alias for transaction (Solana)" }, authorizationList: { type: "array", description: "Optional EIP-7702 delegation authorizations [{ chainId, address, nonce }]" } } };
 const EXAMPLE = { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b3000000000000000000000000000000000000000000000000000000000000dead" + "f".repeat(64), value: "0" };
 const TOKEN_DESCR = "Token verdict for AI agents: simulates a real buy and sell-back of an ERC-20 on live state (fresh probe account) to detect honeypots, sell restrictions and hidden buy/sell taxes. Solana: mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round trip. ALLOW/WARN/BLOCK, signed report. 0.01 USDC.";
 const GUARANTEE = "Guarantees: verdicts are free (POST /v1/verdict, POST /v1/token-check). Paid reports are charged only AFTER the result is computed: the payment is verified first, the simulation runs, and only then is it settled. If the check fails, you are not charged. Every report is signed (EIP-191) by TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25.";
@@ -4943,7 +5065,7 @@ function openapi(origin) {
     info: {
       title: "TxGuard",
       version: VERSION,
-      "x-guidance": "TxGuard is a pre-sign Web3 security firewall for AI agents across 10 EVM chains and Solana. Start with free signed verdicts (POST /v1/guard, /v1/verdict, /v1/token-check, /v1/address-check, /v1/typed-data-check, /v1/x402-check) or call paid x402 forensic endpoints directly ($0.01 USDC on Base for /v1/preflight, /v1/token-verdict, /v1/address-report, /v1/typed-data-report, /v1/guard-report; $0.03 USDC for /v1/batch-token-verdict and /v1/batch-guard-report). Payments use x402 exact USDC on eip155:8453 and are settled only after the report is produced (failures are never charged).",
+      "x-guidance": "TxGuard is a pre-sign Web3 security firewall for AI agents across 12 EVM chains and Solana. Start with free signed verdicts (POST /v1/guard, /v1/verdict, /v1/token-check, /v1/address-check, /v1/typed-data-check, /v1/x402-check) or call paid x402 forensic endpoints directly ($0.01 USDC on Base for /v1/preflight, /v1/token-verdict, /v1/address-report, /v1/typed-data-report, /v1/guard-report; $0.03 USDC for /v1/batch-token-verdict and /v1/batch-guard-report). Payments use x402 exact USDC on eip155:8453 and are settled only after the report is produced (failures are never charged).",
       contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
       description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard"
     },
@@ -5882,7 +6004,7 @@ export default {
         return J({
           aid: "txguard",
           name: "TxGuard",
-          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server for AI agent wallets across 10 EVM chains and Solana.",
+          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server for AI agent wallets across 12 EVM chains and Solana.",
           image: origin + "/logo.png",
           url: origin + "/apis.json",
           created: "2026-12-15",

@@ -85,14 +85,14 @@ footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(
     <thead><tr><th>Endpoint</th><th>MCP Tool</th><th>Price (USDC)</th><th>What It Returns</th></tr></thead>
     <tbody>
       <tr><td><code>POST /v1/preflight</code></td><td><code>tx_preflight</code></td><td>$0.01</td><td>Full EVM/Solana tx simulation, asset deltas, approvals, sell-back honeypot test + signed report</td></tr>
-      <tr><td><code>POST /v1/token-verdict</code></td><td><code>token_verdict</code></td><td>$0.01</td><td>Live buy + sell-back honeypot &amp; hidden-tax simulation (10 EVM chains + Solana Token-2022/Jupiter)</td></tr>
+      <tr><td><code>POST /v1/token-verdict</code></td><td><code>token_verdict</code></td><td>$0.01</td><td>Live buy + sell-back honeypot &amp; hidden-tax simulation (12 EVM chains + Solana Token-2022/Jupiter)</td></tr>
       <tr><td><code>POST /v1/guard-report</code></td><td><code>guard_report</code></td><td>$0.01</td><td>One-shot Wallet Policy Guard (<code>strict</code>/<code>balanced</code>/<code>defi-trader</code>) + full simulation + optional token check</td></tr>
       <tr><td><code>POST /v1/address-report</code></td><td><code>address_report</code></td><td>$0.01</td><td>Deep contract/address forensics: bytecode, proxy, ERC-20 metadata, owner/paused/admin probes, balance &amp; nonce</td></tr>
       <tr><td><code>POST /v1/typed-data-report</code></td><td><code>typed_data_report</code></td><td>$0.01</td><td>Full EIP-712 signature forensics (Permit, Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, lending)</td></tr>
       <tr><td><code>POST /v1/batch-token-verdict</code></td><td><code>batch_token_verdict</code></td><td>$0.03</td><td>Parallel honeypot &amp; hidden-tax forensic reports for 1–5 tokens in one call</td></tr>
       <tr><td><code>POST /v1/batch-guard-report</code></td><td><code>batch_guard_report</code></td><td>$0.03</td><td>Parallel policy &amp; simulation forensic bundle report for 1–5 EVM/Solana transactions</td></tr>
-      <tr><td><code>POST /v1/pump-check</code></td><td><code>pump_check</code></td><td>$0.005 (1 cr)</td><td>Fast memecoin honeypot, buy/sell tax, DEX liquidity &amp; mint/freeze/proxy screen (Base, Solana &amp; 10 EVM chains).</td></tr>
-      <tr><td><code>POST /v1/address-screen</code></td><td><code>address_screen</code></td><td>$0.005 (1 cr)</td><td>Fast sanctions, phishing, drainer, mixer &amp; protocol counterparty screen (10 EVM chains &amp; Solana).</td></tr>
+      <tr><td><code>POST /v1/pump-check</code></td><td><code>pump_check</code></td><td>$0.005 (1 cr)</td><td>Fast memecoin honeypot, buy/sell tax, DEX liquidity &amp; mint/freeze/proxy screen (Base, Solana &amp; 12 EVM chains).</td></tr>
+      <tr><td><code>POST /v1/address-screen</code></td><td><code>address_screen</code></td><td>$0.005 (1 cr)</td><td>Fast sanctions, phishing, drainer, mixer &amp; protocol counterparty screen (12 EVM chains &amp; Solana).</td></tr>
       <tr><td><code>POST /v1/safe-swap</code></td><td><code>safe_swap</code></td><td>$0.015 (2 cr)</td><td>Atomic tokenOut honeypot screen + SwapRail calldata (0.15% fee) + <code>eth_simulateV1</code> preflight; omits <code>unsignedTx</code> if <code>BLOCK</code>.</td></tr>
       <tr><td><code>POST /v1/wallet-audit</code></td><td><code>wallet_audit</code></td><td>$0.05 (5 cr)</td><td>Multi-chain EVM wallet hygiene &amp; exposure audit: EIP-7702 delegation, native &amp; ERC-20 USD exposure, active/unlimited approvals, GoPlus risk signals &amp; ready-to-sign revoke calldata.</td></tr>
       <tr><td><code>POST /v1/credit-pass</code></td><td>—</td><td>$1.00</td><td>Prepaid Credit Pass API key (<code>txg_...</code>): <strong>150 credits</strong> (90-day TTL, 33% bulk discount). Pass <code>X-TxGuard-Key: txg_...</code> on any paid endpoint for zero per-call x402 signing latency. Check balance free via <code>GET /v1/credit-balance</code>.</td></tr>
@@ -280,6 +280,7 @@ python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection<
     }
   });
   </script>
+<section style="margin-top:24px"><h2>Production Starter Kits</h2><p>Clone ready-to-run safe-swap bots and MCP configs from <a href="https://github.com/idioma/txguard/tree/main/examples/starters"><code>examples/starters/</code></a>: <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-ts">TypeScript Safe-Swap Bot</a>, <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-py">Python Safe-Swap Bot</a>, and <a href="https://github.com/idioma/txguard/tree/main/examples/starters/mcp-agent-configs">MCP Agent Configs</a> (Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, LangGraph/CrewAI).</p></section>
 </main>
 
 <footer>

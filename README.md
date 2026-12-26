@@ -23,8 +23,8 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/preflight` | **0.01 USDC on Base via [x402](https://x402.org)** (v1 `X-PAYMENT` or v2 `PAYMENT-SIGNATURE`) — full signed report; charged only after the report is produced |
 | `POST /v1/token-check` | **free**, token-only verdict, body `{"chain":"base","token":"0x…"}` |
 | `POST /v1/token-verdict` | **0.01 USDC**, full signed token report: simulated buy + sell-back, honeypot, hidden taxes, round-trip loss |
-| `POST /v1/pump-check` | **0.005 USDC** (or 1 credit) fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen (Base, Solana & 10 EVM chains) |
-| `POST /v1/address-screen` | **0.005 USDC** (or 1 credit) fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen (10 EVM chains & Solana) |
+| `POST /v1/pump-check` | **0.005 USDC** (or 1 credit) fast memecoin honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen (Base, Solana & 12 EVM chains) |
+| `POST /v1/address-screen` | **0.005 USDC** (or 1 credit) fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen (12 EVM chains & Solana) |
 | `POST /v1/safe-swap` | **0.015 USDC** (or 2 credits + 0.15% SwapRail fee) atomic tokenOut honeypot screen + SwapRail best-price calldata + `eth_simulateV1` preflight (omits `unsignedTx` on `BLOCK`) |
 | `POST /v1/wallet-audit` | **0.05 USDC** (or 5 credits) multi-chain EVM wallet hygiene & exposure audit: EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited token & NFT approvals, GoPlus address risk signals, and ready-to-sign revoke calldata (`approve(0)` / `setApprovalForAll(false)`), EIP-191 signed. |
 | `POST /v1/credit-pass` | **1.00 USDC** (x402, Base) Prepaid Credit Pass API key (`txg_...`) loaded with **150 credits** (90-day TTL, 33% bulk discount). Pass `X-TxGuard-Key: txg_...` or `Authorization: Bearer txg_...` on any paid `/v1/*` endpoint for zero per-call x402 signing latency. Free balance check: `GET /v1/credit-balance`. |
@@ -138,6 +138,10 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 
 ## 0.8.0 Highlights
 - **EOA Approval / Permit Phishing Guard:** live `eth_getCode` verification of spenders/operators on `/v1/verdict`, `/v1/preflight`, and `/v1/typed-data-check` — unlimited ERC-20 approve, NFT `setApprovalForAll`, and unlimited EIP-712 `Permit`/`Permit2` to non-contract EOAs return `BLOCK` (`APPROVAL_TO_EOA` / `PERMIT_TO_EOA`); bounded EOA approvals return `WARN` (`APPROVAL_TO_EOA_BOUNDED` / `PERMIT_TO_EOA_BOUNDED`).
+- **Production Starter Kits ([`examples/starters/`](examples/starters/)):**
+  - [`examples/starters/base-safe-swap-bot-ts`](examples/starters/base-safe-swap-bot-ts) — TypeScript Base Safe-Swap Bot (TxGuard preflight + SwapRail quote + EIP-191 receipt verification)
+  - [`examples/starters/base-safe-swap-bot-py`](examples/starters/base-safe-swap-bot-py) — Python Base Safe-Swap Bot (zero-dep `txguard.py` + SwapRail quote + fail-closed guard)
+  - [`examples/starters/mcp-agent-configs`](examples/starters/mcp-agent-configs) — Copy-paste MCP configs for Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, and LangGraph/CrewAI
 - **Python SDK & TypeScript types:** zero-dep `sdk/txguard.py` (`/sdk/txguard.py`), `sdk/txguard.d.ts` (`/sdk/txguard.d.ts`), and ready-to-run `examples/` (`viem-guard.mjs`, `langchain-tool.py`, `x402-paid-client.mjs`, and new in 1.9.7: `crewai-tool.py` CrewAI tools, `ethers-guard.mjs` Ethers.js v6 guarded signer, `solana-guard.mjs` Solana pre-sign middleware).
 
 ## 0.9.0 Highlights
@@ -146,7 +150,7 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 ## 1.5.0 Flagship Release
 - **Free Signed Address & Contract Inspector (`POST /v1/address-check` + MCP `address_check`):** inspect any EVM (6 chains) or Solana address for EOA vs contract, bytecode size, proxy implementation, `SELFDESTRUCT` opcode, known protocol/stablecoin recognition, or Solana account owner/executable status.
 - **Paid EIP-712 Forensic Report (`POST /v1/typed-data-report` + MCP `typed_data_report`, 0.01 USDC x402):** full forensic enrichment (spender bytecode/proxy + verifyingContract proxy & token metadata) on top of the EIP-712 Signature Firewall.
-- **9 MCP tools**, **4 x402 paid endpoints**, **10 EVM chains + Solana**, **201 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.
+- **9 MCP tools**, **4 x402 paid endpoints**, **12 EVM chains + Solana**, **201 deterministic unit tests**, **14/14 public benchmark (146 ms median)**, zero-dep JS/TS & Python SDKs.
 
 ## One-Shot Agent Wallet Policy Guard (`1.5.0`)
 
@@ -297,7 +301,7 @@ npx skills add idioma/txguard
 
 Included skills (`skills.sh.json` & `skills/`):
 - `txguard-preflight` — EVM/Solana transaction simulation before signing (supports `chain`, numeric `chainId`, CAIP-2 `eip155:*`, and EIP-7702 `authorizationList`)
-- `txguard-token-safety` — live buy+sell-back honeypot & tax screening across 10 EVM chains + Solana
+- `txguard-token-safety` — live buy+sell-back honeypot & tax screening across 12 EVM chains + Solana
 - `txguard-eip712-firewall` — Permit/Permit2, Seaport, SafeTx, EIP-7702 & x402 EIP-3009 authorization firewall
 
 Drop-in TypeScript adapters in `adapters/`:
