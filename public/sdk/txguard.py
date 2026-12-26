@@ -16,7 +16,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
-USER_AGENT = "txguard-py/2.31.0"
+USER_AGENT = "txguard-py/2.32.0"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",

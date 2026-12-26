@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.31.0";
+const VERSION = "2.32.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1116,11 +1116,19 @@ async function ksRoute(chain, tin, tout, amt, who, { bypassCooldown = false } = 
   for (let i = 0; i < maxTries; i++) {
     const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: tin, tokenOut: tout, amountIn: amt.toString() }).toString();
     const rr = await fetch(u, { headers: id, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
-    if ((!rr || rr.status === 429 || rr.status >= 500) && hasDirect) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+    if (!rr || rr.status === 429 || rr.status >= 500) {
+      if (hasDirect && !bypassCooldown) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+      if (i + 1 < maxTries) { await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); continue; }
+      return undefined;
+    }
     const rj = rr ? await rr.json().catch(() => null) : null;
     if (rj && rj.code === 0 && rj.data) {
       const br = await fetch(KS + "/" + chain + "/api/v1/route/build", { method: "POST", headers: { ...id, "content-type": "application/json" }, body: JSON.stringify({ routeSummary: rj.data.routeSummary, sender: who, recipient: who, slippageTolerance: 5000, source: "txguard", enableGasEstimation: false }), signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
-      if ((!br || br.status === 429 || br.status >= 500) && hasDirect) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+      if (!br || br.status === 429 || br.status >= 500) {
+        if (hasDirect && !bypassCooldown) { KS_COOLDOWN_UNTIL = Date.now() + 10000; return undefined; }
+        if (i + 1 < maxTries) { await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); continue; }
+        return undefined;
+      }
       const bj = br ? await br.json().catch(() => null) : null;
       if (bj && bj.code === 0 && bj.data) return { quoted: BigInt(rj.data.routeSummary.amountOut), router: bj.data.routerAddress, data: bj.data.data, value: bj.data.transactionValue };
       continue;
@@ -1612,7 +1620,7 @@ async function tokenCheck(p, full) {
   if (got <= 0n) { bump(2, "BUY_NO_TOKENS", "the buy succeeded but the probe received no tokens"); return done(); }
   if (out.buy.buyLossVsQuotePct != null && out.buy.buyLossVsQuotePct > 10) bump(out.buy.buyLossVsQuotePct > 30 ? 2 : 1, out.buy.buyLossVsQuotePct > 30 ? "HIDDEN_BUY_TAX_HIGH" : "HIDDEN_BUY_TAX", "buy received " + out.buy.buyLossVsQuotePct + "% fewer tokens than quoted (buy tax or fee on transfer)");
   const sellAmt = bal > 0n && bal < got ? bal : got;
-  const sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE);
+  let sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE);
   if (sell === undefined && cfg.v2) {
     const dr = await directRoundTrip(chain, token, amt, ov, prefix).catch(() => null);
     if (dr && dr.sellOk) {
@@ -1634,6 +1642,10 @@ async function tokenCheck(p, full) {
       if (!reasons.length) bump(0, "ROUND_TRIP_OK", "buy and sell both succeed with normal costs (round trip loss " + rt + "%)");
       return done();
     }
+  }
+  if (sell === undefined) {
+    await new Promise((r) => setTimeout(r, 250));
+    sell = await ksRoute(chain, token, NATIVE, sellAmt, PROBE, { bypassCooldown: true }).catch(() => undefined);
   }
   if (sell === undefined) throw new Error("routing service unavailable, try again");
   if (sell === null) { bump(1, "NO_SELL_LIQUIDITY", "bought successfully but no route found to sell the token back: you may be unable to exit"); return done(); }
@@ -3854,7 +3866,7 @@ async function mcp(env, req, origin, ctx) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
-  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 15 pre-sign Web3 security tools: 7 free verdicts (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard) and 8 paid x402 forensic reports (tx_preflight, token_verdict, address_report, typed_data_report, guard_report at 0.01 USDC; batch_token_verdict, batch_guard_report at 0.03 USDC on Base). Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 15 pre-sign Web3 security tools: 7 free verdicts (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard) and 8 paid x402 forensic reports (tx_preflight, token_verdict, address_report, typed_data_report, x402_report, guard_report at 0.01 USDC; batch_token_verdict, batch_guard_report at 0.03 USDC on Base). Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
   if (m.method && m.method.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
