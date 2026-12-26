@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.36.0",
+    "version": "2.37.0",
     "title": "TxGuard Pre-Sign Security Firewall",
     "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
   },
@@ -955,6 +955,39 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
+      }
+    },
+    {
+      "name": "credit_pass",
+      "description": "1.00 USDC (x402, Base). Purchase or top up a Prepaid TxGuard Credit Pass API key (150 credits, 90-day TTL).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "existingKey": {
+            "type": "string"
+          },
+          "x402_payment": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "credit_balance",
+      "description": "Free. Check remaining credits and expiration for a prepaid TxGuard Credit Pass key (txg_...).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "txguard_key": {
+            "type": "string"
+          }
+        }
       }
     }
   ],

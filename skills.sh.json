@@ -1,0 +1,25 @@
+{
+  "name": "TxGuard Agent Skills",
+  "version": "2.37.0",
+  "description": "Pre-sign transaction simulation, token honeypot screening, EIP-712/EIP-7702 firewall, and 13 paid x402 security endpoints ($0.005-$1.00 USDC + Prepaid Credit Pass) for autonomous onchain AI agents across 10 EVM chains and Solana.",
+  "homepage": "https://txguard.aiutino-sfida.workers.dev",
+  "repository": "https://github.com/idioma/txguard",
+  "install": "npx skills add idioma/txguard",
+  "skills": [
+    {
+      "name": "txguard-preflight",
+      "path": "skills/txguard-preflight",
+      "description": "Simulate unsigned EVM and Solana transactions on live state before signing (free ALLOW/WARN/BLOCK verdict + 0.01 USDC x402 forensic report or Credit Pass). Supports chain, numeric chainId, CAIP-2 eip155:*, and EIP-7702 authorizationList."
+    },
+    {
+      "name": "txguard-token-safety",
+      "path": "skills/txguard-token-safety",
+      "description": "Detect ERC-20 honeypots, hidden buy/sell taxes, and Solana Token-2022 hazards via live buy+sell-back simulation (/v1/token-check free, /v1/pump-check $0.005, /v1/token-verdict $0.01, /v1/safe-swap $0.015)."
+    },
+    {
+      "name": "txguard-eip712-firewall",
+      "path": "skills/txguard-eip712-firewall",
+      "description": "Screen Permit/Permit2, Seaport, SafeTx, EIP-7702 delegations, and x402 EIP-3009 payment authorizations before signing typed data (/v1/typed-data-check free, /v1/typed-data-report $0.01, /v1/x402-report $0.01, /v1/wallet-audit $0.05)."
+    }
+  ]
+}

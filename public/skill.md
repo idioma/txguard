@@ -163,7 +163,7 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 
 **A2A (POST /a2a, A2A x402 Payments Extension v0.1)**:
 
-- The Agent Card declares the canonical extension URI https://github.com/google-a2a/a2a-x402/v0.1 (plus mirror aliases). If the client sends X-A2A-Extensions with that URI, the response echoes it in X-A2A-Extensions.
+- The Agent Card declares the canonical extension URI https://github.com/google-a2a/a2a-x402/v0.1 (human-readable spec: https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1, plus mirror aliases). If the client sends X-A2A-Extensions with that URI, the response echoes it in X-A2A-Extensions.
 - Unpaid paid skill -> Task status.state: "input-required", status.message.metadata["x402.payment.status"]: "payment-required" and ["x402.payment.required"].
 - Official continuation: send a new message/send with message.taskId = that task id and message.metadata["x402.payment.payload"] = signed PaymentPayload (the original data part is optional). TxGuard recovers the original skill and input from the stored task, settles, and returns the same task id with status.state: "completed", x402.payment.status: "payment-completed" and x402.payment.receipts: [{ success, transaction, network, payer }].
 - Failed verification/settlement -> same task, input-required, x402.payment.status: "payment-failed", x402.payment.error (e.g. INVALID_SIGNATURE, INSUFFICIENT_FUNDS, SETTLEMENT_FAILED), a failed receipt and fresh x402.payment.required. x402.payment.status: "payment-rejected" from the client cancels the task. Unknown taskId -> -32001; paying an already completed task -> -32602.

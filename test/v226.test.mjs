@@ -31,7 +31,7 @@ test("v2.33.0: /.well-known/ai-catalog.json returns valid a2a-cli AI Catalog", a
   const a2a = data.artifacts.find((a) => a.type === "application/a2a-agent-card+json");
   assert.ok(a2a, "missing a2a agent card artifact");
   assert.equal(a2a.url, "https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json");
-  assert.equal(a2a.version, "2.36.0");
+  assert.equal(a2a.version, "2.37.0");
 });
 
 test("v2.33.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog", async () => {
@@ -41,7 +41,7 @@ test("v2.33.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog",
   ]);
   const info = await r1.json();
   const card = await r2.json();
-  assert.equal(info.version, "2.36.0");
+  assert.equal(info.version, "2.37.0");
   assert.equal(info.endpoints.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
   assert.equal(card.links.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
 });

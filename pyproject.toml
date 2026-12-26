@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "txguard"
-version = "2.36.0"
+version = "2.37.0"
 description = "Zero-dependency Python SDK for TxGuard — pre-sign Web3 transaction firewall, honeypot & safe-swap API for AI agents (10 EVM chains + Solana)."
 readme = "README.md"
 license = { text = "ISC" }

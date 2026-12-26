@@ -234,8 +234,8 @@ describe("v2.36.0: Zero-credential packaging, SEP-1649 server card & JS SDK meth
     assert.ok(existsSync(new URL("../pyproject.toml", import.meta.url)));
     assert.ok(existsSync(new URL("../smithery.yaml", import.meta.url)));
     const card = JSON.parse(readFileSync(new URL("../public/.well-known/mcp/server-card.json", import.meta.url), "utf8"));
-    assert.equal(card.serverInfo.version, "2.36.0");
-    assert.equal(card.tools.length, 19);
+    assert.equal(card.serverInfo.version, "2.37.0");
+    assert.equal(card.tools.length, 21);
     for (const name of ["pump_check", "address_screen", "safe_swap"]) {
       assert.ok(card.tools.some((t) => t.name === name), "server-card has " + name);
     }
