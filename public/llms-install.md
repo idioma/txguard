@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **15 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report` at 0.01 USDC; `batch_guard_report` at 0.03 USDC on Base).
+- **15 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
 - **A2A JSON-RPC 2.0 endpoint:** `https://txguard.aiutino-sfida.workers.dev/a2a` (Agent Card at `/.well-known/agent-card.json`).
 - **No API key required.** Every free response includes a machine-readable `upgrade` object pointing to its paid x402 forensic report.
 
@@ -85,3 +85,27 @@ const full = await fetchWithPayment(free.upgrade.endpoint, {
 - Verify EIP-191 attestations: https://txguard.aiutino-sfida.workers.dev/verify
 - Discovery: `/.well-known/x402.json` · `/.well-known/mcp/server-card.json` · `/.well-known/agent-card.json` · `/openapi.json` · `/llms.txt`
 - Open source (MIT): https://github.com/idioma/txguard
+
+## 1-Line Drop-In Agent SDK Wrappers (v2.26–v2.31)
+```js
+// Zero-dependency ES module (Node 18+ / Workers / browsers):
+import { guardViemClient, guardX402Fetch, TxGuardClient, createAgentKitActions } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+const safeWallet = guardViemClient(walletClient, { paidFetch, preset: "balanced" }); // intercepts sendTransaction & signTypedData
+const safeFetch = guardX402Fetch(paidFetch, { txguardPaidFetch: paidFetch });        // audits 3rd-party HTTP 402 merchants
+const tg = new TxGuardClient({ paidFetch });
+const vercelTools = tg.vercelAiTools();         // Vercel AI SDK tools map
+const agentKit = createAgentKitActions(tg);     // Coinbase AgentKit actions
+const openaiTools = tg.openaiTools();           // OpenAI / xAI / Anthropic function calling
+```
+
+```python
+# Zero-dependency Python 3 SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+from txguard import TxGuardClient, guard_account, guard_x402_request
+safe_acct = guard_account(account, paid_post=your_x402_post, preset="balanced")
+safe_req = guard_x402_request(paid_req, probe_req, client=TxGuardClient())
+```
+
+## A2A CLI Catalog Discovery
+```bash
+a2a catalog add txguard https://txguard.aiutino-sfida.workers.dev   # resolves /.well-known/ai-catalog.json
+```
