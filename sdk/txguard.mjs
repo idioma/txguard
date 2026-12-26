@@ -344,6 +344,24 @@ export class TxGuardClient {
       default: throw new Error("Unknown TxGuard tool: " + name);
     }
   }
+
+  /**
+   * Returns a Vercel AI SDK (ai) compatible tools map ({ [name]: { description, parameters, execute } }).
+   * Zero dependencies; spread directly into generateText({ tools: { ...txguard.vercelAiTools() } }).
+   */
+  vercelAiTools({ includePaid = true, paidFetch, payment } = {}) {
+    const opts = { ...(paidFetch ? { paidFetch } : {}), ...(payment ? { payment } : {}) };
+    const out = {};
+    for (const t of this.openaiTools({ includePaid })) {
+      const name = t.function.name;
+      out[name] = {
+        description: t.function.description,
+        parameters: t.function.parameters,
+        execute: (args) => this.handleToolCall(name, args, opts),
+      };
+    }
+    return out;
+  }
 }
 
 function resolveViemChain(args, walletClient, fallback = "base") {
@@ -514,6 +532,21 @@ export function guardX402Fetch(innerPaidFetch, options = {}) {
     }
     return innerPaidFetch(input, init);
   };
+}
+
+/**
+ * Returns Coinbase AgentKit-compatible action descriptors ({ name, description, schema, invoke })
+ * for drop-in registration into @coinbase/agentkit agents.
+ */
+export function createAgentKitActions(clientOrOptions = {}, { includePaid = true, paidFetch, payment } = {}) {
+  const client = clientOrOptions instanceof TxGuardClient ? clientOrOptions : new TxGuardClient(clientOrOptions);
+  const opts = { ...(paidFetch ? { paidFetch } : {}), ...(payment ? { payment } : {}) };
+  return client.openaiTools({ includePaid }).map((t) => ({
+    name: t.function.name,
+    description: t.function.description,
+    schema: t.function.parameters,
+    invoke: (args) => client.handleToolCall(t.function.name, args, opts),
+  }));
 }
 
 export function createTxGuard(opts) { return new TxGuardClient(opts); }

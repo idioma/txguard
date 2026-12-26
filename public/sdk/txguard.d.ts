@@ -116,6 +116,7 @@ export class TxGuardClient {
   guardOrThrow<T extends TxGuardResult>(checkPromise: Promise<T>, options?: { blockOnWarn?: boolean }): Promise<T>;
   openaiTools(options?: { includePaid?: boolean }): OpenAIFunctionTool[];
   handleToolCall(name: string, rawArgs: string | Record<string, unknown>, opts?: Record<string, unknown>): Promise<TxGuardResult>;
+  vercelAiTools(options?: { includePaid?: boolean; paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>) }): Record<string, { description: string; parameters: Record<string, unknown>; execute: (args: Record<string, unknown>) => Promise<TxGuardResult> }>;
 }
 
 export interface GuardViemOptions {
@@ -147,6 +148,15 @@ export interface GuardX402FetchOptions {
 }
 
 export function guardX402Fetch(innerPaidFetch: typeof fetch, options?: GuardX402FetchOptions): typeof fetch;
+
+export interface AgentKitActionDescriptor {
+  name: string;
+  description: string;
+  schema: Record<string, unknown>;
+  invoke: (args: Record<string, unknown>) => Promise<TxGuardResult>;
+}
+
+export function createAgentKitActions(clientOrOptions?: TxGuardClient | { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null }, options?: { includePaid?: boolean; paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>) }): AgentKitActionDescriptor[];
 
 export function createTxGuard(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null }): TxGuardClient;
 

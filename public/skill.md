@@ -114,6 +114,9 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.29.0 — Vercel AI SDK & Coinbase AgentKit Native Adapters
+- Use `client.vercelAiTools()` or `createAgentKitActions()` from `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` for zero-dep Vercel AI SDK and AgentKit integration.
+
 ## v2.28.0 — EVM Token-Check Retry Hardening & /x402 Guide
 - Hardened `/v1/token-check` and `/v1/token-verdict` with automatic 250 ms retry on transient aggregator failures.
 
