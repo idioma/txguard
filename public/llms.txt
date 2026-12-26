@@ -87,6 +87,9 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.27.0 — Python SDK 1-line guard_account, guard_x402_request, & LLM Tool Adapters
+- `sdk/txguard.py`: `guard_account(account, paid_post=...)` wraps `eth_account` `LocalAccount` (`web3.py`/`coinbase-agentkit`); `guard_x402_request(...)` audits third-party HTTP 402 merchants before paying; `client.openai_tools()` & `client.handle_tool_call()` add LLM tool-calling parity.
+
 ## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
 - `sdk/txguard.mjs`: `guardViemClient(walletClient, { paidFetch, preset, policy, onReceipt })` intercepts `sendTransaction`, `signTransaction`, `signTypedData` before signing (defaults to paid `/v1/guard-report` & `/v1/typed-data-report` when `paidFetch` is passed).
 - `sdk/txguard.mjs`: `guardX402Fetch(paidFetch, { txguardPaidFetch })` audits third-party HTTP 402 challenges via TxGuard before signing EIP-3009 USDC transfers.

@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.26.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.27.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -179,6 +179,12 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.27.0 — Python SDK 1-line `guard_account`, `guard_x402_request`, & LLM Tool Adapters
+
+- **`guard_account(account, ...)`** (`sdk/txguard.py`): 1-line pre-sign firewall wrapper for any `eth_account` `LocalAccount` (`web3.py` / `coinbase-agentkit`). Intercepts `sign_transaction` and `sign_typed_data`, auto-routes to paid `/v1/guard-report` & `/v1/typed-data-report` ($0.01 USDC on Base) when `paid_post` is supplied, and raises `TxGuardBlockedError` (with `.remediation`) before signing on `BLOCK`.
+- **`guard_x402_request(paid_request_fn, probe_request_fn, ...)`**: 1-line Python x402 merchant firewall that audits third-party HTTP 402 challenges via TxGuard before signing EIP-3009 USDC transfers.
+- **`client.openai_tools()` & `client.handle_tool_call(name, raw_args)`**: Full Python SDK parity with JS SDK for OpenAI / xAI / Anthropic function calling, backed by `test/test_python_sdk.py`.
 
 ## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
 

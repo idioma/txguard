@@ -114,6 +114,9 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.27.0 — Python SDK 1-line guard_account, guard_x402_request, & LLM Tool Adapters
+- In Python (`https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py`), wrap `eth_account` with `guard_account(account, paid_post=...)`, wrap x402 HTTP clients with `guard_x402_request(...)`, or use `client.openai_tools()` + `client.handle_tool_call()`.
+
 ## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
 - Wrap any viem `WalletClient` with `guardViemClient(walletClient, { paidFetch })` from `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` to enforce pre-sign TxGuard checks automatically.
 - Wrap `@x402/fetch` with `guardX402Fetch(fetchWithPayment)` to audit third-party x402 merchants before signing USDC transfers.

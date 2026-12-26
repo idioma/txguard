@@ -21,7 +21,7 @@ function makeJsonFetch(handler) {
   };
 }
 
-test("v2.26.0: /.well-known/ai-catalog.json returns valid a2a-cli AI Catalog", async () => {
+test("v2.27.0: /.well-known/ai-catalog.json returns valid a2a-cli AI Catalog", async () => {
   const res = await worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json"), env);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
@@ -31,22 +31,22 @@ test("v2.26.0: /.well-known/ai-catalog.json returns valid a2a-cli AI Catalog", a
   const a2a = data.artifacts.find((a) => a.type === "application/a2a-agent-card+json");
   assert.ok(a2a, "missing a2a agent card artifact");
   assert.equal(a2a.url, "https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json");
-  assert.equal(a2a.version, "2.26.0");
+  assert.equal(a2a.version, "2.27.0");
 });
 
-test("v2.26.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog", async () => {
+test("v2.27.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog", async () => {
   const [r1, r2] = await Promise.all([
     worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev/v1/info"), env),
     worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json"), env),
   ]);
   const info = await r1.json();
   const card = await r2.json();
-  assert.equal(info.version, "2.26.0");
+  assert.equal(info.version, "2.27.0");
   assert.equal(info.endpoints.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
   assert.equal(card.links.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
 });
 
-test("v2.26.0: sdk/txguard.mjs and sdk/txguard.d.ts are byte-identical to public/sdk/", () => {
+test("v2.27.0: sdk/txguard.mjs and sdk/txguard.d.ts are byte-identical to public/sdk/", () => {
   const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
   assert.equal(
     fs.readFileSync(path.join(root, "sdk/txguard.mjs"), "utf8"),
@@ -58,7 +58,7 @@ test("v2.26.0: sdk/txguard.mjs and sdk/txguard.d.ts are byte-identical to public
   );
 });
 
-test("v2.26.0: guardViemClient ALLOW proceeds and calls onReceipt with paid /v1/guard-report when paidFetch supplied", async () => {
+test("v2.27.0: guardViemClient ALLOW proceeds and calls onReceipt with paid /v1/guard-report when paidFetch supplied", async () => {
   const calls = [];
   const paidFetch = makeJsonFetch((url, body) => {
     calls.push({ url, body });
@@ -91,7 +91,7 @@ test("v2.26.0: guardViemClient ALLOW proceeds and calls onReceipt with paid /v1/
   assert.equal(safe.getCustomProp(), "ok");
 });
 
-test("v2.26.0: guardViemClient BLOCK throws TxGuardBlockedError with remediation BEFORE signing", async () => {
+test("v2.27.0: guardViemClient BLOCK throws TxGuardBlockedError with remediation BEFORE signing", async () => {
   const paidFetch = makeJsonFetch(() => ({
     verdict: "BLOCK",
     riskScore: 95,
@@ -118,7 +118,7 @@ test("v2.26.0: guardViemClient BLOCK throws TxGuardBlockedError with remediation
   assert.equal(sent, 0, "wallet.sendTransaction must NOT be called when blocked");
 });
 
-test("v2.26.0: guardViemClient intercepts signTypedData and respects blockOnWarn", async () => {
+test("v2.27.0: guardViemClient intercepts signTypedData and respects blockOnWarn", async () => {
   const calls = [];
   const fetchImpl = makeJsonFetch((url, body) => {
     calls.push({ url, body });
@@ -141,7 +141,7 @@ test("v2.26.0: guardViemClient intercepts signTypedData and respects blockOnWarn
   assert.equal(Object.keys(CHAIN_ID_MAP).length, 10);
 });
 
-test("v2.26.0: guardX402Fetch blocks malicious 402 merchant before innerPaidFetch signs payment", async () => {
+test("v2.27.0: guardX402Fetch blocks malicious 402 merchant before innerPaidFetch signs payment", async () => {
   let paidCalled = 0;
   const innerPaidFetch = async () => { paidCalled++; return new Response(JSON.stringify({ ok: true }), { status: 200 }); };
   const probeFetch = async (url, init) => {
@@ -159,7 +159,7 @@ test("v2.26.0: guardX402Fetch blocks malicious 402 merchant before innerPaidFetc
   assert.equal(paidCalled, 0, "innerPaidFetch must not execute on blocked x402 merchant");
 });
 
-test("v2.26.0: guardX402Fetch allows safe 402 merchant and skips self-calls to TxGuard", async () => {
+test("v2.27.0: guardX402Fetch allows safe 402 merchant and skips self-calls to TxGuard", async () => {
   let paidCalled = 0;
   let probeCalls = 0;
   const innerPaidFetch = async () => { paidCalled++; return new Response(JSON.stringify({ paid: true }), { status: 200 }); };
@@ -183,7 +183,7 @@ test("v2.26.0: guardX402Fetch allows safe 402 merchant and skips self-calls to T
   assert.equal(probeCalls, probesBeforeSelf, "must skip probing TxGuard self URLs");
 });
 
-test("v2.26.0: openaiTools and handleToolCall dispatch free & paid tools", async () => {
+test("v2.27.0: openaiTools and handleToolCall dispatch free & paid tools", async () => {
   const seen = [];
   const fetchImpl = makeJsonFetch((url, body) => { seen.push({ url, body, paid: false }); return { verdict: "ALLOW" }; });
   const paidFetch = makeJsonFetch((url, body) => { seen.push({ url, body, paid: true }); return { verdict: "ALLOW", paid: true }; });
