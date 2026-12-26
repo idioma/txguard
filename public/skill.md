@@ -114,6 +114,11 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.24.0 invalid payment 402 before input validation & A2A TCK JSON-RPC conformance
+
+- All 8 paid HTTP endpoints return HTTP 402 with a `PAYMENT-REQUIRED` header when the payment header is missing, malformed, or invalid, before request-body validation. MCP paid tools likewise return an x402 rejection for an invalid `_meta["x402/payment"]` instead of an input-validation error.
+- A2A JSON-RPC: unsupported push-notification methods return `-32003`, unsupported streaming returns `-32004`, unsupported `A2A-Version` returns `-32009`, A2A errors include `google.rpc.ErrorInfo` in `error.data`, `POST /` accepts A2A JSON-RPC, and A2A-Version 1.0 responses use the v1 task wrapper and `TASK_STATE_*` enums. Messages to terminal tasks return `-32004`. The 0.3 A2A x402 payment continuation is unchanged.
+
 ## v2.23.0 x402-MCP settlement & A2A x402 task continuation
 
 **MCP (POST /mcp, official @x402/mcp transport)** for the 8 paid tools (tx_preflight, token_verdict, batch_token_verdict, address_report, typed_data_report, guard_report, batch_guard_report, x402_report):

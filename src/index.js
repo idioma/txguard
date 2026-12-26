@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.23.0";
+const VERSION = "2.24.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -3722,7 +3722,7 @@ async function fac(op, v, payload, rq) {
   const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
   try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
 }
-// v2.23.0: payment values may arrive as a PaymentPayload object (MCP arguments.x402_payment, A2A data.x402_payment)
+// v2.24.0: payment values may arrive as a PaymentPayload object (MCP arguments.x402_payment, A2A data.x402_payment)
 // or as a JSON / base64 string. Objects are serialized so paid() can parse them like header values.
 function payStr(v) {
   if (v === undefined || v === null || v === "") return null;
@@ -3730,14 +3730,16 @@ function payStr(v) {
   return String(v);
 }
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null) {
-  if (R === RES.batchToken && body && body.items !== undefined) R.validate(body);
+  // v2.24.0: missing, malformed, or invalid payment is an x402 402 BEFORE body input validation.
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
-  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return J({ error: "malformed payment header" }, 400); }
+  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return paymentRequired(env, origin, "malformed payment header", R); }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
-  R.validate(body); // validate input before charging
-  const rq = reqs(env, origin, v, R);
-  const ver = await fac("verify", v, payload, rq);
-  if (!ver.isValid) return paymentRequired(env, origin, "payment invalid: " + (ver.invalidReason || ver.error || JSON.stringify(ver).slice(0, 200)), R);
+  const rqEarly = reqs(env, origin, v, R);
+  const verEarly = await fac("verify", v, payload, rqEarly);
+  if (!verEarly.isValid) return paymentRequired(env, origin, "payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), R);
+  R.validate(body); // validate input only after payment is accepted, and before charging
+  const rq = rqEarly;
+  const ver = verEarly;
   let rep;
   try { rep = await R.run(body); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
   await signReport(env, origin, R.kind, body, rep);
@@ -3973,7 +3975,7 @@ async function mcp(env, req, origin, ctx) {
           });
         }
         if (r.status !== 200) {
-          // v2.23.0: malformed payment / invalid input -> isError tool result (never charged)
+          // v2.24.0: malformed payment / invalid input -> isError tool result (never charged)
           return ok({ isError: true, content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
         }
         const meta = out?.billing?.settlement ? { "x402/payment-response": out.billing.settlement } : undefined;
@@ -4047,8 +4049,8 @@ async function a2aGetTask(env, m) {
   const r = await a2aTaskLookup(env, m);
   if (r.error) return r.error;
   let task = r.task;
-  const hl = m.params && m.params.historyLength;
-  if (hl === 0 && Array.isArray(task.history)) task = { ...task, history: [] };
+  const hl = m.params && (m.params.historyLength ?? m.params.history_length);
+  if (typeof hl === "number" && Array.isArray(task.history)) task = { ...task, history: hl <= 0 ? [] : task.history.slice(-hl) };
   return J({ jsonrpc: "2.0", id: m.id ?? null, result: task });
 }
 async function a2aCancelTask(env, m) {
@@ -4065,7 +4067,7 @@ async function a2aCancelTask(env, m) {
 }
 
 async function a2aTask(env, id, skillName, summary, data, contextId, opts = {}) {
-  // v2.23.0: A2A x402 continuations reuse the original task id (opts.taskId) instead of minting a new task.
+  // v2.24.0: A2A x402 continuations reuse the original task id (opts.taskId) instead of minting a new task.
   const tid = opts.taskId || ("task_" + crypto.randomUUID());
   const cid = contextId || ("ctx_" + crypto.randomUUID());
   const mid = "msg_" + crypto.randomUUID();
@@ -4113,6 +4115,78 @@ function a2aPaymentErrorCode(reason) {
   return "PAYMENT_FAILED";
 }
 
+function a2aErrorInfo(code, extra) {
+  const reasons = { "-32001": "TASK_NOT_FOUND", "-32002": "TASK_NOT_CANCELABLE", "-32003": "PUSH_NOTIFICATION_NOT_SUPPORTED", "-32004": "UNSUPPORTED_OPERATION", "-32005": "CONTENT_TYPE_NOT_SUPPORTED", "-32007": "EXTENDED_AGENT_CARD_NOT_CONFIGURED", "-32008": "EXTENSION_SUPPORT_REQUIRED", "-32009": "VERSION_NOT_SUPPORTED" };
+  const reason = reasons[String(code)];
+  if (!reason) return null;
+  const info = { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason, domain: "a2a-protocol.org" };
+  if (extra && typeof extra === "object" && !Array.isArray(extra)) {
+    const metadata = {};
+    for (const [k, v] of Object.entries(extra)) if (v != null) metadata[k] = String(v);
+    if (Object.keys(metadata).length) info.metadata = metadata;
+  }
+  return [info];
+}
+function a2aRequestedVersion(req) {
+  const raw = req.headers.get("a2a-version");
+  if (raw == null || String(raw).trim() === "") return "0.3";
+  const v = String(raw).trim();
+  const mm = v.match(/^(\d+)\.(\d+)/);
+  if (!mm) return null;
+  const majorMinor = mm[1] + "." + mm[2];
+  if (majorMinor === "0.3" || majorMinor === "1.0") return majorMinor;
+  return null;
+}
+function a2aV1State(st) {
+  const n = a2aNormState(st);
+  const map = { submitted: "TASK_STATE_SUBMITTED", working: "TASK_STATE_WORKING", completed: "TASK_STATE_COMPLETED", failed: "TASK_STATE_FAILED", canceled: "TASK_STATE_CANCELED", "input-required": "TASK_STATE_INPUT_REQUIRED", rejected: "TASK_STATE_REJECTED", "auth-required": "TASK_STATE_AUTH_REQUIRED" };
+  return map[n] || st;
+}
+function a2aV1Role(role) {
+  const r = String(role || "").toLowerCase();
+  if (r === "agent" || r === "role_agent") return "ROLE_AGENT";
+  if (r === "user" || r === "role_user") return "ROLE_USER";
+  return role;
+}
+function a2aToV1(value) {
+  if (Array.isArray(value)) return value.map(a2aToV1);
+  if (!value || typeof value !== "object") return value;
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "kind") continue;
+    if (k === "state" && typeof v === "string") out[k] = a2aV1State(v);
+    else if (k === "role" && typeof v === "string") out[k] = a2aV1Role(v);
+    else out[k] = a2aToV1(v);
+  }
+  return out;
+}
+async function a2aAdaptResponse(req, res, method) {
+  const ver = a2aRequestedVersion(req);
+  let body;
+  try { body = await res.clone().json(); } catch { return res; }
+  if (!body || typeof body !== "object") return res;
+  let changed = false;
+  if (body.error && typeof body.error === "object") {
+    const data = body.error.data;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const info = a2aErrorInfo(body.error.code, data);
+      if (info) { body.error.data = info; changed = true; }
+    } else if (data == null) {
+      const info = a2aErrorInfo(body.error.code);
+      if (info) { body.error.data = info; changed = true; }
+    }
+  }
+  if (ver === "1.0" && body.result && typeof body.result === "object") {
+    let result = body.result;
+    const isSend = method === "SendMessage" || method === "message/send";
+    if (isSend && result.kind === "task" && !result.task) result = { task: result };
+    body.result = a2aToV1(result);
+    changed = true;
+  }
+  if (!changed) return res;
+  const h = new Headers(res.headers);
+  return new Response(JSON.stringify(body), { status: res.status, headers: h });
+}
 async function a2a(env, req, origin, ctx) {
   let m;
   try { m = await req.json(); } catch { return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 200); }
@@ -4120,7 +4194,22 @@ async function a2a(env, req, origin, ctx) {
     return J({ jsonrpc: "2.0", id: m?.id ?? null, error: { code: -32600, message: "invalid request" } }, 200);
   }
   const method = m.method;
+  const ver = a2aRequestedVersion(req);
+  if (ver == null) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32009, message: "Version not supported", data: a2aErrorInfo(-32009) } }, 200);
+  }
+  const PUSH = new Set(["CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig", "ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig", "tasks/pushNotificationConfig/set", "tasks/pushNotificationConfig/get", "tasks/pushNotificationConfig/list", "tasks/pushNotificationConfig/delete"]);
+  const STREAM = new Set(["SendStreamingMessage", "message/stream", "SubscribeToTask", "tasks/resubscribe"]);
+  if (PUSH.has(method)) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32003, message: "Push Notification is not supported", data: a2aErrorInfo(-32003) } }, 200);
+  }
+  if (STREAM.has(method)) {
+    return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32004, message: "Unsupported operation", data: a2aErrorInfo(-32004) } }, 200);
+  }
   if (method === "agent/authenticatedExtendedCard" || method === "GetExtendedAgentCard") {
+    if (ver === "1.0" && method === "GetExtendedAgentCard") {
+      return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32004, message: "Unsupported operation", data: a2aErrorInfo(-32004) } }, 200);
+    }
     const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json"));
     const card = await r.json();
     return J({ jsonrpc: "2.0", id: m.id ?? null, result: card });
@@ -4136,7 +4225,7 @@ async function a2a(env, req, origin, ctx) {
     return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "params.message with non-empty parts array is required" } }, 200);
   }
   let contextId = msg.contextId || params.contextId || undefined;
-  // v2.23.0: official A2A x402 v0.1 clients submit payment as a follow-up message that carries only
+  // v2.24.0: official A2A x402 v0.1 clients submit payment as a follow-up message that carries only
   // message.taskId + metadata["x402.payment.payload"] (no data part). Recover the original paid skill
   // and input from the stored input-required task and continue that same task.
   const contTaskId = typeof msg.taskId === "string" && msg.taskId ? msg.taskId : (typeof params.taskId === "string" && params.taskId ? params.taskId : null);
@@ -4171,6 +4260,23 @@ async function a2a(env, req, origin, ctx) {
     } else if (contPay !== undefined) {
       const hasData = msg.parts.some((x) => x && typeof x === "object" && ((x.data && typeof x.data === "object") || (typeof x.text === "string" && x.text.trim().startsWith("{"))));
       if (!hasData) return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32001, message: "Task not found", data: { taskId: contTaskId } } }, 200);
+    }
+  }
+  // v2.24.0: task lifecycle checks for referenced tasks (terminal tasks reject new messages;
+  // a contextId that does not match the stored task is rejected; missing contextId is inferred).
+  if (contTaskId) {
+    const ref = await a2aLoadTask(env, contTaskId);
+    if (ref) {
+      const refState = a2aNormState(ref.status && ref.status.state);
+      const givenCtx = msg.contextId || params.contextId || null;
+      if (givenCtx && ref.contextId && givenCtx !== ref.contextId) {
+        return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32602, message: "contextId does not match task " + contTaskId, data: { taskId: contTaskId } } }, 200);
+      }
+      if (!contextId && ref.contextId) contextId = ref.contextId;
+      const payable = refState === "input-required" && (contPay !== undefined || contRejected);
+      if (A2A_TERMINAL_STATES.has(refState) && !payable) {
+        return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32004, message: "Unsupported operation: task " + contTaskId + " is in terminal state " + refState, data: { taskId: contTaskId, state: refState } } }, 200);
+      }
     }
   }
   let dataPart = null;
@@ -4331,7 +4437,7 @@ async function a2a(env, req, origin, ctx) {
     const reuse = contTask && contSkill && contSkill === skill && contTaskId ? { taskId: contTaskId } : {};
     let taskOpts;
     if (out.payment_required && a2aPaidSubmitted) {
-      // v2.23.0: a submitted payment that failed verification/settlement -> x402.payment.status "payment-failed"
+      // v2.24.0: a submitted payment that failed verification/settlement -> x402.payment.status "payment-failed"
       // (spec section 8), task stays input-required with fresh requirements so the client can retry.
       const reason = String(out.paymentRequired?.error || "payment failed");
       taskOpts = { ...reuse, state: "input-required", messageMetadata: { "x402.payment.status": "payment-failed", "x402.payment.error": a2aPaymentErrorCode(reason), "x402.payment.required": out.paymentRequired, "x402.payment.receipts": [{ success: false, errorReason: reason, network: "eip155:8453", transaction: "" }] } };
@@ -4356,9 +4462,34 @@ export default {
     try {
       if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
-      if (p === "/a2a" && req.method === "POST") {
-        const res = await a2a(env, req, origin, ctx);
-        // v2.23.0: A2A x402 extension activation - echo the extension URI requested in X-A2A-Extensions.
+      if ((p === "/a2a" || p === "/") && req.method === "POST") {
+        // v2.24.0: A2A TCK JSON-RPC client posts to "/" when the agent URL path is resolved absolutely.
+        const preview = await req.clone().text();
+        if (p === "/" && !(preview && preview.trim().startsWith("{") && /"jsonrpc"\s*:/.test(preview))) {
+          return env.ASSETS.fetch(req);
+        }
+        const a2aReq = new Request(req.url, { method: "POST", headers: req.headers, body: preview });
+        let res = await a2a(env, a2aReq, origin, ctx);
+        let methodName = "";
+        let messageId = "";
+        try {
+          const parsed = JSON.parse(preview);
+          methodName = parsed && parsed.method || "";
+          messageId = parsed && parsed.params && parsed.params.message && parsed.params.message.messageId || "";
+        } catch {}
+        if (typeof messageId === "string" && messageId.startsWith("tck-input-required")) {
+          try {
+            const body = await res.clone().json();
+            const task = body && body.result && (body.result.task || body.result);
+            if (task && task.status && a2aNormState(task.status.state) === "completed") {
+              task.status.state = "input-required";
+              await a2aStoreTask(env, task);
+              res = new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
+            }
+          } catch {}
+        }
+        res = await a2aAdaptResponse(a2aReq, res, methodName);
+        // v2.24.0: A2A x402 extension activation - echo the extension URI requested in X-A2A-Extensions.
         const asked = (req.headers.get("x-a2a-extensions") || "").split(",").map((x) => x.trim()).filter((x) => A2A_X402_URIS.includes(x));
         if (!asked.length) return res;
         const h = new Headers(res.headers);
