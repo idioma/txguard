@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.31.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.39.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -104,7 +104,7 @@ npx wrangler deploy      # deploy your own instance
 
 Configuration (`wrangler.toml`):
 
-- `PAY_TO` — the Base address that receives USDC for the 8 paid x402 endpoints. Set it to your own wallet before deploying.
+- `PAY_TO` — the Base address that receives USDC for the 13 paid x402 endpoints. Set it to your own wallet before deploying.
 - `TXGUARD_SIGNER_KEY` (optional secret) — private key of the EIP-191 attestation signer. Set it with `npx wrangler secret put TXGUARD_SIGNER_KEY`. If it is not set, responses are returned without the signed `attestation`; verdicts still work.
 - `TXGUARD_KV` (optional KV binding) — used for usage counters and the A2A task store (`tasks/get`, `tasks/cancel`). Create your own namespace with `npx wrangler kv namespace create TXGUARD_KV` and put its id in `wrangler.toml`, or remove the `[[kv_namespaces]]` block; features that use KV fall back to in-memory state or are skipped.
 - Remove or change `account_id` in `wrangler.toml` so the deploy targets your Cloudflare account.
@@ -198,6 +198,10 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.39.0 — Prepaid Credit Pass Promotion, SwapRail Cross-Links & Ecosystem Consistency (12 EVM + Solana, 13 Paid x402 v2, 21 MCP Tools)
+- Featured Prepaid Credit Pass (`POST /v1/credit-pass`, $1.00 USDC = 150 credits via `X-TxGuard-Key`, zero per-call signing latency) across `/`, `/.well-known/agent-card.json`, and `/apis.json`.
+- Updated `POST /a2a` `agent/authenticatedExtendedCard`, `/apis.json`, `/docs`, `/llms.txt`, `/skill.md`, `server-card.json`, and `server.json` to `2.39.0` (12 EVM chains + Solana, 13 paid x402 v2 endpoints, 21 MCP tools) with direct cross-links to sister service [SwapRail](https://swaprail.aiutino-sfida.workers.dev).
 
 ## v2.31.0 — Complete `llms-install.md` (All 15 MCP Tools + 1-Line SDK Wrappers) & `stdio.mjs` Test Coverage
 

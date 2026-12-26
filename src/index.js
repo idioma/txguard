@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.38.0";
+const VERSION = "2.39.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -5100,7 +5100,7 @@ function openapi(origin) {
         get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("A2A discovery descriptor", ANY_OBJ) } },
         post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", tags: ["A2A"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 A2A Task or error", ANY_OBJ) } }
       },
-      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (15 tools: free signed verdicts + paid x402 reports)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
+      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (21 tools: 7 free verdicts + 13 paid x402 endpoints + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
       "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
     }
   };
@@ -5139,10 +5139,10 @@ async function mcp(env, req, origin, ctx) {
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
   if (m.method === "resources/list") return ok({ resources: [
-    { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 8 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
+    { uri: "txguard://pricing", name: "TxGuard x402 Pricing Catalog", description: "Machine-readable catalog of 7 free verdict endpoints and 13 paid x402 forensic reports (Base USDC).", mimeType: "application/json" },
     { uri: "txguard://policies", name: "Wallet Policy Guard Presets & Risk Score Calibration", description: "Built-in policy presets (strict, balanced, defi-trader) and calibrated 0-100 riskScore bands.", mimeType: "application/json" },
-    { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana capabilities.", mimeType: "application/json" },
-    { uri: "txguard://x402-quickstart", name: "TxGuard x402 Paid Forensic Reports Quickstart", description: "Copy-paste @x402/mcp, @x402/fetch v2, and Python x402 instructions for all 8 paid forensic endpoints ($0.01-$0.03 USDC on Base).", mimeType: "text/markdown" },
+    { uri: "txguard://chains", name: "Supported Chains & Capabilities", description: "12 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain, Scroll, zkSync) + Solana capabilities.", mimeType: "application/json" },
+    { uri: "txguard://x402-quickstart", name: "TxGuard x402 Paid Forensic Reports Quickstart", description: "Copy-paste @x402/mcp, @x402/fetch v2, and Python x402 instructions for all 13 paid x402 endpoints ($0.005-$0.05 USDC + $1.00 150-credit Prepaid Credit Pass on Base).", mimeType: "text/markdown" },
   ] });
   if (m.method === "resources/read") {
     const uri = m.params?.uri;
@@ -5718,7 +5718,7 @@ async function a2a(env, req, origin, ctx) {
       protocol: "A2A JSON-RPC 2.0",
       endpoint: origin + "/a2a",
       agentCard: origin + "/.well-known/agent-card.json",
-      skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report", "x402_report", "pump_check", "address_screen", "safe_swap", "wallet_audit"],
+      skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report", "x402_report", "pump_check", "address_screen", "safe_swap", "wallet_audit", "credit_pass"],
       usage: "Send a JSON-RPC 2.0 message/send (or SendMessage) request with a data part (or JSON text part) containing your check payload and optional skill field.",
       exampleDataPart: { skill: "tx_verdict", chain: "base", from: "0x1111111111111111111111111111111111111111", to: "0x2222222222222222222222222222222222222222", value: "0x0", data: "0x" },
       docs: origin + "/docs",
@@ -6004,7 +6004,7 @@ export default {
         return J({
           aid: "txguard",
           name: "TxGuard",
-          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server for AI agent wallets across 12 EVM chains and Solana.",
+          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server (21 tools, 13 paid x402 v2 endpoints + $1.00 USDC = 150-credit Prepaid Credit Pass via X-TxGuard-Key for zero per-call signing latency) for AI agent wallets across 12 EVM chains and Solana. Companion DEX swap router: SwapRail (https://swaprail.aiutino-sfida.workers.dev).",
           image: origin + "/logo.png",
           url: origin + "/apis.json",
           created: "2026-12-15",
@@ -6014,7 +6014,7 @@ export default {
           apis: [{
             aid: "txguard:v1",
             name: "TxGuard Pre-Sign Firewall API",
-            description: "7 free pre-sign verdict endpoints, 13 paid x402 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap, $0.05 wallet-audit to $1.00 150-credit prepaid pass), plus Streamable HTTP MCP (19 tools) and A2A v0.3 JSON-RPC.",
+            description: "7 free pre-sign verdict endpoints, 13 paid x402 v2 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap via SwapRail, $0.05 wallet-audit to POST /v1/credit-pass $1.00 USDC = 150 credits via X-TxGuard-Key for zero per-call signing latency), plus Streamable HTTP MCP (21 tools) and A2A v0.3 JSON-RPC. Companion 10-chain DEX swap router with live TxGuard precheck: https://swaprail.aiutino-sfida.workers.dev.",
             image: origin + "/logo.png",
             humanURL: origin + "/docs",
             baseURL: origin,
@@ -6029,6 +6029,8 @@ export default {
               { type: "LLMsTxt", url: origin + "/llms.txt" },
               { type: "Source", url: "https://github.com/idioma/txguard" },
               { type: "Benchmark", url: origin + "/benchmark.json" },
+              { type: "CreditPass", url: origin + "/v1/credit-pass" },
+              { type: "SisterService", url: "https://swaprail.aiutino-sfida.workers.dev" },
             ],
             contact: [{ FN: "TxGuard", url: "https://github.com/idioma/txguard/issues" }],
           }],
@@ -6055,7 +6057,7 @@ export default {
               version: VERSION,
               type: "application/mcp-server-card+json",
               url: origin + "/.well-known/mcp/server-card.json",
-              description: "Streamable HTTP MCP server (15 tools: 7 free, 8 x402 paid) for pre-sign EVM/Solana transaction & token security.",
+              description: "Streamable HTTP MCP server (21 tools: 7 free, 13 x402 paid + credit_balance) for pre-sign EVM/Solana transaction & token security across 12 EVM chains + Solana.",
               tags: ["mcp", "security", "x402", "evm", "solana"],
             },
           ],

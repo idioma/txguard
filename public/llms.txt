@@ -39,14 +39,14 @@
 - TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
 - Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
 - Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
-- Address & Contract Inspector (free, signed, 10 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
+- Address & Contract Inspector (free, signed, 12 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
 - EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report
 - Interactive Integration & API Hub: https://txguard.aiutino-sfida.workers.dev/docs
 - Calibrated riskScore (0-100), riskLevel (LOW|MEDIUM|HIGH|CRITICAL), recommendedAction (PROCEED|REVIEW_BEFORE_SIGNING|REJECT_DO_NOT_SIGN) on every signed verdict.
 - Built-in /v1/guard presets: strict | balanced | defi-trader.
 - A2A JSON-RPC 2.0 endpoint: POST https://txguard.aiutino-sfida.workers.dev/a2a (supports message/send, SendMessage; Agent Card at /.well-known/agent-card.json)
 
-- x402 discovery manifest (8 paid resources): https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json
+- x402 discovery manifest (13 paid resources): https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json
 - EIP-712 supported primaryTypes: Permit (ERC-2612 & DAI), PermitSingle, PermitBatch, PermitTransferFrom, PermitWitnessTransferFrom, PermitBatchTransferFrom, PermitBatchWitnessTransferFrom, OrderComponents (Seaport), TransferWithAuthorization, ReceiveWithAuthorization (EIP-3009), SafeTx (Gnosis Safe DELEGATECALL defense).
 
 ## v1.8.x Agent Firewall & x402 Upgrades
@@ -91,6 +91,10 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Paid-only contract security audit (v2.21.0): paid POST /v1/token-verdict and /v1/batch-token-verdict include contractSecurity from the GoPlus Token Security API (isOpenSource, isProxy, isMintable, hiddenOwner, canTakeBackOwnership, ownerChangeBalance, buyTaxPct, sellTaxPct, holderCount) plus forensic flags GOPLUS_HIDDEN_OWNER, GOPLUS_OWNER_BALANCE_OVERRIDE, GOPLUS_HIGH_SELL_TAX, GOPLUS_MINTABLE_PROXY. Signed inside the EIP-191 receipt. Free /v1/token-check lists contract_security_audit in upgrade.includes.
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
+
+## v2.39.0 — 12 EVM Chains + Solana, 13 Paid x402 v2 Endpoints, 21 MCP Tools & Prepaid Credit Pass
+- Full support for 12 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Avalanche, Gnosis, Linea, Unichain, Scroll, zkSync) + Solana, 21 MCP tools, and 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency).
+- Companion 10-chain DEX swap router with live TxGuard precheck: SwapRail (https://swaprail.aiutino-sfida.workers.dev).
 
 ## v2.31.0 — Complete llms-install.md & stdio.mjs Tests
 - Updated `/llms-install.md` with all 16 MCP tools, 1-line JS/Python SDK wrappers, and `a2a-cli` AI Catalog setup; added `test/stdio.test.mjs`.
