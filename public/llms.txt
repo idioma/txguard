@@ -87,6 +87,9 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
 - MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
 
+## v2.30.0 — Fix ksRoute Cooldown Bypass & Homepage Update
+- Fixed EVM token-check fallback retry to bypass stale `KS_COOLDOWN_UNTIL` cooldown when V2/V3 fallbacks don't resolve; updated homepage 1-line wrapper snippets and verified listing counts (8/8 paid endpoints).
+
 ## v2.29.0 — Vercel AI SDK & Coinbase AgentKit Native Adapters
 - `sdk/txguard.mjs`: added `client.vercelAiTools()` and `createAgentKitActions()` (zero-dep, 4 free + 6 paid x402 tools); fixed `/try` `@x402/fetch` v2 `ExactEvmScheme` snippets.
 

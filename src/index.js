@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.29.0";
+const VERSION = "2.30.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -1107,12 +1107,12 @@ function normToken(p) {
   return { chain, token: lc(token), amt };
 }
 let KS_COOLDOWN_UNTIL = 0;
-async function ksRoute(chain, tin, tout, amt, who) {
+async function ksRoute(chain, tin, tout, amt, who, { bypassCooldown = false } = {}) {
   const hasDirect = !!(CHAINS[chain]?.v2 || CHAINS[chain]?.v3);
-  if (hasDirect && Date.now() < KS_COOLDOWN_UNTIL) return undefined;
+  if (hasDirect && !bypassCooldown && Date.now() < KS_COOLDOWN_UNTIL) return undefined;
   const id = { "user-agent": "txguard/0.6", "x-client-id": "txguard", accept: "application/json" };
-  const maxTries = hasDirect ? 1 : 3;
-  const timeoutMs = hasDirect ? 1000 : 3500;
+  const maxTries = (hasDirect && !bypassCooldown) ? 1 : 3;
+  const timeoutMs = (hasDirect && !bypassCooldown) ? 1000 : 3500;
   for (let i = 0; i < maxTries; i++) {
     const u = new URL(KS + "/" + chain + "/api/v1/routes"); u.search = new URLSearchParams({ tokenIn: tin, tokenOut: tout, amountIn: amt.toString() }).toString();
     const rr = await fetch(u, { headers: id, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
@@ -1565,7 +1565,7 @@ async function tokenCheck(p, full) {
   }
   if (buy === undefined) {
     await new Promise((r) => setTimeout(r, 250));
-    buy = await ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
+    buy = await ksRoute(chain, NATIVE, token, amt, PROBE, { bypassCooldown: true }).catch(() => undefined);
   }
   if (buy === undefined) throw new Error("routing service unavailable, try again");
   if (buy === null && cfg.v3) {

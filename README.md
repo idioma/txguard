@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.29.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.30.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -179,6 +179,11 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **x402scan OpenAPI Discovery (`GET /openapi.json`)**: `info.x-guidance`, `x-payment-info.protocols: [{ x402: {} }]`, `security: []` on all 11 free routes, and JSON `200` output schemas on all 17 endpoints — validated live on x402scan (`18/18` classified, `7` paid registered, `0` failed).
 - **Official `@x402/mcp` Transport (`POST /mcp`)**: unpaid calls to all 7 paid MCP tools return `isError: true` + `x402Version: 2` `PaymentRequired` + `_meta["x402/payment-required"]` (even on empty-args discovery probes); paid calls accept `_meta["x402/payment"]` and return `_meta["x402/payment-response"]`. See [`examples/x402-mcp-client.mjs`](examples/x402-mcp-client.mjs).
 - **Verified Ecosystem Listings**: [x402scan](https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac) · [402index.io](https://402index.io) (domain-verified, 7 approved endpoints) · [x402-trust.com](https://x402-trust.com/endpoint/621151) (live scored + `/mcp` queued) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard) · [Glama](https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard).
+
+## v2.30.0 — Fix `ksRoute` Cooldown Bypass on Fallback Retry & Homepage 1-Line Wrapper Snippets
+
+- **Fixed `ksRoute` cooldown bypass**: when both direct V2 and V3 pool fallbacks return no result on EVM token checks, the fallback retry now passes `{ bypassCooldown: true }` with a 3.5 s timeout, eliminating false `500 routing service unavailable` responses under burst traffic.
+- **Homepage (`public/index.html`)**: updated verified listing counts (8 paid endpoints on x402scan & 402index.io) and added 1-line `guardViemClient` / `guardX402Fetch` snippets.
 
 ## v2.29.0 — Vercel AI SDK & Coinbase AgentKit Native Adapters + `/try` x402 v2 Fix
 

@@ -98,6 +98,10 @@ async def main():
         r = await h.post(&quot;https://txguard.aiutino-sfida.workers.dev/v1/guard-report&quot;, json={&quot;chain&quot;: &quot;base&quot;, &quot;preset&quot;: &quot;balanced&quot;, &quot;tx&quot;: {&quot;from&quot;: &quot;0xYourWallet&quot;, &quot;to&quot;: &quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot;, &quot;data&quot;: &quot;0x&quot;, &quot;value&quot;: &quot;0&quot;}})
         print(r.status_code, r.json())
 asyncio.run(main())</code></pre>
+<h3>1-Line Drop-In Agent Wrappers (<code>viem</code>, AgentKit, Vercel AI SDK, Python)</h3>
+<pre><code>import { guardViemClient, guardX402Fetch, createAgentKitActions } from &quot;https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs&quot;;
+const safeWallet = guardViemClient(walletClient, { paidFetch, preset: &quot;balanced&quot; }); // $0.01 USDC receipt + revoke calldata
+const safeX402Fetch = guardX402Fetch(paidFetch, { txguardPaidFetch: paidFetch });    // blocks spoofed 402 merchants</code></pre>
 <h2>Use</h2>
 <p><b>Free verdicts:</b> <code>POST /v1/verdict</code> (tx preflight), <code>POST /v1/token-check</code> (<code>{"chain":"base","token":"0x…"}</code> or <code>{"chain":"solana","token":"&lt;mint&gt;"}</code>) or <code>POST /v1/x402-check</code> (x402 payment authorization vs quote).</p>
 <p><b>Full signed reports (0.01 USDC on Base, x402 v1/v2):</b> <code>POST /v1/preflight</code> or <code>POST /v1/token-verdict</code> with the same body. Any x402 client (x402-fetch, x402-axios, awal) pays automatically.</p>
@@ -118,7 +122,7 @@ const { verdict, reasonCodes } = await r.json(); if (verdict === "BLOCK") throw 
 <p><img src="/protected-badge.svg" alt="Protected by TxGuard" style="vertical-align:middle"> — embed in your agent README:</p>
 <pre>[![Protected by TxGuard](https://txguard.aiutino-sfida.workers.dev/protected-badge.svg)](https://txguard.aiutino-sfida.workers.dev)</pre>
 <p><a href="/benchmark">Benchmark</a> · <a href="/status">Status</a> · <a href="/stats">Stats</a> · <a href="/verify">Verify signatures</a> · <a href="/llms.txt">llms.txt</a> · <a href="/openapi.json">OpenAPI</a> · <a href="https://github.com/idioma/txguard">GitHub (MIT)</a> · <a href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan</a> · <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP</a></p>
-<p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan (7 paid / 11 free OpenAPI)</a> · <a href="https://402index.io">402index.io (domain-verified, 7 endpoints)</a> · <a href="https://x402-trust.com/endpoint/621151">x402-trust</a> · <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry</a></p>
+<p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac">x402scan (8 paid / 11 free OpenAPI)</a> · <a href="https://402index.io">402index.io (domain-verified, 8 endpoints)</a> · <a href="https://x402-trust.com/endpoint/621151">x402-trust</a> · <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry</a></p>
 </div></main>
 <footer><div class="wrap">Limits: simulates current state (state can change before inclusion); off-chain EIP-712 signatures are checked via /v1/typed-data-check; Solana round-trip uses Jupiter quotes rather than on-chain simulation. Not financial advice. Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a>.</div></footer>
 </body></html>
