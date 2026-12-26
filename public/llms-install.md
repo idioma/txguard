@@ -3,7 +3,7 @@
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 
 - **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
-- **15 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
+- **16 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
 - **A2A JSON-RPC 2.0 endpoint:** `https://txguard.aiutino-sfida.workers.dev/a2a` (Agent Card at `/.well-known/agent-card.json`).
 - **No API key required.** Every free response includes a machine-readable `upgrade` object pointing to its paid x402 forensic report.
 
@@ -109,3 +109,8 @@ safe_req = guard_x402_request(paid_req, probe_req, client=TxGuardClient())
 ```bash
 a2a catalog add txguard https://txguard.aiutino-sfida.workers.dev   # resolves /.well-known/ai-catalog.json
 ```
+
+## High-Value Wallet Audit & Prepaid Credit Pass (v2.34.0)
+
+- **Multi-Chain Wallet Hygiene Audit** (`POST /v1/wallet-audit`, MCP tool `wallet_audit`, A2A skill `wallet_audit`, $0.05 USDC or 5 credits): inspects EIP-7702 delegation, native & ERC-20 USD balances, active/unlimited token & NFT approvals, GoPlus risk signals, and returns ready-to-sign revoke calldata.
+- **Prepaid Credit Pass** (`POST /v1/credit-pass`, $1.00 USDC = 150 credits, 90-day TTL): eliminates per-call x402 signing latency for bots & frameworks. Pass `X-TxGuard-Key: txg_...` (or `Authorization: Bearer txg_...`) on any paid endpoint, or `txguard_key` in MCP/A2A paid tool calls. Check remaining credits free via `GET /v1/credit-balance`.

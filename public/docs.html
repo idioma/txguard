@@ -38,7 +38,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
-    <h3>Option A — Remote Streamable HTTP (no install, 15 MCP tools)</h3>
+    <h3>Option A — Remote Streamable HTTP (no install, 16 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
@@ -112,6 +112,8 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
     <tr><td><code>POST /v1/guard-report</code></td><td>$0.01</td><td>Full signed Agent Wallet Policy Guard forensic report (policy + simulation + optional token check)</td></tr>
     <tr><td><code>POST /v1/address-report</code></td><td>$0.01</td><td>Full signed EVM/Solana address &amp; contract forensics (bytecode, proxy, live owner/paused/admin probes, balance)</td></tr>
     <tr><td><code>POST /v1/batch-guard-report</code></td><td>$0.03</td><td>Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel)</td></tr>
+    <tr><td><code>POST /v1/wallet-audit</code></td><td>$0.05 (5 cr)</td><td>Multi-chain EVM wallet hygiene &amp; exposure audit: EIP-7702 delegation, balances &amp; USD exposure, active/unlimited approvals, GoPlus risk signals &amp; ready-to-sign revoke calldata</td></tr>
+    <tr><td><code>POST /v1/credit-pass</code></td><td>$1.00</td><td>Prepaid Credit Pass API key (<code>txg_...</code>): 150 credits (90-day TTL, 33% discount). Use via <code>X-TxGuard-Key</code> or <code>Authorization: Bearer txg_...</code> for zero per-call x402 signing latency; check balance free at <code>GET /v1/credit-balance</code></td></tr>
     <tr><td><code>POST /v1/x402-report</code></td><td>$0.01</td><td>Full signed x402 merchant forensic report (payTo on-chain inspection, official USDC verification, Bazaar discovery audit, optional live HTTPS 402 probe)</td></tr>
   </table>
   <div class="card" style="margin-top:14px">

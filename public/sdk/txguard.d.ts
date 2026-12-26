@@ -96,6 +96,9 @@ export class TxGuardClient {
   getHealth(): Promise<{ ok: boolean; version: string }>;
   getInfo(): Promise<Record<string, unknown>>;
   getPricing(): Promise<Record<string, unknown>>;
+  walletAudit(params: { address: string; chain?: string; chains?: string[]; tokens?: string[]; spenders?: string[]; nftCollections?: string[] }, opts?: { paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>); apiKey?: string; headers?: Record<string, string> }): Promise<TxGuardResult>;
+  buyCreditPass(params?: { label?: string; existingKey?: string }, opts?: { paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>); headers?: Record<string, string> }): Promise<Record<string, unknown>>;
+  creditBalance(apiKey?: string): Promise<Record<string, unknown>>;
   checkToken(input: { chain?: Chain; token: string; amountNative?: string }): Promise<TxGuardResult>;
   checkTx(input: { chain?: Chain; from: string; to: string; data?: string; value?: string }): Promise<TxGuardResult>;
   checkTypedData(input: { chain?: Chain; typedData: Record<string, unknown>; signer?: string; expectedSpender?: string; expectedAmount?: string }): Promise<TxGuardResult>;
@@ -158,6 +161,6 @@ export interface AgentKitActionDescriptor {
 
 export function createAgentKitActions(clientOrOptions?: TxGuardClient | { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null }, options?: { includePaid?: boolean; paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>) }): AgentKitActionDescriptor[];
 
-export function createTxGuard(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null }): TxGuardClient;
+export function createTxGuard(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null; apiKey?: string | null }): TxGuardClient;
 
 export default TxGuardClient;

@@ -16,7 +16,7 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
-USER_AGENT = "txguard-py/2.33.0"
+USER_AGENT = "txguard-py/2.34.0"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",
@@ -45,10 +45,11 @@ class TxGuardBlockedError(RuntimeError):
 
 
 class TxGuardClient:
-    def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: float = 20.0, paid_post: Optional[Any] = None) -> None:
+    def __init__(self, base_url: str = DEFAULT_BASE_URL, timeout: float = 20.0, paid_post: Optional[Any] = None, api_key: Optional[str] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.paid_post = paid_post
+        self.api_key = api_key
 
     def _get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         req_headers = {"accept": "application/json", "user-agent": USER_AGENT}
@@ -95,6 +96,42 @@ class TxGuardClient:
 
     def get_pricing(self) -> Dict[str, Any]:
         return self._get("/v1/pricing")
+
+    def credit_balance(self, api_key: Optional[str] = None) -> Dict[str, Any]:
+        key = api_key or self.api_key
+        if not key:
+            raise ValueError("credit_balance requires api_key (txg_...)")
+        return self._get("/v1/credit-balance", headers={"X-TxGuard-Key": key})
+
+    def wallet_audit(
+        self,
+        address: str,
+        chain: str = "base",
+        chains: Optional[List[str]] = None,
+        tokens: Optional[List[str]] = None,
+        spenders: Optional[List[str]] = None,
+        nft_collections: Optional[List[str]] = None,
+        api_key: Optional[str] = None,
+        payment: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"address": address, "chain": chain}
+        if chains is not None:
+            payload["chains"] = chains
+        if tokens is not None:
+            payload["tokens"] = tokens
+        if spenders is not None:
+            payload["spenders"] = spenders
+        if nft_collections is not None:
+            payload["nftCollections"] = nft_collections
+        headers: Dict[str, str] = {}
+        key = api_key or self.api_key
+        if payment:
+            headers["PAYMENT-SIGNATURE"] = payment
+        elif key:
+            headers["X-TxGuard-Key"] = key
+        if self.paid_post is not None and not key:
+            return self.paid_post(self.base_url + "/v1/wallet-audit", payload)
+        return self._post("/v1/wallet-audit", payload, headers=headers)
 
     def check_token(self, token: str, chain: str = "base", amount_native: Optional[str] = None) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"chain": chain, "token": token}

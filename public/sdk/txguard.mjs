@@ -29,16 +29,19 @@ export class TxGuardBlockedError extends Error {
 }
 
 export class TxGuardClient {
-  constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch, paidFetch = null } = {}) {
+  constructor({ baseUrl = DEFAULT_BASE_URL, fetchImpl = globalThis.fetch, paidFetch = null, apiKey = null } = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.fetch = fetchImpl;
     this.paidFetch = paidFetch;
+    this.apiKey = apiKey;
   }
 
-  async _postPaid(path, body, { paidFetch, payment, headers = {} } = {}) {
+  async _postPaid(path, body, { paidFetch, payment, apiKey, headers = {} } = {}) {
     const f = paidFetch || this.paidFetch || this.fetch;
     const hdrs = { "content-type": "application/json", ...headers };
+    const key = apiKey ?? this.apiKey;
     if (payment) hdrs["PAYMENT-SIGNATURE"] = typeof payment === "function" ? await payment(path, body) : payment;
+    else if (key && path !== "/v1/credit-pass") hdrs["X-TxGuard-Key"] = key;
     const res = await f(this.baseUrl + path, { method: "POST", headers: hdrs, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({ error: "HTTP " + res.status }));
     if (!res.ok) {
@@ -88,6 +91,19 @@ export class TxGuardClient {
 
   getPricing() {
     return this._get("/v1/pricing");
+  }
+
+  walletAudit({ address, chain = "base", chains, tokens, spenders, nftCollections }, opts = {}) {
+    return this._postPaid("/v1/wallet-audit", { address, chain, ...(chains ? { chains } : {}), ...(tokens ? { tokens } : {}), ...(spenders ? { spenders } : {}), ...(nftCollections ? { nftCollections } : {}) }, opts);
+  }
+
+  buyCreditPass({ label, existingKey } = {}, opts = {}) {
+    return this._postPaid("/v1/credit-pass", { ...(label ? { label } : {}), ...(existingKey ? { existingKey } : {}) }, opts);
+  }
+
+  creditBalance(apiKey = this.apiKey) {
+    if (!apiKey) throw new Error("TxGuard creditBalance requires apiKey (txg_...)");
+    return this._get("/v1/credit-balance", { "X-TxGuard-Key": apiKey });
   }
 
   checkToken({ chain = "base", token, amountNative }) {

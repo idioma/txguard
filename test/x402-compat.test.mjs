@@ -21,6 +21,8 @@ const PAID = [
   ["/v1/guard-report", "10000"],
   ["/v1/batch-guard-report", "30000"],
   ["/v1/x402-report", "10000"],
+  ["/v1/wallet-audit", "50000"],
+  ["/v1/credit-pass", "1000000"],
 ];
 
 function makeEnv() {
@@ -106,7 +108,7 @@ describe("v2.22.0 /.well-known/x402 manifest v2 compatibility", () => {
       const j = await r.json();
       assert.equal(j.x402Version, 2);
       assert.ok(Array.isArray(j.accepts));
-      assert.equal(j.accepts.length, 8);
+      assert.equal(j.accepts.length, 10);
       const seen = new Set();
       for (const a of j.accepts) {
         const path = new URL(a.resource).pathname;
@@ -124,9 +126,9 @@ describe("v2.22.0 /.well-known/x402 manifest v2 compatibility", () => {
         assert.equal(a.extra?.name, "USD Coin");
         assert.equal(a.extra?.version, "2");
       }
-      assert.equal(seen.size, 8, "all 8 paid endpoints present in accepts[]");
+      assert.equal(seen.size, 10, "all 8 paid endpoints present in accepts[]");
       // per-resource accepts[] (Saylor Agent Bazaar / CDP Bazaar manifest shape)
-      assert.equal(j.endpoints.length, 8);
+      assert.equal(j.endpoints.length, 10);
       for (const ep of j.endpoints) {
         assert.equal(ep.url, ep.resource);
         assert.ok(Array.isArray(ep.accepts) && ep.accepts.length === 1, ep.resource + " endpoints[].accepts[]");
@@ -141,7 +143,7 @@ describe("v2.22.0 /.well-known/x402 manifest v2 compatibility", () => {
       assert.equal(j.network, "base");
       assert.equal(j.networkId, "eip155:8453");
       assert.equal(j.facilitator, "https://facilitator.payai.network");
-      assert.equal(j.resources.length, 8);
+      assert.equal(j.resources.length, 10);
       assert.ok(j.verifiedDirectories?.x402scan && j.verifiedDirectories?.handora);
       assert.equal(j.endpoints[0].outputSchema.input.type, "http");
     });

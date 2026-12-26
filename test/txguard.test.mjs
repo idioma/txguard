@@ -958,7 +958,7 @@ describe("EIP-712 Signature Firewall (/v1/typed-data-check & MCP typed_data_chec
     assert.equal(lr.status, 200);
     const lj = await lr.json();
     const names = lj.result.tools.map((t) => t.name);
-    assert.equal(names.length, 15);
+    assert.equal(names.length, 16);
     assert.ok(names.includes("typed_data_check"));
 
     const cr = await callWorker("/mcp", {
@@ -1073,7 +1073,7 @@ describe("Batch token verdict, playground & SDK (0.7.0)", () => {
     assert.match(sdkR.headers.get("content-type"), /javascript/);
     assert.equal(x402R.status, 200);
     const x = await x402R.json();
-    assert.equal(x.resources.length, 8);
+    assert.equal(x.resources.length, 10);
     assert.ok(x.resources.includes(ORIGIN + "/v1/batch-token-verdict"));
   });
 });
@@ -1349,7 +1349,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.33.0"));
+    assert.ok(body.includes("TxGuard 2.34.0"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1942,8 +1942,8 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/.well-known/x402");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.resources.length, 8);
-    assert.equal(j.endpoints.length, 8);
+    assert.equal(j.resources.length, 10);
+    assert.equal(j.endpoints.length, 10);
     for (const ep of j.endpoints) {
       assert.equal(ep.mimeType, "application/json");
       assert.ok(ep.description.length > 15);
@@ -1976,7 +1976,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.33.0");
+    assert.equal(j.version, "2.34.0");
   });
 });
 
@@ -1985,7 +1985,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.aiutino-sfida.workers.dev/a2a");
-    assert.equal(card.version, "2.33.0");
+    assert.equal(card.version, "2.34.0");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.aiutino-sfida.workers.dev/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2186,7 +2186,7 @@ describe("v1.6.2 MCP parity, Streamable HTTP 405 & OpenAPI completeness", () => 
     assert.equal(r.status, 405);
     assert.equal(r.headers.get("allow"), "POST, OPTIONS");
     const j = await r.json();
-    assert.equal(j.tools, 15);
+    assert.equal(j.tools, 16);
     assert.ok(j.endpoint.endsWith("/mcp"));
   });
 
@@ -2199,7 +2199,7 @@ describe("v1.6.2 MCP parity, Streamable HTTP 405 & OpenAPI completeness", () => 
     assert.equal(r.status, 200);
     const j = await r.json();
     const names = j.result.tools.map((t) => t.name);
-    assert.equal(names.length, 15);
+    assert.equal(names.length, 16);
     assert.ok(names.includes("guard_report"));
     assert.ok(names.includes("batch_guard_report"));
     assert.ok(j.result.tools.every((t) => t.annotations?.readOnlyHint === true && t.annotations?.destructiveHint === false));
@@ -2233,8 +2233,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     const r = await callWorker("/.well-known/x402.json");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.resources.length, 8);
-    assert.equal(j.endpoints.length, 8);
+    assert.equal(j.resources.length, 10);
+    assert.equal(j.endpoints.length, 10);
   });
 
   it("GET /.well-known/mcp/server-card.json serves SEP-1649 MCP Server Card with 13 tools", async () => {
@@ -2242,8 +2242,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.33.0");
-    assert.equal(j.tools.length, 15);
+    assert.equal(j.serverInfo.version, "2.34.0");
+    assert.equal(j.tools.length, 16);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
 
@@ -2253,8 +2253,8 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     const j = await r.json();
     assert.ok(j.chains.includes("solana"));
     assert.equal(j.chains.length, 11);
-    assert.equal(j.resources.length, 8);
-    assert.equal(j.endpoints.paid.length, 8);
+    assert.equal(j.resources.length, 10);
+    assert.equal(j.endpoints.paid.length, 10);
     assert.equal(j.endpoints.free.length, 7);
   });
 });
@@ -2365,11 +2365,11 @@ describe("v1.6.9 public benchmark & comparison consistency", () => {
     const bj = JSON.parse(readFileSync("public/benchmark.json", "utf8"));
     const iface = bj.featureComparison.find((f) => f.feature === "Interfaces");
     const lat = bj.featureComparison.find((f) => f.feature.startsWith("Median latency"));
-    assert.ok(iface && iface.txguard.includes("15 tools"), "Interfaces should report 13 MCP tools");
+    assert.ok(iface && iface.txguard.includes("16 tools"), "Interfaces should report 13 MCP tools");
     assert.ok(lat && lat.txguard === bj.txguardSummary.medianLatencyMs + " ms", "featureComparison median latency should match txguardSummary");
     const idx = readFileSync("public/index.html", "utf8");
     assert.ok(!idx.includes("MCP (4 tools)"), "index.html must not report stale 4 tools");
-    assert.ok(idx.includes("15 tools"), "index.html should report 13 tools");
+    assert.ok(idx.includes("16 tools"), "index.html should report 13 tools");
   });
 });
 
@@ -2596,9 +2596,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.33.0");
+    assert.equal(h.version, "2.34.0");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.33.0");
+    assert.equal(info.version, "2.34.0");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -2635,7 +2635,7 @@ describe("v1.7.3 normGuard flat-tx ergonomics, expanded ADMIN_SELECTORS & llms.t
   it("public/llms.txt lists all 13 MCP tools, /.well-known/x402.json, and SafeTx", async () => {
     const fs = await import("node:fs");
     const txt = fs.readFileSync("public/llms.txt", "utf8");
-    assert.ok(txt.includes("15 tools"));
+    assert.ok(txt.includes("16 tools"));
     assert.ok(txt.includes("/.well-known/x402.json"));
     assert.ok(txt.includes("SafeTx"));
   });
@@ -2910,7 +2910,7 @@ describe("v1.8.0 machine-readable x402 upgrade hints", () => {
     const r = await worker.fetch(new Request("https://txguard.test/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.ok(j.result.instructions.includes("15 pre-sign"));
+    assert.ok(j.result.instructions.includes("16 pre-sign"));
     assert.ok(j.result.instructions.includes("upgrade object"));
   });
 });
@@ -2928,7 +2928,7 @@ describe("v1.8.1 agent framework adapters & install docs", () => {
   });
   it("public/llms-install.md and public/docs.html are aligned on 13 MCP tools and framework adapters", () => {
     const inst = readFileSync("public/llms-install.md", "utf8");
-    assert.ok(inst.includes("15 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
+    assert.ok(inst.includes("16 MCP tools") && !inst.includes("9 MCP tools") && !inst.includes("11 tools total"));
     const docs = readFileSync("public/docs.html", "utf8");
     assert.ok(docs.includes("Vercel AI SDK") && docs.includes("OpenAI Agents SDK"));
   });
@@ -3164,7 +3164,7 @@ describe("v1.9.1 burn verifyingContract & /.well-known/x402.json payment metadat
     assert.equal(j.payTo, PAY_TO);
     assert.equal(j.networkId, "eip155:8453");
     assert.ok(j.pricingCatalog.endsWith("/v1/pricing"));
-    assert.equal(j.endpoints.length, 8);
+    assert.equal(j.endpoints.length, 10);
   });
   it("AgentKit and LangChain adapters expose x402 escalation helpers", () => {
     const akSrc = readFileSync(new URL("../examples/agentkit-policy-guard.mjs", import.meta.url), "utf8");
@@ -3521,7 +3521,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.33.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.34.0", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -4029,9 +4029,9 @@ describe("v2.1.6 Paid /v1/address-report x402 route & address_report MCP tool", 
     const pj = await pRes.json();
     const xj = await xRes.json();
     assert.ok(pj.paidEndpoints.some((e) => e.path === "/v1/address-report"));
-    assert.equal(pj.paidEndpoints.length, 8);
+    assert.equal(pj.paidEndpoints.length, 10);
     assert.ok(xj.resources.some((u) => u.endsWith("/v1/address-report")));
-    assert.equal(xj.endpoints.length, 8);
+    assert.equal(xj.endpoints.length, 10);
   });
 });
 
@@ -4889,7 +4889,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.33.0");
+    assert.equal(spec.info.version, "2.34.0");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5022,10 +5022,10 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.33.0");
+    assert.equal(j.version, "2.34.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://facilitator.payai.network");
-    assert.equal(j.endpoints.length, 8);
+    assert.equal(j.endpoints.length, 10);
   });
 });
 
@@ -5069,7 +5069,7 @@ describe("v2.14.0 HTTP x402 upgrade discovery headers & /.well-known/x402 facili
     assert.equal(j.facilitator, "https://facilitator.payai.network");
     assert.ok(j.x402Guide.endsWith("/x402"));
     assert.ok(j.verifiedDirectories?.x402Trust?.includes("x402-trust.com"));
-    assert.equal(j.resources.length, 8);
+    assert.equal(j.resources.length, 10);
   });
 
   it("attaches X-TxGuard-Upgrade-x402 and Link rel=payment headers on free verdict responses", async () => {
@@ -5120,10 +5120,10 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.33.0");
+    assert.equal(card.version, "2.34.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
-    assert.equal(card.skills.length, 15);
+    assert.equal(card.skills.length, 16);
     for (const id of ["address_report", "guard_report", "batch_guard_report"]) {
       assert.ok(ids.has(id), "missing skill " + id);
     }
@@ -5352,7 +5352,7 @@ describe("v2.18.0 paid x402 merchant forensic report & DEX market telemetry", ()
     assert.ok(mj.result.structuredContent.url.endsWith("/v1/x402-report"));
     const list = await (await callWorker("/mcp", { method: "POST", body: { jsonrpc: "2.0", id: 2, method: "tools/list" } })).json();
     assert.ok(list.result.tools.some((t) => t.name === "x402_report"));
-    assert.equal(list.result.tools.length, 15);
+    assert.equal(list.result.tools.length, 16);
     const a = await callWorker("/a2a", { method: "POST", body: { jsonrpc: "2.0", id: 3, method: "message/send", params: { message: { role: "user", messageId: "m1", parts: [{ kind: "data", data: { skill: "x402_report", paymentRequired: CHALLENGE } }] } } } });
     const aj = await a.json();
     assert.equal(aj.result.status.state, "input-required");
@@ -5378,7 +5378,7 @@ describe("v2.18.0 paid x402 merchant forensic report & DEX market telemetry", ()
 
   it("/v1/pricing, /.well-known/x402, /openapi.json and agent card list the 8th paid endpoint", async () => {
     const p = await (await callWorker("/v1/pricing")).json();
-    assert.equal(p.paidEndpoints.length, 8);
+    assert.equal(p.paidEndpoints.length, 10);
     assert.ok(p.paidEndpoints.some((x) => x.path === "/v1/x402-report"));
     assert.equal(p.freeEndpoints.find((x) => x.path === "/v1/x402-check").upgradeTo, "/v1/x402-report");
     const w = await (await callWorker("/.well-known/x402")).json();
@@ -5834,11 +5834,11 @@ describe("v2.22.0 paid contract security audit, remediation & MCP server card", 
     assert.ok((r.headers.get("content-type") || "").includes("application/json"));
     assert.equal(r.headers.get("access-control-allow-origin"), "*");
     const j = await r.json();
-    assert.equal(j.serverInfo.version, "2.33.0");
+    assert.equal(j.serverInfo.version, "2.34.0");
     assert.equal(j.transport.type, "streamable-http");
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
     assert.ok(j.capabilities.tools && j.capabilities.resources && j.capabilities.prompts);
-    assert.equal(j.tools.length, 15);
+    assert.equal(j.tools.length, 16);
     assert.equal(j.authenticationMethods.freeTools.type, "none");
     assert.equal(j.authenticationMethods.paidForensicTools.type, "x402");
     assert.equal(j.authenticationMethods.paidForensicTools.network, "eip155:8453");

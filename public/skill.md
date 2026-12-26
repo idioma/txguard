@@ -69,7 +69,10 @@ Full signed reports with asset changes, approvals, sell-back honeypot tests, dec
 | Wallet guard report | `POST /v1/guard-report` | 0.01 USDC |
 | Batch token report (1-5 tokens) | `POST /v1/batch-token-verdict` | 0.03 USDC |
 | Batch guard report | `POST /v1/batch-guard-report` | 0.03 USDC |
-| x402 merchant forensic report | `POST /v1/x402-report` | 0.01 USDC |
+| x402 merchant forensic report | `POST /v1/x402-report` | 0.01 USDC (1 cr) |
+| Multi-chain EVM wallet hygiene & exposure audit | `POST /v1/wallet-audit` | 0.05 USDC (5 cr) |
+| Prepaid Credit Pass (150 credits, 90-day TTL) | `POST /v1/credit-pass` | 1.00 USDC |
+| Check Credit Pass balance | `GET /v1/credit-balance` | Free |
 
 Any x402 client (`@x402/fetch`, `x402-fetch`) can pay automatically:
 
