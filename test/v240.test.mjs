@@ -29,7 +29,7 @@ async function post(path, body) {
   return { status: r.status, j: await r.json() };
 }
 
-describe("v2.41.0: strict-policy escalation for Blur opaque Root & unverified EIP-7702 delegations", () => {
+describe("v2.42.0: strict-policy escalation for Blur opaque Root & unverified EIP-7702 delegations", () => {
   it("Blur Root: default policy stays WARN on /v1/typed-data-check; policy:\"strict\" escalates to BLOCK", async () => {
     const d = await post("/v1/typed-data-check", BLUR);
     assert.equal(d.status, 200); assert.equal(d.j.verdict, "WARN"); assert.ok(d.j.reasonCodes.includes("BLUR_BLIND_BULK_ROOT"));

@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.41.0",
+    "version": "2.42.0",
     "title": "TxGuard Pre-Sign Security Firewall",
     "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
   },
@@ -161,7 +161,7 @@
     },
     {
       "name": "address_report",
-      "description": "0.01 USDC (x402, Base). Full forensic EVM (10 chains) or Solana address & contract report: bytecode & proxy implementation, ERC-20 metadata, live owner/paused/admin probes, native balance, txCount, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.",
+      "description": "0.01 USDC (x402, Base). Full forensic EVM (12 chains) or Solana address & contract report: bytecode & proxy implementation, ERC-20 metadata, live owner/paused/admin probes, native balance, txCount, EIP-191 signed. Pass x402_payment or send the header; without it, returns payment instructions.",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -191,7 +191,7 @@
     },
     {
       "name": "address_check",
-      "description": "FREE, signed. Inspect any EVM (10 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.",
+      "description": "FREE, signed. Inspect any EVM (12 chains) or Solana address: EOA vs contract, bytecode size, proxy detection, SELFDESTRUCT scan, known protocol/stablecoin recognition, or Solana account owner/executable info. Input: {chain?, address}.",
       "inputSchema": {
         "type": "object",
         "required": [

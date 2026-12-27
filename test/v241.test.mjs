@@ -12,12 +12,12 @@ async function req(path, opts = {}) {
   return worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev" + path, opts), ENV, { waitUntil() {} });
 }
 
-describe("v2.41.0 x402 conversion, zero-truncation 402s, upgrade UX & quickstart", () => {
-  it("reports version 2.41.0 on /health", async () => {
+describe("v2.42.0 x402 conversion, zero-truncation 402s, upgrade UX & quickstart", () => {
+  it("reports version 2.42.0 on /health", async () => {
     const r = await req("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.41.0");
+    assert.equal(j.version, "2.42.0");
   });
 
   it("all 13 paid x402 endpoints have complete, non-truncated descriptions (no mid-word ...) and stay within slim-402 size budgets", async () => {
@@ -48,7 +48,7 @@ describe("v2.41.0 x402 conversion, zero-truncation 402s, upgrade UX & quickstart
     const r = await req("/v1/x402-quickstart");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.service, "TxGuard 2.41.0");
+    assert.equal(j.service, "TxGuard 2.42.0");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.assetDomain.verifyingContract, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913");
     assert.equal(j.endpoints.length, 13);
