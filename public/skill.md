@@ -32,7 +32,7 @@ https://txguard.aiutino-sfida.workers.dev/mcp
 - **OpenClaw:** add the same remote URL as an MCP server (`url: https://txguard.aiutino-sfida.workers.dev/mcp`, transport `streamable-http`), or install this file as a skill.
 - **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
 
-21 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.43.0).
+21 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.44.0).
 
 ## Free verdicts (no payment, no key)
 

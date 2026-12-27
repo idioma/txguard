@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.43.0";
+const VERSION = "2.44.0";
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
@@ -3163,16 +3163,45 @@ function classifyClient(req, path = "") {
   if (/mozilla\/5\.0/i.test(ua) && /(chrome|safari|firefox|edg|opera)/i.test(ua)) return "browser";
   return "other";
 }
-function recordTelemetry(env, ctx, req, opts) {
-  if (!env?.TXGUARD_KV || !opts?.bucket || !opts?.path) return;
-  const tasks = [
-    bumpStat(env, opts.bucket + ":" + opts.path),
-    bumpStat(env, "ua:" + classifyClient(req, opts.path)),
-  ];
-  if (opts.bucket === "402") tasks.push(bumpStat(env, "402:total"));
-  if (opts.payAttemptFailed) tasks.push(bumpStat(env, "pay_attempt_invalid"));
-  bg(ctx, Promise.all(tasks));
+// v2.44.0: v2.43.0 telemetry wrote 2-3 separate KV keys per request (endpoint, client family, totals).
+// On the Workers Free plan KV allows 1,000 writes/day, and the quota was exhausted on 2026-12-27 (KV error 10048),
+// which also blocks writes needed to store prepaid Credit Pass keys. Telemetry now keeps all aggregate counters
+// in ONE JSON key and writes it at most once per TELEMETRY_FLUSH_MS per isolate (in-memory buffer), and stops
+// writing for the life of the isolate after the first failed write. Legacy per-key counters are still read.
+const TELEMETRY_KEY = "c:telemetry:v2";
+const TELEMETRY_FLUSH_MS = 60_000;
+const telemetryBuf = { counts: {}, dirty: false, lastFlush: 0, disabled: false, flushing: null };
+async function readTelemetryBlob(env) {
+  try { const raw = await env.TXGUARD_KV.get(TELEMETRY_KEY); const o = raw ? JSON.parse(raw) : {}; return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
+async function flushTelemetry(env) {
+  if (!telemetryBuf.dirty || telemetryBuf.disabled || !env?.TXGUARD_KV) return;
+  if (telemetryBuf.flushing) return telemetryBuf.flushing;
+  telemetryBuf.flushing = (async () => {
+    const pending = telemetryBuf.counts; telemetryBuf.counts = {}; telemetryBuf.dirty = false;
+    try {
+      const blob = await readTelemetryBlob(env);
+      for (const [k, v] of Object.entries(pending)) blob[k] = Number(blob[k] || 0) + v;
+      await env.TXGUARD_KV.put(TELEMETRY_KEY, JSON.stringify(blob));
+      telemetryBuf.lastFlush = Date.now();
+    } catch {
+      telemetryBuf.disabled = true; // KV write quota exhausted or KV unavailable: do not keep trying
+    } finally { telemetryBuf.flushing = null; }
+  })();
+  return telemetryBuf.flushing;
+}
+function recordTelemetry(env, ctx, req, opts) {
+  if (!env?.TXGUARD_KV || !opts?.bucket || !opts?.path || telemetryBuf.disabled) return;
+  const inc = (k) => { telemetryBuf.counts[k] = (telemetryBuf.counts[k] || 0) + 1; };
+  inc(opts.bucket + ":" + opts.path);
+  inc("ua:" + classifyClient(req, opts.path));
+  if (opts.bucket === "402") inc("402:total");
+  if (opts.payAttemptFailed) inc("pay_attempt_invalid");
+  telemetryBuf.dirty = true;
+  if (Date.now() - telemetryBuf.lastFlush >= TELEMETRY_FLUSH_MS) bg(ctx, flushTelemetry(env));
+}
+// Test hook: flush buffered telemetry immediately.
+async function flushTelemetryNow(env) { telemetryBuf.lastFlush = 0; await flushTelemetry(env); }
 async function readStats(env) {
   const paidPaths = Object.values(RES).map((r) => r.path);
   const keys = [];
@@ -3187,6 +3216,7 @@ async function readStats(env) {
     : keys.map(() => 0);
   const out = {};
   keys.forEach((k, i) => { out[k] = vals[i]; });
+  if (env?.TXGUARD_KV) { const blob = await readTelemetryBlob(env); for (const k of keys) if (blob[k]) out[k] += Number(blob[k]) || 0; }
   const byFree = {}; for (const p of FREE_STAT_PATHS) byFree[p] = out["free:" + p];
   const by402 = {}; const byPaid = {}; for (const p of paidPaths) { by402[p] = out["402:" + p]; byPaid[p] = out["paid:" + p]; }
   const byProto = {}; for (const p of PROTO_STAT_PATHS) byProto[p] = out["protocol:" + p];
@@ -4246,6 +4276,11 @@ async function loadCreditPass(env, key) {
     return rec;
   } catch { return null; }
 }
+// v2.44.0: probe whether KV accepts writes (the Free plan caps KV writes at 1,000/day; error 10048 when exhausted).
+async function kvWritable(env) {
+  if (!env?.TXGUARD_KV) return false;
+  try { await env.TXGUARD_KV.put("probe:credit-write", String(Date.now()), { expirationTtl: 60 }); return true; } catch { return false; }
+}
 async function saveCreditPass(env, key, rec) {
   if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable");
   const remSec = rec.expiresAt ? Math.max(60, Math.floor((Date.parse(rec.expiresAt) - Date.now()) / 1000)) : CREDIT_PASS_TTL;
@@ -5072,7 +5107,7 @@ const RES = {
   addressScreen: { path: "/v1/address-screen", price: ADDRESS_SCREEN_PRICE, priceLabel: "0.005 USDC on Base", credits: 1, descr: ADDRESS_SCREEN_DESCR, schema: ADDRESS_SCREEN_INPUT, example: ADDRESS_SCREEN_EXAMPLE, free: "POST /v1/address-check returns a free address verdict", validate: (b) => normAddressScreen(b), run: (b, env) => addressScreen(b, env), kind: "address-screen", tags: ["security", "sanctions", "phishing", "drainer", "compliance"], outputExample: { kind: "address-screen", verdict: "ALLOW", screenResult: "CLEAN", riskScore: 5, sanctioned: false, phishing: false, drainer: false, knownLabel: "Circle (USDC)" } },
   safeSwap: { path: "/v1/safe-swap", price: SAFE_SWAP_PRICE, priceLabel: "0.015 USDC on Base", credits: 2, descr: SAFE_SWAP_DESCR, schema: SAFE_SWAP_INPUT, example: SAFE_SWAP_EXAMPLE, free: "POST /v1/token-check checks tokenOut safety free; SwapRail /v1/quote is free", validate: (b) => normSafeSwap(b), run: (b, env) => safeSwap(b, env), kind: "safe-swap", tags: ["defi", "swap", "security", "honeypot", "swaprail"], outputExample: { kind: "safe-swap", verdict: "ALLOW", riskScore: 10, feeBps: 15, quote: { amountOut: "30000000", router: "0x..." }, unsignedTx: { to: "0x...", data: "0x...", value: "10000000000000000" } } },
   walletAudit: { path: "/v1/wallet-audit", price: WALLET_AUDIT_PRICE, priceLabel: "0.05 USDC on Base", credits: 5, descr: WALLET_AUDIT_DESCR, schema: WALLET_AUDIT_INPUT, example: WALLET_AUDIT_EXAMPLE, free: "POST /v1/address-check returns the free address verdict", validate: (b) => normWalletAudit(b), run: (b) => walletAudit(b), kind: "wallet-audit", tags: ["security", "wallet-audit", "approvals", "revoke", "eip-7702"], outputExample: { kind: "wallet-audit", verdict: "WARN", riskScore: 30, riskLevel: "MEDIUM", recommendedAction: "REVIEW_AND_REVOKE_UNUSED", summary: { totalExposureUsd: 1250, atRiskUsd: 500, activeApprovalsCount: 2, revokeActionsCount: 1 } } },
-  creditPass: { path: "/v1/credit-pass", price: CREDIT_PASS_PRICE, priceLabel: "1.00 USDC on Base", noCredits: true, descr: CREDIT_PASS_DESCR, schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE, free: "GET /v1/credit-balance checks remaining credits for an existing txg_... key", validate: (b) => normCreditPass(b), run: async (b, env) => { if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable"); const n = normCreditPass(b); if (n.existingKey) { const cur = await loadCreditPass(env, n.existingKey); if (!cur) throw new Bad("existingKey not found or expired"); } return { kind: "credit-pass", creditsAdded: CREDIT_PASS_CREDITS, ttlDays: 90, label: n.label }; }, afterSettle: async (env, b, rep, sresp) => { const n = normCreditPass(b); const now = new Date(); const exp = new Date(now.getTime() + CREDIT_PASS_TTL * 1000).toISOString(); const existing = n.existingKey ? await loadCreditPass(env, n.existingKey) : null; const apiKey = existing ? n.existingKey : newCreditKey(); const rec = existing ? { ...existing, credits: existing.credits + CREDIT_PASS_CREDITS, totalPurchased: (existing.totalPurchased || 0) + CREDIT_PASS_CREDITS, updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || existing.lastSettlementTx || "", label: n.label || existing.label || null } : { credits: CREDIT_PASS_CREDITS, totalPurchased: CREDIT_PASS_CREDITS, totalSpent: 0, payer: sresp.payer || null, createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || "", label: n.label }; await saveCreditPass(env, apiKey, rec); await bumpStat(env, "credit_passes_issued"); Object.assign(rep, { ok: true, apiKey, toppedUp: !!existing, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, expiresAt: rec.expiresAt, header: "X-TxGuard-Key: " + apiKey, balanceEndpoint: "GET /v1/credit-balance", creditCosts: creditCostSchedule() }); }, kind: "credit-pass", tags: ["billing", "api-key", "credits", "prepaid", "x402"], outputExample: { kind: "credit-pass", ok: true, apiKey: "txg_...", credits: 150, creditsAdded: 150, expiresAt: "2027-03-26T00:00:00.000Z" } },
+  creditPass: { path: "/v1/credit-pass", price: CREDIT_PASS_PRICE, priceLabel: "1.00 USDC on Base", noCredits: true, descr: CREDIT_PASS_DESCR, schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE, free: "GET /v1/credit-balance checks remaining credits for an existing txg_... key", validate: (b) => normCreditPass(b), run: async (b, env) => { if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable"); if (!(await kvWritable(env))) throw new ServiceUnavailable("Credit Pass storage is temporarily unavailable (storage write failed), so the payment was NOT settled. Use per-call x402 payment instead, or retry later."); const n = normCreditPass(b); if (n.existingKey) { const cur = await loadCreditPass(env, n.existingKey); if (!cur) throw new Bad("existingKey not found or expired"); } return { kind: "credit-pass", creditsAdded: CREDIT_PASS_CREDITS, ttlDays: 90, label: n.label }; }, afterSettle: async (env, b, rep, sresp) => { const n = normCreditPass(b); const now = new Date(); const exp = new Date(now.getTime() + CREDIT_PASS_TTL * 1000).toISOString(); const existing = n.existingKey ? await loadCreditPass(env, n.existingKey) : null; const apiKey = existing ? n.existingKey : newCreditKey(); const rec = existing ? { ...existing, credits: existing.credits + CREDIT_PASS_CREDITS, totalPurchased: (existing.totalPurchased || 0) + CREDIT_PASS_CREDITS, updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || existing.lastSettlementTx || "", label: n.label || existing.label || null } : { credits: CREDIT_PASS_CREDITS, totalPurchased: CREDIT_PASS_CREDITS, totalSpent: 0, payer: sresp.payer || null, createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || "", label: n.label }; try { await saveCreditPass(env, apiKey, rec); } catch (e) { Object.assign(rep, { ok: false, apiKey: null, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, settlement: sresp, storageError: String(e?.message || e), note: "Payment settled, but the Credit Pass key could not be stored. Keep settlement.transaction as proof of purchase." }); return; } await bumpStat(env, "credit_passes_issued"); Object.assign(rep, { ok: true, apiKey, toppedUp: !!existing, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, expiresAt: rec.expiresAt, header: "X-TxGuard-Key: " + apiKey, balanceEndpoint: "GET /v1/credit-balance", creditCosts: creditCostSchedule() }); }, kind: "credit-pass", tags: ["billing", "api-key", "credits", "prepaid", "x402"], outputExample: { kind: "credit-pass", ok: true, apiKey: "txg_...", credits: 150, creditsAdded: 150, expiresAt: "2027-03-26T00:00:00.000Z" } },
 };
 const SHORT_DESCRS = {
   "/v1/preflight": "Pre-sign tx firewall ($0.01 USDC): live EVM/Solana simulation, asset deltas, USD-at-risk & sell-back test.",
@@ -5191,7 +5226,8 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
     rec.credits -= cost;
     rec.totalSpent = (rec.totalSpent || 0) + cost;
     rec.updatedAt = new Date().toISOString();
-    await saveCreditPass(env, creditKey, rec);
+    // v2.44.0: if the debit cannot be persisted (KV write quota exhausted), do not hand out an undebited paid report.
+    try { await saveCreditPass(env, creditKey, rec); } catch { return J({ error: "Credit balance could not be updated (credit storage write failed). No credits were deducted. Retry later or pay per call via x402.", charged: false }, 503, { "retry-after": "3600" }); }
     rep.billing = { paid: true, method: "credit-pass", keyPrefix: creditKey.slice(0, 10) + "...", creditsCharged: cost, creditsRemaining: rec.credits, expiresAt: rec.expiresAt };
     await bumpStat(env, "paid_reports");
     await bumpStat(env, "credit_calls");
@@ -5209,7 +5245,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   const rq = rqEarly;
   const ver = verEarly;
   let rep;
-  try { rep = await R.run(body, env); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
+  try { rep = await R.run(body, env); } catch (e) { if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
   const st = await fac("settle", v, payload, rq);
   const sresp = { success: !!st.success, transaction: st.transaction || "", network: st.network || rq.network, payer: st.payer || ver.payer };
@@ -6179,7 +6215,7 @@ export default {
       if (p === "/v1/typed-data-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.typedDataReport, req, null, ctx); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); const r = await env.ASSETS.fetch(new Request(origin + "/verify.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
-      if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }
+      if (p === "/stats") { await flushTelemetry(env); const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }
       if (p === "/status") { const st = await statusPage(env, origin); if (url.searchParams.get("format") !== "json" && (req.headers.get("accept") || "").includes("text/html")) return html("TxGuard status", "<h1>TxGuard status</h1><p>" + esc(st.time) + "</p><table><tr><th>chain</th><th>RPC</th><th>block</th><th>latency</th></tr>" + Object.entries(st.chains).map(([c, v]) => "<tr><td>" + c + "</td><td>" + (v.ok ? "ok" : "error") + "</td><td>" + (v.block ?? "") + "</td><td>" + v.latencyMs + " ms</td></tr>").join("") + "</table><p>Signer: <code>" + SIGNER_ADDRESS + "</code></p>"); return J(st); }
       if (p === "/benchmark.json") { const r = await env.ASSETS.fetch(new Request(origin + "/benchmark.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json", ...CORS } }); }
       if (p === "/benchmark") {
@@ -6413,4 +6449,4 @@ export default {
   },
 };
 
-export { fetchContractSecurity, buildContractSecurity, buildRemediation, fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, parseChainParam, CHAINS, RES, ServiceUnavailable, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution, walletAudit, normWalletAudit, fetchGoPlusAddressSecurity, buildGoPlusAddressSecurity, creditCost, pumpCheck, normPumpCheck, addressScreen, normAddressScreen, safeSwap, normSafeSwap, runTokenVerdictParallel, runGuardReportParallel, classifyClient, buildDeepReportTeaser };
+export { fetchContractSecurity, buildContractSecurity, buildRemediation, fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, parseChainParam, CHAINS, RES, ServiceUnavailable, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution, walletAudit, normWalletAudit, fetchGoPlusAddressSecurity, buildGoPlusAddressSecurity, creditCost, pumpCheck, normPumpCheck, addressScreen, normAddressScreen, safeSwap, normSafeSwap, runTokenVerdictParallel, runGuardReportParallel, classifyClient, buildDeepReportTeaser, flushTelemetryNow };
