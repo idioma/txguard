@@ -1,0 +1,48 @@
+{
+  "name": "@txguard/agentkit-provider",
+  "version": "1.0.0",
+  "description": "Coinbase AgentKit ActionProvider & WalletProvider firewall for TxGuard — pre-sign EVM & Solana transaction simulation, token honeypot checks, and EIP-712 screening (free tier by default, x402 Base USDC paid tier when configured).",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "coinbase",
+    "agentkit",
+    "txguard",
+    "base",
+    "x402",
+    "usdc",
+    "ai-agents",
+    "security",
+    "transaction-simulation",
+    "honeypot"
+  ],
+  "peerDependencies": {
+    "@coinbase/agentkit": ">=0.1.0",
+    "zod": ">=3.20.0"
+  },
+  "peerDependenciesMeta": {
+    "@coinbase/agentkit": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "license": "ISC",
+  "homepage": "https://txguard.aiutino-sfida.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idioma/txguard.git",
+    "directory": "examples/integrations/coinbase-agentkit-txguard"
+  }
+}

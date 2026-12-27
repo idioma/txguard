@@ -1,0 +1,49 @@
+{
+  "name": "@txguard/goat-plugin",
+  "version": "1.0.0",
+  "description": "GOAT SDK (@goat-sdk/core) plugin & EVMWalletClient firewall for TxGuard — pre-sign EVM & Solana transaction simulation, token honeypot checks, and EIP-712 screening (free tier by default, x402 Base USDC paid tier when configured).",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.mjs"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "goat-sdk",
+    "txguard",
+    "base",
+    "x402",
+    "usdc",
+    "ai-agents",
+    "vercel-ai",
+    "langchain",
+    "security",
+    "transaction-simulation",
+    "honeypot"
+  ],
+  "peerDependencies": {
+    "@goat-sdk/core": ">=0.4.0",
+    "zod": ">=3.20.0"
+  },
+  "peerDependenciesMeta": {
+    "@goat-sdk/core": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "license": "ISC",
+  "homepage": "https://txguard.aiutino-sfida.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idioma/txguard.git",
+    "directory": "examples/integrations/goat-sdk-txguard"
+  }
+}
