@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.42.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.43.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -138,6 +138,9 @@ Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 cli
 
 ## 0.8.0 Highlights
 - **EOA Approval / Permit Phishing Guard:** live `eth_getCode` verification of spenders/operators on `/v1/verdict`, `/v1/preflight`, and `/v1/typed-data-check` — unlimited ERC-20 approve, NFT `setApprovalForAll`, and unlimited EIP-712 `Permit`/`Permit2` to non-contract EOAs return `BLOCK` (`APPROVAL_TO_EOA` / `PERMIT_TO_EOA`); bounded EOA approvals return `WARN` (`APPROVAL_TO_EOA_BOUNDED` / `PERMIT_TO_EOA_BOUNDED`).
+- **Framework Integration Packages ([`examples/integrations/`](examples/integrations/)):**
+  - [`examples/integrations/coinbase-agentkit-txguard`](examples/integrations/coinbase-agentkit-txguard) — Tested Coinbase AgentKit `ActionProvider` (`txGuardActionProvider()`) + `wrapWalletProviderWithTxGuard()` pre-sign `sendTransaction` firewall (free tier by default, x402 Base USDC / Credit Pass paid tier when configured)
+  - [`examples/integrations/goat-sdk-txguard`](examples/integrations/goat-sdk-txguard) — Tested GOAT SDK (`@goat-sdk/core`) plugin (`txguard()`) + `guardGoatWalletClient()` firewall for Vercel AI SDK, LangChain, CrewAI & ElizaOS agents on 12 EVM chains + Solana
 - **Production Starter Kits ([`examples/starters/`](examples/starters/)):**
   - [`examples/starters/base-safe-swap-bot-ts`](examples/starters/base-safe-swap-bot-ts) — TypeScript Base Safe-Swap Bot (TxGuard preflight + SwapRail quote + EIP-191 receipt verification)
   - [`examples/starters/base-safe-swap-bot-py`](examples/starters/base-safe-swap-bot-py) — Python Base Safe-Swap Bot (zero-dep `txguard.py` + SwapRail quote + fail-closed guard)

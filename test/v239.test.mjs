@@ -20,7 +20,7 @@ function makeEnv() {
   };
 }
 
-describe("v2.42.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cross-links & ecosystem consistency", () => {
+describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cross-links & ecosystem consistency", () => {
   it("public/index.html features Prepaid Credit Pass ($1.00 = 150 credits, X-TxGuard-Key), SwapRail cross-link, 12 EVM + Solana, 21 MCP tools, and intact Glama backlink", () => {
     const html = readText("public/index.html");
     assert.match(html, /POST \/v1\/credit-pass/);
@@ -33,7 +33,7 @@ describe("v2.42.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.match(html, /21 MCP tools/);
   });
 
-  it("POST /a2a agent/authenticatedExtendedCard reports 2.42.0, 21 MCP tools (never stale 14 tools), 13 paid endpoints, 12 EVM chains + Solana, and credit_pass skill", async () => {
+  it("POST /a2a agent/authenticatedExtendedCard reports 2.43.0, 21 MCP tools (never stale 14 tools), 13 paid endpoints, 12 EVM chains + Solana, and credit_pass skill", async () => {
     const res = await worker.fetch(
       new Request(ORIGIN + "/a2a", {
         method: "POST",
@@ -45,7 +45,7 @@ describe("v2.42.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.equal(res.status, 200);
     const rpc = await res.json();
     const card = rpc.result;
-    assert.equal(card.version, "2.42.0");
+    assert.equal(card.version, "2.43.0");
     assert.ok(!card.description.includes("14 tools"), "stale 14 tools still present");
     assert.match(card.description, /21 tools/);
     assert.match(card.description, /13 paid x402 v2 endpoints/);
@@ -75,18 +75,18 @@ describe("v2.42.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.ok(props.some((p) => p.type === "SisterService" && p.url === "https://swaprail.aiutino-sfida.workers.dev"));
   });
 
-  it("metadata files (/docs, /llms.txt, /skill.md, README.md, server-card.json, server.json, package.json, pyproject.toml) are synced to 2.42.0", () => {
-    assert.match(readText("public/docs.html"), /TxGuard 2\.42\.0/);
+  it("metadata files (/docs, /llms.txt, /skill.md, README.md, server-card.json, server.json, package.json, pyproject.toml) are synced to 2.43.0", () => {
+    assert.match(readText("public/docs.html"), /TxGuard 2\.43\.0/);
     assert.match(readText("public/docs.html"), /21 MCP tools/);
-    assert.match(readText("public/llms.txt"), /v2\.42\.0/);
+    assert.match(readText("public/llms.txt"), /v2\.43\.0/);
     assert.match(readText("public/skill.md"), /21 MCP tools/);
-    assert.match(readText("public/skill.md"), /v2\.42\.0/);
-    assert.match(readText("README.md"), /TxGuard 2\.42\.0/);
-    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.42.0");
+    assert.match(readText("public/skill.md"), /v2\.43\.0/);
+    assert.match(readText("README.md"), /TxGuard 2\.43\.0/);
+    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.43.0");
     const sj = JSON.parse(readText("server.json"));
-    assert.equal(sj.version, "2.42.0");
+    assert.equal(sj.version, "2.43.0");
     assert.match(sj.description, /12 EVM \+ Solana/);
-    assert.equal(JSON.parse(readText("package.json")).version, "2.42.0");
-    assert.match(readText("pyproject.toml"), /version = "2\.42\.0"/);
+    assert.equal(JSON.parse(readText("package.json")).version, "2.43.0");
+    assert.match(readText("pyproject.toml"), /version = "2\.43\.0"/);
   });
 });

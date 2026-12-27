@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.42.0";
+const VERSION = "2.43.0";
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
@@ -2994,6 +2994,74 @@ const X402_UPGRADES = {
   "x402-check": { path: "/v1/x402-report", mcpTool: "x402_report", priceUsdc: "0.01", includes: ["live_payto_onchain_inspection", "official_usdc_asset_verification", "bazaar_discovery_compliance_audit", "live_https_402_probe", "forensic_eip191_attestation"], omittedInFreeTier: ["payToForensics", "bazaarCompliance", "liveProbe", "reasons"] },
   "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "forensic_eip191_attestation", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"], omittedInFreeTier: ["items[].tx", "items[].token", "usdTelemetry", "remediation", "reasons"] },
 };
+function buildDeepReportTeaser(origin, kind, report, u) {
+  const codes = Array.isArray(report?.reasonCodes) ? report.reasonCodes.filter((c) => typeof c === "string") : [];
+  const verdict = report?.verdict || "ALLOW";
+  const risky = verdict === "WARN" || verdict === "BLOCK";
+  const hasApproval = codes.some((c) => /APPROVAL|PERMIT|SEAPORT|SET_APPROVAL_FOR_ALL|BLUR_BLIND/i.test(c));
+  const hasTokenRisk = codes.some((c) => /SELL_FAILED|SELL_TAX|HONEYPOT|TOKEN_UPGRADEABLE|MINT|FREEZE|BLACKLIST|LIQUIDITY|LOW_LIQ/i.test(c));
+  const hasProxyOrExec = codes.some((c) => /PROXY|EIP7702|USEROP|SELFDESTRUCT|ADMIN|UPGRADE|DELEGAT/i.test(c));
+  const unlocks = [];
+  if (hasApproval) {
+    unlocks.push("Exact USD approval exposure at risk (live DefiLlama pricing) + ready-to-sign revokeCalldata");
+    unlocks.push("Spender contract bytecode, proxy implementation & GoPlus address security flags");
+  }
+  if (hasTokenRisk || kind === "token-check") {
+    unlocks.push("Exact buy/sell simulation amounts, round-trip loss % & transfer-tax breakdown");
+    unlocks.push("GoPlus contract security audit (hiddenOwner, isMintable, ownerChangeBalance, canTakeBackOwnership)");
+  }
+  if (hasProxyOrExec) {
+    unlocks.push("Decoded proxy implementation, EIP-7702 delegation target & inner ERC-4337/Safe call trace");
+    unlocks.push("Contract owner/admin & paused-state governance forensics");
+  }
+  if (kind === "x402-check") {
+    unlocks.push("Live payTo on-chain bytecode/EOA inspection, official USDC verification & live HTTPS 402 probe");
+  } else if (kind === "address-check") {
+    unlocks.push("Full ERC-20 metadata, owner/paused governance state, proxy implementation, native balance & tx count");
+  }
+  if (!unlocks.length) {
+    unlocks.push("Exact per-asset balance deltas, live USD value at risk & sell-back honeypot test of received tokens");
+    unlocks.push("Full human-readable forensic reasons & EIP-191 signed audit receipt");
+  }
+  const triggeredSignals = codes.slice(0, 5);
+  let headline;
+  if (risky && triggeredSignals.length) {
+    if (hasApproval) headline = verdict + " (" + triggeredSignals.slice(0, 3).join(", ") + "): deep report unlocks exact USD approval exposure, spender forensics & ready-to-sign revokeCalldata";
+    else if (hasTokenRisk || kind === "token-check") headline = verdict + " (" + triggeredSignals.slice(0, 3).join(", ") + "): deep report unlocks exact buy/sell round-trip loss %, sell tax & GoPlus hidden-owner audit";
+    else if (hasProxyOrExec) headline = verdict + " (" + triggeredSignals.slice(0, 3).join(", ") + "): deep report unlocks decoded proxy/EIP-7702/UserOp inner calls & governance forensics";
+    else headline = verdict + " (" + triggeredSignals.slice(0, 3).join(", ") + "): deep report unlocks exact USD-at-risk, human forensic reasons & signed evidence";
+  } else if (risky) {
+    headline = verdict + " detected: deep report unlocks exact USD-at-risk, human forensic reasons & signed remediation";
+  } else {
+    headline = "ALLOW (riskScore " + (report?.riskScore ?? 0) + "/100): deep report adds signed forensic audit trail, live USD telemetry & contract security verification";
+  }
+  const teaser = {
+    headline,
+    triggeredSignals,
+    unlocksForThisCase: [...new Set(unlocks)].slice(0, 4),
+    sameInputReplay: "Replay the exact same JSON body to " + origin + u.path + " with PAYMENT-SIGNATURE (x402 v2) or X-TxGuard-Key (Credit Pass, $0.0067/call).",
+  };
+  if (kind === "token-check") {
+    teaser.cheaperOption = {
+      endpoint: origin + "/v1/pump-check",
+      mcpTool: "pump_check",
+      priceUsdc: "0.005",
+      savingsPct: 50,
+      sameInputBody: true,
+      summary: "Half-price ($0.005 USDC) fast token honeypot, sell-tax, liquidity & rug-pull screen with GoPlus flags.",
+    };
+  } else if (kind === "address-check") {
+    teaser.cheaperOption = {
+      endpoint: origin + "/v1/address-screen",
+      mcpTool: "address_screen",
+      priceUsdc: "0.005",
+      savingsPct: 50,
+      sameInputBody: true,
+      summary: "Half-price ($0.005 USDC) fast sanctions, phishing, drainer & mixer address screen.",
+    };
+  }
+  return teaser;
+}
 function attachUpgradeHint(origin, kind, report) {
   if (!report || typeof report !== "object" || report.upgrade) return report;
   const u = X402_UPGRADES[kind];
@@ -3014,6 +3082,7 @@ function attachUpgradeHint(origin, kind, report) {
     recommended: risky,
     whyUpgrade,
     omittedInFreeTier: u.omittedInFreeTier,
+    deepReportTeaser: buildDeepReportTeaser(origin, kind, report, u),
     guarantee: "Charged only after the report is produced; failures are not charged.",
     includes: u.includes,
     prepaidAlternative: {
@@ -3078,12 +3147,72 @@ async function countCheck(env, req, kind, verdict, paid) {
     await bumpStat(env, kind + ":" + verdict); await bumpStat(env, paid ? "paid_reports" : "free_checks");
   } catch {}
 }
+const CLIENT_TYPES = ["x402scan", "bot", "x402-fetch", "python", "mcp", "a2a", "curl", "node", "browser", "other"];
+const FREE_STAT_PATHS = ["/v1/verdict", "/v1/token-check", "/v1/address-check", "/v1/typed-data-check", "/v1/x402-check", "/v1/guard", "/v1/batch-guard"];
+const PROTO_STAT_PATHS = ["/mcp", "/a2a"];
+function classifyClient(req, path = "") {
+  const ua = String(req?.headers?.get?.("user-agent") || "").trim();
+  if (/x402scan|x402blockchains|402index|payai|bazaar/i.test(ua)) return "x402scan";
+  if (/bot\b|crawl|spider|checker|collector|monitor|uptime|probe|mcpbeat|nofreecrawl|agentvalcon|liveness|slurp|lighthouse/i.test(ua)) return "bot";
+  if (/x402[-_]?fetch|@x402|x402-client|x402\//i.test(ua)) return "x402-fetch";
+  if (/python|httpx|aiohttp|urllib|requests\//i.test(ua)) return "python";
+  if (/mcp|modelcontextprotocol|claude|cursor|windsurf|cline/i.test(ua) || path === "/mcp") return "mcp";
+  if (/\ba2a\b/i.test(ua) || path === "/a2a" || path === "/a2a/") return "a2a";
+  if (/^curl\/|^wget\/|^httpie/i.test(ua)) return "curl";
+  if (/node|undici|axios|got\/|deno|bun/i.test(ua)) return "node";
+  if (/mozilla\/5\.0/i.test(ua) && /(chrome|safari|firefox|edg|opera)/i.test(ua)) return "browser";
+  return "other";
+}
+function recordTelemetry(env, ctx, req, opts) {
+  if (!env?.TXGUARD_KV || !opts?.bucket || !opts?.path) return;
+  const tasks = [
+    bumpStat(env, opts.bucket + ":" + opts.path),
+    bumpStat(env, "ua:" + classifyClient(req, opts.path)),
+  ];
+  if (opts.bucket === "402") tasks.push(bumpStat(env, "402:total"));
+  if (opts.payAttemptFailed) tasks.push(bumpStat(env, "pay_attempt_invalid"));
+  bg(ctx, Promise.all(tasks));
+}
 async function readStats(env) {
-  const keys = []; for (const kind of ["tx", "token"]) for (const v of ["ALLOW", "WARN", "BLOCK"]) keys.push(kind + ":" + v);
-  keys.push("paid_reports", "free_checks");
-  const out = {}; for (const k of keys) out[k] = Number((env.TXGUARD_KV && (await env.TXGUARD_KV.get("c:" + k))) || 0);
-  return { since: "2026-12-16 (counters started with v0.2.0)", note: "Real counters only. Free checks are de-duplicated per IP per minute; paid reports count settled x402 payments, which include our own test payments. No traffic is generated artificially.",
-    txChecks: { ALLOW: out["tx:ALLOW"], WARN: out["tx:WARN"], BLOCK: out["tx:BLOCK"] }, tokenChecks: { ALLOW: out["token:ALLOW"], WARN: out["token:WARN"], BLOCK: out["token:BLOCK"] }, freeChecks: out.free_checks, paidReports: out.paid_reports };
+  const paidPaths = Object.values(RES).map((r) => r.path);
+  const keys = [];
+  for (const kind of ["tx", "token"]) for (const v of ["ALLOW", "WARN", "BLOCK"]) keys.push(kind + ":" + v);
+  keys.push("paid_reports", "free_checks", "credit_calls", "402:total", "pay_attempt_invalid");
+  for (const p of FREE_STAT_PATHS) keys.push("free:" + p);
+  for (const p of paidPaths) { keys.push("402:" + p); keys.push("paid:" + p); }
+  for (const p of PROTO_STAT_PATHS) keys.push("protocol:" + p);
+  for (const c of CLIENT_TYPES) keys.push("ua:" + c);
+  const vals = env?.TXGUARD_KV
+    ? await Promise.all(keys.map((k) => env.TXGUARD_KV.get("c:" + k).then((v) => Number(v || 0)).catch(() => 0)))
+    : keys.map(() => 0);
+  const out = {};
+  keys.forEach((k, i) => { out[k] = vals[i]; });
+  const byFree = {}; for (const p of FREE_STAT_PATHS) byFree[p] = out["free:" + p];
+  const by402 = {}; const byPaid = {}; for (const p of paidPaths) { by402[p] = out["402:" + p]; byPaid[p] = out["paid:" + p]; }
+  const byProto = {}; for (const p of PROTO_STAT_PATHS) byProto[p] = out["protocol:" + p];
+  const byClientType = {}; for (const c of CLIENT_TYPES) byClientType[c] = out["ua:" + c];
+  const challenges402 = out["402:total"];
+  const paidReports = out.paid_reports;
+  const paidSinceTelemetry = Object.values(byPaid).reduce((a, b) => a + b, 0);
+  return {
+    since: "2026-12-16 (counters started with v0.2.0)",
+    telemetrySince: "2026-12-27 (v2.43.0 aggregate endpoint, client-family & 402 conversion counters; no personal data)",
+    note: "Real counters only. Free checks are de-duplicated per IP per minute; paid reports count settled x402 payments, which include our own test payments. Aggregate endpoint/client-family counters store no IPs, raw User-Agents, or personal data. No traffic is generated artificially.",
+    txChecks: { ALLOW: out["tx:ALLOW"], WARN: out["tx:WARN"], BLOCK: out["tx:BLOCK"] },
+    tokenChecks: { ALLOW: out["token:ALLOW"], WARN: out["token:WARN"], BLOCK: out["token:BLOCK"] },
+    freeChecks: out.free_checks,
+    paidReports,
+    conversion: {
+      challenges402,
+      paymentAttemptFailures: out.pay_attempt_invalid,
+      paidSinceTelemetry,
+      paidReportsAllTime: paidReports,
+      creditPassCalls: out.credit_calls,
+      challengeToPaidPct: challenges402 > 0 ? Number(((paidSinceTelemetry / challenges402) * 100).toFixed(2)) : null,
+    },
+    byEndpoint: { free: byFree, challenges402: by402, paid: byPaid, protocol: byProto },
+    byClientType,
+  };
 }
 async function statusPage(env, origin) {
   const t0 = Date.now(); const chains = {};
@@ -5043,14 +5172,18 @@ function payStr(v) {
   if (typeof v === "object") { try { return JSON.stringify(v); } catch { return null; } }
   return String(v);
 }
-async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null, explicitCreditKey = null) {
+async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null, explicitCreditKey = null, ctx = null) {
+  const challenge402 = (errMsg, payAttemptFailed = false) => {
+    recordTelemetry(env, ctx, req, { bucket: "402", path: R.path, payAttemptFailed });
+    return paymentRequired(env, origin, errMsg, R);
+  };
   // v2.34.0: Prepaid Credit Pass support (X-TxGuard-Key or Authorization: Bearer txg_...) on any credit-eligible paid endpoint.
   const creditKey = !sig2 && !sig1 && !R.noCredits ? extractCreditKey(req, explicitCreditKey) : null;
   if (creditKey) {
     const rec = await loadCreditPass(env, creditKey);
-    if (!rec) return paymentRequired(env, origin, "invalid or expired TxGuard credit key (purchase one at POST /v1/credit-pass or pay per-call via x402)", R);
+    if (!rec) return challenge402("invalid or expired TxGuard credit key (purchase one at POST /v1/credit-pass or pay per-call via x402)", true);
     const cost = creditCost(R);
-    if (rec.credits < cost) return paymentRequired(env, origin, "insufficient credits (have " + rec.credits + ", need " + cost + ") — top up via POST /v1/credit-pass or pay per-call via x402", R);
+    if (rec.credits < cost) return challenge402("insufficient credits (have " + rec.credits + ", need " + cost + ") — top up via POST /v1/credit-pass or pay per-call via x402", true);
     R.validate(body);
     let rep;
     try { rep = await R.run(body, env); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so no credits were deducted." }, e instanceof Bad ? 400 : 500); }
@@ -5062,15 +5195,16 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
     rep.billing = { paid: true, method: "credit-pass", keyPrefix: creditKey.slice(0, 10) + "...", creditsCharged: cost, creditsRemaining: rec.credits, expiresAt: rec.expiresAt };
     await bumpStat(env, "paid_reports");
     await bumpStat(env, "credit_calls");
+    recordTelemetry(env, ctx, req, { bucket: "paid", path: R.path });
     return J(rep, 200, { "X-TxGuard-Credits-Charged": String(cost), "X-TxGuard-Credits-Remaining": String(rec.credits) });
   }
   // v2.24.0: missing, malformed, or invalid payment is an x402 402 BEFORE body input validation.
-  if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
-  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return paymentRequired(env, origin, "malformed payment header", R); }
+  if (!sig2 && !sig1) return challenge402("PAYMENT-SIGNATURE header is required", false);
+  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return challenge402("malformed payment header", true); }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   const rqEarly = reqs(env, origin, v, R);
   const verEarly = await fac("verify", v, payload, rqEarly);
-  if (!verEarly.isValid) return paymentRequired(env, origin, "payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), R);
+  if (!verEarly.isValid) return challenge402("payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), true);
   R.validate(body); // validate input only after payment is accepted, and before charging
   const rq = rqEarly;
   const ver = verEarly;
@@ -5079,13 +5213,14 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
   const st = await fac("settle", v, payload, rq);
   const sresp = { success: !!st.success, transaction: st.transaction || "", network: st.network || rq.network, payer: st.payer || ver.payer };
-  if (!st.success) return paymentRequired(env, origin, "settlement failed: " + (st.errorReason || st.error || "unknown"), R);
+  if (!st.success) return challenge402("settlement failed: " + (st.errorReason || st.error || "unknown"), true);
   if (R.afterSettle) {
     await R.afterSettle(env, body, rep, sresp);
     await signReport(env, origin, R.kind, body, rep);
   }
   rep.billing = { paid: true, method: "x402", settlement: sresp };
   await bumpStat(env, "paid_reports");
+  recordTelemetry(env, ctx, req, { bucket: "paid", path: R.path });
   return J(rep, 200, { "PAYMENT-RESPONSE": b64(sresp), "X-PAYMENT-RESPONSE": b64(sresp) });
 }
 
@@ -5298,6 +5433,7 @@ async function mcp(env, req, origin, ctx) {
         const ck = extractCreditKey(req, a.txguard_key);
         const clean = (({ x402_payment, txguard_key, ...r }) => r)(a);
         if (!s2 && !s1 && !ck) {
+          recordTelemetry(env, ctx, req, { bucket: "402", path: R.path });
           const x402Challenge = {
             x402Version: 2,
             error: "Payment required to access this resource",
@@ -5323,7 +5459,7 @@ async function mcp(env, req, origin, ctx) {
             _meta: { "x402/payment-required": x402Challenge }
           });
         }
-        const r = await paid(env, origin, clean, s2, s1, R, req, ck);
+        const r = await paid(env, origin, clean, s2, s1, R, req, ck, ctx);
         out = await r.json();
         if (r.status === 402) {
           const x402Challenge = {
@@ -5881,9 +6017,10 @@ async function a2a(env, req, origin, ctx) {
       });
       a2aPaidSubmitted = !!(s2 || s1 || ck);
       if (!s2 && !s1 && !ck) {
+        recordTelemetry(env, ctx, req, { bucket: "402", path: R.path });
         out = makeA2aPaymentReq();
       } else {
-        const r = await paid(env, origin, clean, s2, s1, R, req, ck);
+        const r = await paid(env, origin, clean, s2, s1, R, req, ck, ctx);
         out = await r.json();
         a2aPaidHttpStatus = r.status;
         if (r.status === 402) {
@@ -5922,7 +6059,7 @@ export default {
     const url = new URL(req.url); const origin = url.origin; const p = url.pathname;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
-      if (p === "/mcp" && req.method === "POST") return await mcp(env, req, origin, ctx);
+      if (p === "/mcp" && req.method === "POST") { recordTelemetry(env, ctx, req, { bucket: "protocol", path: "/mcp" }); return await mcp(env, req, origin, ctx); }
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
       if (p === "/mcp" && req.method === "DELETE") return J({ error: "Method Not Allowed: this stateless Streamable HTTP MCP server does not maintain sessions to terminate.", endpoint: origin + "/mcp", version: VERSION }, 405, { Allow: "POST, OPTIONS" });
       // v2.25.0: the official A2A TCK JSON-RPC client uses the agent card interface URL as an httpx
@@ -5933,6 +6070,7 @@ export default {
         if (p === "/" && !(preview && preview.trim().startsWith("{") && /"jsonrpc"\s*:/.test(preview))) {
           return env.ASSETS.fetch(req);
         }
+        recordTelemetry(env, ctx, req, { bucket: "protocol", path: "/a2a" });
         const a2aReq = new Request(req.url, { method: "POST", headers: req.headers, body: preview });
         let res = await a2a(env, a2aReq, origin, ctx);
         let methodName = "";
@@ -5964,10 +6102,10 @@ export default {
       }
       if (p === "/a2a" && req.method === "GET") return J({ service: "TxGuard", version: VERSION, protocol: "A2A JSON-RPC 2.0", agentToolsVerify: "atc_T4U5EDmVPBTMgNxhDFdPOFx8N8W4mD14", endpoint: origin + "/a2a", agentCard: origin + "/.well-known/agent-card.json", methods: ["message/send", "SendMessage", "tasks/get", "GetTask", "tasks/list", "ListTasks", "tasks/cancel", "CancelTask", "agent/authenticatedExtendedCard", "GetExtendedAgentCard"], skills: ["wallet_guard", "batch_wallet_guard", "tx_verdict", "token_check", "typed_data_check", "x402_check", "address_check", "address_report", "tx_preflight", "token_verdict", "batch_token_verdict", "typed_data_report", "guard_report", "batch_guard_report", "x402_report", "pump_check", "address_screen", "safe_swap", "wallet_audit", "credit_pass"], docs: origin + "/docs" });
       if (p === "/.well-known/agent.json") { const r = await env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/json; charset=utf-8", ...CORS } }); }
-      if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await preflight(b, false)); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); return J(o); }
-      if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); return J(o); }
-      if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req); }
-      if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req); }
+      if (p === "/v1/verdict") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await preflight(b, false)); await signReport(env, origin, "tx-verdict", b, o); bg(ctx, countCheck(env, req, "tx", o.verdict, false)); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req, null, ctx); }
+      if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req, null, ctx); }
       if (p === "/compare") { const r = await env.ASSETS.fetch(new Request(origin + "/compare.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
@@ -5976,13 +6114,13 @@ export default {
       if (p === "/sdk/txguard.py") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.py")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/x-python; charset=utf-8", ...CORS } }); }
       if (p === "/skill.md" && (req.method === "GET" || req.method === "HEAD")) { const r = await env.ASSETS.fetch(new Request(origin + "/skill.md")); return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } }); }
       if (p === "/sdk/txguard.d.ts") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.d.ts")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/typescript; charset=utf-8", ...CORS } }); }
-      if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); return J(o); }
-      if (p === "/v1/x402-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.x402Report, req); }
-      if (p === "/v1/pump-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.pumpCheck, req); }
-      if (p === "/v1/address-screen") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.addressScreen, req); }
-      if (p === "/v1/safe-swap") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.safeSwap, req); }
-      if (p === "/v1/wallet-audit") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.walletAudit, req); }
-      if (p === "/v1/credit-pass") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.creditPass, req); }
+      if (p === "/v1/x402-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await x402Check(b); await signReport(env, origin, "x402-check", b, o); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/x402-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.x402Report, req, null, ctx); }
+      if (p === "/v1/pump-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.pumpCheck, req, null, ctx); }
+      if (p === "/v1/address-screen") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.addressScreen, req, null, ctx); }
+      if (p === "/v1/safe-swap") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.safeSwap, req, null, ctx); }
+      if (p === "/v1/wallet-audit") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.walletAudit, req, null, ctx); }
+      if (p === "/v1/credit-pass") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.creditPass, req, null, ctx); }
       if (p === "/v1/x402-quickstart") {
         const endpoints = Object.values(RES).map((r) => ({
           path: r.path,
@@ -6031,14 +6169,14 @@ export default {
         if (!rec) return J({ ok: false, error: "credit key not found or expired" }, 404);
         return J({ ok: true, keyPrefix: key.slice(0, 10) + "...", credits: rec.credits, totalPurchased: rec.totalPurchased || rec.credits, totalSpent: rec.totalSpent || 0, label: rec.label || null, createdAt: rec.createdAt || null, updatedAt: rec.updatedAt || null, expiresAt: rec.expiresAt || null, creditCosts: creditCostSchedule() });
       }
-      if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await typedDataCheck(b)); await signReport(env, origin, "typed-data-check", b, o); return J(o); }
-      if (p === "/v1/batch-guard-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchGuardReport, req); }
-      if (p === "/v1/batch-guard") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await batchWalletGuard(b); await signReport(env, origin, "batch-guard", b, o); return J(o); }
-      if (p === "/v1/guard") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await walletGuard(b, false)); await signReport(env, origin, "guard", b, o); return J(o); }
-      if (p === "/v1/guard-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.guardReport, req); }
-      if (p === "/v1/address-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.addressReport, req); }
-      if (p === "/v1/address-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await addressCheck(b); await signReport(env, origin, "address-check", b, o); return J(o); }
-      if (p === "/v1/typed-data-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.typedDataReport, req); }
+      if (p === "/v1/typed-data-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await typedDataCheck(b)); await signReport(env, origin, "typed-data-check", b, o); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/batch-guard-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchGuardReport, req, null, ctx); }
+      if (p === "/v1/batch-guard") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await batchWalletGuard(b); await signReport(env, origin, "batch-guard", b, o); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/guard") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = applyStrictPolicyEscalation(b, await walletGuard(b, false)); await signReport(env, origin, "guard", b, o); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/guard-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.guardReport, req, null, ctx); }
+      if (p === "/v1/address-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.addressReport, req, null, ctx); }
+      if (p === "/v1/address-check") { const b = req.method === "POST" ? await req.json().catch(() => { throw new Bad("body must be JSON"); }) : Object.fromEntries(url.searchParams); const o = await addressCheck(b); await signReport(env, origin, "address-check", b, o); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
+      if (p === "/v1/typed-data-report") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.typedDataReport, req, null, ctx); }
       if (p === "/verify") { const u = new URL(req.url); if (u.searchParams.get("format") === "json") return J(VERIFY_DOC); const r = await env.ASSETS.fetch(new Request(origin + "/verify.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/signer") return J({ signer: SIGNER_ADDRESS, scheme: "EIP-191 personal_sign", verify: origin + "/verify" });
       if (p === "/stats") { const st = await readStats(env); if (url.searchParams.get("format") === "html") return html("TxGuard stats", "<h1>TxGuard stats</h1><pre>" + esc(JSON.stringify(st, null, 1)) + "</pre>"); return J(st); }
@@ -6056,7 +6194,7 @@ export default {
       if (p === "/favicon.svg") { const r = await env.ASSETS.fetch(new Request(origin + "/favicon.svg")); return new Response(r.body, { status: r.status, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=86400", ...CORS } }); }
       if (p === "/v1/preflight") {
         const body = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams);
-        return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.preflight, req);
+        return await paid(env, origin, body, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.preflight, req, null, ctx);
       }
       if (p === "/badge.svg") {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="376" height="20" role="img" aria-label="TxGuard ${VERSION}: 14/14 benchmark | 12 EVM + Solana"><title>TxGuard ${VERSION}: 14/14 benchmark | 12 EVM + Solana</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="376" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="102" height="20" fill="#555"/><rect x="102" width="120" height="20" fill="#107850"/><rect x="222" width="154" height="20" fill="#0d5f40"/><rect width="376" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="51" y="14">TxGuard ${VERSION}</text><text x="162" y="14">14/14 benchmark</text><text x="299" y="14">12 EVM + Solana</text></g></svg>`;
@@ -6275,4 +6413,4 @@ export default {
   },
 };
 
-export { fetchContractSecurity, buildContractSecurity, buildRemediation, fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, parseChainParam, CHAINS, RES, ServiceUnavailable, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution, walletAudit, normWalletAudit, fetchGoPlusAddressSecurity, buildGoPlusAddressSecurity, creditCost, pumpCheck, normPumpCheck, addressScreen, normAddressScreen, safeSwap, normSafeSwap, runTokenVerdictParallel, runGuardReportParallel };
+export { fetchContractSecurity, buildContractSecurity, buildRemediation, fetchUsdPrices, buildUsdTelemetry, fetchMarketTelemetry, marketSignals, assertPublicHttpsUrl, preflight, parseEip1167Clone, hasSelfDestructOpcode, resolveChainName, parseChainParam, CHAINS, RES, ServiceUnavailable, parseEip7702Delegation, parseSafeMultiSend, parseErc7579Execution, walletAudit, normWalletAudit, fetchGoPlusAddressSecurity, buildGoPlusAddressSecurity, creditCost, pumpCheck, normPumpCheck, addressScreen, normAddressScreen, safeSwap, normSafeSwap, runTokenVerdictParallel, runGuardReportParallel, classifyClient, buildDeepReportTeaser };

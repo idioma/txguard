@@ -17,7 +17,7 @@ function makeEnv() {
 }
 const ctx = { waitUntil(p) { Promise.resolve(p).catch(() => {}); } };
 
-describe("v2.42.0 real-client x402, MCP Streamable HTTP & A2A compatibility fixes", () => {
+describe("v2.43.0 real-client x402, MCP Streamable HTTP & A2A compatibility fixes", () => {
   it("MCP tools/call unpaid challenges report exact price_usdc for $0.005, $0.015, $0.01 and $1.00 endpoints with synced resource metadata", async () => {
     const cases = [
       ["pump_check", { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, "0.005"],
