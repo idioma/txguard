@@ -14,7 +14,9 @@ export const CHAIN_ID_MAP = Object.freeze({
   8453: "base",
   42161: "arbitrum",
   43114: "avalanche",
+  324: "zksync",
   59144: "linea",
+  534352: "scroll",
 });
 
 export class TxGuardBlockedError extends Error {
@@ -91,6 +93,10 @@ export class TxGuardClient {
 
   getPricing() {
     return this._get("/v1/pricing");
+  }
+
+  getX402Quickstart() {
+    return this._get("/v1/x402-quickstart");
   }
 
   walletAudit({ address, chain = "base", chains, tokens, spenders, nftCollections }, opts = {}) {
@@ -202,11 +208,11 @@ export class TxGuardClient {
         type: "function",
         function: {
           name: "txguard_guard",
-          description: "Free signed pre-sign Agent Wallet Policy Guard (10 EVM chains + Solana). Simulates unsigned tx, checks approvals & policy, returns ALLOW/WARN/BLOCK.",
+          description: "Free signed pre-sign Agent Wallet Policy Guard (12 EVM chains + Solana). Simulates unsigned tx, checks approvals & policy, returns ALLOW/WARN/BLOCK.",
           parameters: {
             type: "object",
             properties: {
-              chain: { type: "string", description: "Chain name (base, ethereum, arbitrum, optimism, polygon, bsc, avalanche, gnosis, linea, unichain, solana)." },
+              chain: { type: "string", description: "Chain name (base, ethereum, arbitrum, optimism, polygon, bsc, avalanche, gnosis, linea, unichain, scroll, zksync, solana)." },
               from: { type: "string", description: "Sender wallet address." },
               to: { type: "string", description: "Target contract or recipient address." },
               data: { type: "string", description: "Hex calldata (default 0x)." },
@@ -222,7 +228,7 @@ export class TxGuardClient {
         type: "function",
         function: {
           name: "txguard_token_check",
-          description: "Free signed token honeypot & sell-tax check (10 EVM chains + Solana). Simulates buy/sell round-trip.",
+          description: "Free signed token honeypot & sell-tax check (12 EVM chains + Solana). Simulates buy/sell round-trip.",
           parameters: {
             type: "object",
             properties: {

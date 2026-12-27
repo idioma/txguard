@@ -148,3 +148,15 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 ## Agent Skills (skills.sh) & Chain Parameters
 - Install skills: npx skills add idioma/txguard (skills.sh.json, skills/, adapters/)
 - All endpoints accept `chain` (e.g. `base`, `ethereum`, `solana`), numeric `chainId` (e.g. `1`, `8453`, `42161`), or CAIP-2 (`eip155:1`, `eip155:8453`, `solana:mainnet`). Unknown chain/chainId returns HTTP 400.
+
+## v2.41.0 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
+- Chains (13): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114), gnosis (100), linea (59144), unichain (130), scroll (534352), zksync (324), and solana.
+- Machine-readable x402 integration manifest: GET https://txguard.aiutino-sfida.workers.dev/v1/x402-quickstart
+- Paid x402 endpoints on Base USDC (eip155:8453):
+  - $0.005 fast-path: POST /v1/pump-check, POST /v1/address-screen
+  - $0.01 forensic: POST /v1/preflight, POST /v1/token-verdict, POST /v1/address-report, POST /v1/typed-data-report, POST /v1/guard-report, POST /v1/x402-report
+  - $0.015 atomic swap: POST /v1/safe-swap
+  - $0.03 batch: POST /v1/batch-token-verdict, POST /v1/batch-guard-report
+  - $0.05 wallet hygiene: POST /v1/wallet-audit
+  - $1.00 prepaid Credit Pass: POST /v1/credit-pass (150 credits = $0.0067/ea, 33% off; authenticate with X-TxGuard-Key header)
+- Optional strict policy mode: pass policy: "strict" (or preset: "strict") to escalate BLUR_BLIND_BULK_ROOT and EIP7702_UNVERIFIED_DELEGATION from WARN to BLOCK.

@@ -28,7 +28,9 @@ CHAIN_ID_MAP: Dict[int, str] = {
     8453: "base",
     42161: "arbitrum",
     43114: "avalanche",
+    324: "zksync",
     59144: "linea",
+    534352: "scroll",
 }
 
 
@@ -96,6 +98,9 @@ class TxGuardClient:
 
     def get_pricing(self) -> Dict[str, Any]:
         return self._get("/v1/pricing")
+
+    def get_x402_quickstart(self) -> Dict[str, Any]:
+        return self._get("/v1/x402-quickstart")
 
     def credit_balance(self, api_key: Optional[str] = None) -> Dict[str, Any]:
         key = api_key or self.api_key

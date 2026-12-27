@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.40.0";
+const VERSION = "2.41.0";
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
   base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
@@ -2984,20 +2984,49 @@ function attachRiskScore(report) {
   return report;
 }
 const X402_UPGRADES = {
-  "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
-  "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "eip191_signed_receipt", "usd_value_at_risk_telemetry"] },
-  "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "eip191_signed_receipt", "contract_security_audit"] },
-  "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "eip191_signed_receipt"] },
-  "typed-data-check": { path: "/v1/typed-data-report", mcpTool: "typed_data_report", priceUsdc: "0.01", includes: ["spender_bytecode_and_proxy", "verifying_contract_proxy_and_token_metadata", "eip191_signed_receipt"] },
-  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "eip191_signed_receipt", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"] },
-  "x402-check": { path: "/v1/x402-report", mcpTool: "x402_report", priceUsdc: "0.01", includes: ["live_payto_onchain_inspection", "official_usdc_asset_verification", "bazaar_discovery_compliance_audit", "live_https_402_probe", "eip191_signed_receipt"] },
-  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "eip191_signed_receipt", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"] },
+  "tx-verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "forensic_eip191_attestation", "usd_value_at_risk_telemetry"], omittedInFreeTier: ["assetChanges", "approvals", "sellBackTests", "reasons", "usdTelemetry"] },
+  "verdict": { path: "/v1/preflight", mcpTool: "tx_preflight", priceUsdc: "0.01", includes: ["full_asset_deltas", "approval_details", "sell_back_honeypot_test", "human_reasons", "forensic_eip191_attestation", "usd_value_at_risk_telemetry"], omittedInFreeTier: ["assetChanges", "approvals", "sellBackTests", "reasons", "usdTelemetry"] },
+  "token-check": { path: "/v1/token-verdict", mcpTool: "token_verdict", priceUsdc: "0.01", includes: ["buy_sell_simulation_amounts", "round_trip_loss_pct", "contract_risk_details", "human_reasons", "forensic_eip191_attestation", "contract_security_audit"], omittedInFreeTier: ["buy", "sell", "roundTripLossPct", "contractSecurity", "reasons"] },
+  "address-check": { path: "/v1/address-report", mcpTool: "address_report", priceUsdc: "0.01", includes: ["erc20_metadata", "owner_and_paused_state", "proxy_implementation", "bytecode_capabilities", "forensic_eip191_attestation"], omittedInFreeTier: ["forensics", "governance", "erc20", "nativeBalance", "txCount", "reasons"] },
+  "typed-data-check": { path: "/v1/typed-data-report", mcpTool: "typed_data_report", priceUsdc: "0.01", includes: ["spender_bytecode_and_proxy", "verifying_contract_proxy_and_token_metadata", "forensic_eip191_attestation"], omittedInFreeTier: ["spenderForensics", "verifyingContractForensics", "reasons"] },
+  "guard": { path: "/v1/guard-report", mcpTool: "guard_report", priceUsdc: "0.01", includes: ["full_tx_simulation", "full_token_honeypot_report", "policy_audit_trail", "forensic_eip191_attestation", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"], omittedInFreeTier: ["tx.assetChanges", "tx.approvals", "token.simulation", "usdTelemetry", "remediation", "reasons"] },
+  "x402-check": { path: "/v1/x402-report", mcpTool: "x402_report", priceUsdc: "0.01", includes: ["live_payto_onchain_inspection", "official_usdc_asset_verification", "bazaar_discovery_compliance_audit", "live_https_402_probe", "forensic_eip191_attestation"], omittedInFreeTier: ["payToForensics", "bazaarCompliance", "liveProbe", "reasons"] },
+  "batch-guard": { path: "/v1/batch-guard-report", mcpTool: "batch_guard_report", priceUsdc: "0.03", includes: ["per_tx_full_simulations", "per_tx_token_reports", "aggregate_policy_audit", "forensic_eip191_attestation", "usd_value_at_risk_telemetry", "actionable_remediation_calldata"], omittedInFreeTier: ["items[].tx", "items[].token", "usdTelemetry", "remediation", "reasons"] },
 };
 function attachUpgradeHint(origin, kind, report) {
   if (!report || typeof report !== "object" || report.upgrade) return report;
   const u = X402_UPGRADES[kind];
   if (!u) return report;
-  report.upgrade = { protocol: "x402", method: "POST", endpoint: origin + u.path, mcpTool: u.mcpTool, priceUsdc: u.priceUsdc, network: "eip155:8453", asset: USDC_BASE, header: "PAYMENT-SIGNATURE", guarantee: "Charged only after the report is produced; failures are not charged.", includes: u.includes };
+  const risky = report.verdict === "WARN" || report.verdict === "BLOCK";
+  const whyUpgrade = risky
+    ? "Risk detected (" + report.verdict + "): upgrade to get exact USD-at-risk, human reasons, decoded call/spender forensics, and actionable remediation calldata — charged only after the report succeeds."
+    : "Optional forensic audit trail: upgrade for full simulation amounts, USD telemetry, contract forensics, and full-report EIP-191 attestation.";
+  report.upgrade = {
+    protocol: "x402",
+    method: "POST",
+    endpoint: origin + u.path,
+    mcpTool: u.mcpTool,
+    priceUsdc: u.priceUsdc,
+    network: "eip155:8453",
+    asset: USDC_BASE,
+    header: "PAYMENT-SIGNATURE",
+    recommended: risky,
+    whyUpgrade,
+    omittedInFreeTier: u.omittedInFreeTier,
+    guarantee: "Charged only after the report is produced; failures are not charged.",
+    includes: u.includes,
+    prepaidAlternative: {
+      endpoint: origin + "/v1/credit-pass",
+      priceUsdc: "1.00",
+      credits: CREDIT_PASS_CREDITS,
+      effectivePricePerCreditUsdc: (1 / CREDIT_PASS_CREDITS).toFixed(4),
+      discountPct: Math.round((1 - 100 / CREDIT_PASS_CREDITS) * 100),
+      authHeader: "X-TxGuard-Key",
+      note: "Pay once via x402; skip per-call EIP-3009 signing.",
+    },
+    guideUrl: origin + "/x402-guide",
+    quickstartUrl: origin + "/v1/x402-quickstart",
+  };
   return report;
 }
 // v2.40.0: optional strict policy escalation. Default policy keeps these WARN (zero false positives);
@@ -4915,9 +4944,28 @@ const RES = {
   walletAudit: { path: "/v1/wallet-audit", price: WALLET_AUDIT_PRICE, priceLabel: "0.05 USDC on Base", credits: 5, descr: WALLET_AUDIT_DESCR, schema: WALLET_AUDIT_INPUT, example: WALLET_AUDIT_EXAMPLE, free: "POST /v1/address-check returns the free address verdict", validate: (b) => normWalletAudit(b), run: (b) => walletAudit(b), kind: "wallet-audit", tags: ["security", "wallet-audit", "approvals", "revoke", "eip-7702"], outputExample: { kind: "wallet-audit", verdict: "WARN", riskScore: 30, riskLevel: "MEDIUM", recommendedAction: "REVIEW_AND_REVOKE_UNUSED", summary: { totalExposureUsd: 1250, atRiskUsd: 500, activeApprovalsCount: 2, revokeActionsCount: 1 } } },
   creditPass: { path: "/v1/credit-pass", price: CREDIT_PASS_PRICE, priceLabel: "1.00 USDC on Base", noCredits: true, descr: CREDIT_PASS_DESCR, schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE, free: "GET /v1/credit-balance checks remaining credits for an existing txg_... key", validate: (b) => normCreditPass(b), run: async (b, env) => { if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable"); const n = normCreditPass(b); if (n.existingKey) { const cur = await loadCreditPass(env, n.existingKey); if (!cur) throw new Bad("existingKey not found or expired"); } return { kind: "credit-pass", creditsAdded: CREDIT_PASS_CREDITS, ttlDays: 90, label: n.label }; }, afterSettle: async (env, b, rep, sresp) => { const n = normCreditPass(b); const now = new Date(); const exp = new Date(now.getTime() + CREDIT_PASS_TTL * 1000).toISOString(); const existing = n.existingKey ? await loadCreditPass(env, n.existingKey) : null; const apiKey = existing ? n.existingKey : newCreditKey(); const rec = existing ? { ...existing, credits: existing.credits + CREDIT_PASS_CREDITS, totalPurchased: (existing.totalPurchased || 0) + CREDIT_PASS_CREDITS, updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || existing.lastSettlementTx || "", label: n.label || existing.label || null } : { credits: CREDIT_PASS_CREDITS, totalPurchased: CREDIT_PASS_CREDITS, totalSpent: 0, payer: sresp.payer || null, createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || "", label: n.label }; await saveCreditPass(env, apiKey, rec); await bumpStat(env, "credit_passes_issued"); Object.assign(rep, { ok: true, apiKey, toppedUp: !!existing, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, expiresAt: rec.expiresAt, header: "X-TxGuard-Key: " + apiKey, balanceEndpoint: "GET /v1/credit-balance", creditCosts: creditCostSchedule() }); }, kind: "credit-pass", tags: ["billing", "api-key", "credits", "prepaid", "x402"], outputExample: { kind: "credit-pass", ok: true, apiKey: "txg_...", credits: 150, creditsAdded: 150, expiresAt: "2027-03-26T00:00:00.000Z" } },
 };
-function shortDescr(s, max = 180) {
-  const str = String(s || "");
-  return str.length <= max ? str : str.slice(0, max - 3) + "...";
+const SHORT_DESCRS = {
+  "/v1/preflight": "Pre-sign tx firewall ($0.01 USDC): live EVM/Solana simulation, asset deltas, USD-at-risk & sell-back test.",
+  "/v1/token-verdict": "Token honeypot report ($0.01 USDC): live buy+sell simulation, tax %, GoPlus audit & EIP-191 attestation.",
+  "/v1/batch-token-verdict": "Batch token honeypot report ($0.03 USDC): screen 1-5 EVM/Solana tokens in parallel with sell-back tests.",
+  "/v1/address-report": "Address & contract forensics ($0.01 USDC): bytecode, proxy, owner/paused state, GoPlus risk & tx count.",
+  "/v1/typed-data-report": "EIP-712 signature forensics ($0.01 USDC): Permit/Permit2/Seaport/EIP-3009 spender & proxy inspection.",
+  "/v1/guard-report": "One-shot Agent Wallet Policy Guard ($0.01 USDC): tx + token + policy + USD-at-risk + remediation calldata.",
+  "/v1/batch-guard-report": "Batch Transaction Bundle Policy Guard ($0.03 USDC): simulate & audit 1-5 unsigned txs in one signed report.",
+  "/v1/x402-report": "x402 merchant audit ($0.01 USDC): live payTo forensics, official USDC check & Bazaar compliance report.",
+  "/v1/pump-check": "Fast memecoin honeypot & rug-pull check ($0.005 USDC): exit-liquidity, sell tax & mint/freeze flags.",
+  "/v1/address-screen": "Fast address risk screen ($0.005 USDC): sanctions, drainer, phishing, mixer & bytecode red flags.",
+  "/v1/safe-swap": "Atomic safe swap builder ($0.015 USDC): KyberSwap best quote + TxGuard pre-sign check + ready calldata.",
+  "/v1/wallet-audit": "EVM wallet hygiene & approval audit ($0.05 USDC): active exposures, EIP-7702 status & revoke calldata.",
+  "/v1/credit-pass": "Prepaid TxGuard Credit Pass ($1.00 USDC): 150 credits ($0.0067/ea, 33% off) via X-TxGuard-Key header.",
+};
+function shortDescr(s, max = 180, path = null) {
+  if (path && SHORT_DESCRS[path] && SHORT_DESCRS[path].length <= max) return SHORT_DESCRS[path];
+  const str = String(s || "").trim();
+  if (str.length <= max) return str;
+  const cut = str.slice(0, max - 3);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > Math.floor(max * 0.6) ? cut.slice(0, sp) : cut).replace(/[.,;:\-\s]+$/, "") + "...";
 }
 function slimExample(ex) {
   if (!ex || typeof ex !== "object") return ex;
@@ -4945,7 +4993,7 @@ function reqs(env, origin, v, R = RES.preflight) {
   const amt = R.price || PRICE;
   if (v === 2) return { scheme: "exact", network: "eip155:8453", amount: amt, asset: USDC_BASE, payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } };
   const cs = compactSchema(R.schema);
-  return { scheme: "exact", network: "base", maxAmountRequired: amt, resource: origin + R.path, description: shortDescr(R.descr, 110), mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
+  return { scheme: "exact", network: "base", maxAmountRequired: amt, resource: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
     outputSchema: { input: { type: "http", method: "POST", bodyType: "json", bodyFields: cs.properties || {} }, output: { verdict: "ALLOW|WARN|BLOCK", riskScore: "0-100", reasons: "string[]", attestation: "EIP-191" } }, extra: { name: "USD Coin", version: "2" } };
 }
 // Bazaar discovery schema describes the extension's info object (input/output), not the bare request body.
@@ -4976,7 +5024,7 @@ function compactSchema(s, depth = 0) {
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const ex = slimExample(R.example);
   const outEx = slimOutputExample(R.outputExample || { verdict: "WARN", riskScore: 80 });
-  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: shortDescr(R.descr, 110), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
+  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: ex }, output: { type: "json", example: outEx } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
@@ -5122,7 +5170,7 @@ function openapi(origin) {
         post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", tags: ["A2A"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 A2A Task or error", ANY_OBJ) } }
       },
       "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (21 tools: 7 free verdicts + 13 paid x402 endpoints + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
-      "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
+      "/v1/x402-quickstart": { get: { operationId: "x402Quickstart", summary: "Machine-readable x402 integration manifest, all 13 paid endpoints, EIP-3009 Base USDC params, Credit Pass info and code snippets", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("x402 quickstart manifest", ANY_OBJ) } } }, "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
     }
   };
 }
@@ -5933,6 +5981,47 @@ export default {
       if (p === "/v1/safe-swap") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.safeSwap, req); }
       if (p === "/v1/wallet-audit") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.walletAudit, req); }
       if (p === "/v1/credit-pass") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.creditPass, req); }
+      if (p === "/v1/x402-quickstart") {
+        const endpoints = Object.values(RES).map((r) => ({
+          path: r.path,
+          url: origin + r.path,
+          method: "POST",
+          priceUsdc: (Number(r.price || PRICE) / 1e6).toFixed(r.price === "5000" || r.price === "15000" ? 3 : 2),
+          priceAtomic: String(r.price || PRICE),
+          credits: r.noCredits ? null : (r.credits || 1),
+          description: shortDescr(r.descr, 110, r.path),
+          freeAlternative: r.free || null,
+          exampleBody: slimExample(r.example),
+        }));
+        return J({
+          service: "TxGuard " + VERSION,
+          protocol: "x402",
+          versionsSupported: ["v2 (PAYMENT-SIGNATURE header)", "v1 (X-PAYMENT header)"],
+          network: "eip155:8453",
+          asset: USDC_BASE,
+          assetDomain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
+          payTo: env.PAY_TO,
+          facilitator: FACILITATOR,
+          guarantee: "Verify -> Simulate -> Settle. If the simulation fails or errors, your payment is NEVER settled.",
+          creditPass: {
+            endpoint: origin + "/v1/credit-pass",
+            priceUsdc: "1.00",
+            credits: CREDIT_PASS_CREDITS,
+            effectivePricePerCreditUsdc: (1 / CREDIT_PASS_CREDITS).toFixed(4),
+            discountPct: Math.round((1 - 100 / CREDIT_PASS_CREDITS) * 100),
+            authHeader: "X-TxGuard-Key",
+            balanceEndpoint: origin + "/v1/credit-balance",
+          },
+          endpoints,
+          snippets: {
+            x402FetchTs: "import { wrapFetchWithPayment } from '@x402/fetch';\nconst paidFetch = wrapFetchWithPayment(fetch, client);\nconst res = await paidFetch('" + origin + "/v1/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'base', from: '0x...', to: '0x...', data: '0x...' }) });",
+            creditPassCurl: "curl -s -X POST " + origin + "/v1/preflight -H 'content-type: application/json' -H 'X-TxGuard-Key: txg_...' -d '{\"chain\":\"base\",\"from\":\"0x...\",\"to\":\"0x...\",\"data\":\"0x...\"}'",
+            mcpHttp: "claude mcp add --transport http txguard " + origin + "/mcp",
+            mcpPaymentParam: "Pass _meta['x402/payment'] (x402-MCP standard) or arguments.txguard_key ('txg_...') to any paid MCP tool.",
+          },
+          docs: { guide: origin + "/x402-guide", llmsTxt: origin + "/llms.txt", openApi: origin + "/openapi.json", wellKnownX402: origin + "/.well-known/x402" },
+        });
+      }
       if (p === "/v1/credit-balance") {
         const key = extractCreditKey(req, url.searchParams.get("key"));
         if (!key) return J({ ok: false, error: "Provide X-TxGuard-Key header, Authorization: Bearer txg_..., or ?key=txg_..." }, 401);

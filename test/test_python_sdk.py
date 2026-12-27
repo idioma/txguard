@@ -47,7 +47,7 @@ class PythonSdkV227Tests(unittest.TestCase):
             (ROOT / "sdk" / "txguard.py").read_text(encoding="utf-8"),
             (ROOT / "public" / "sdk" / "txguard.py").read_text(encoding="utf-8"),
         )
-        self.assertEqual(len(CHAIN_ID_MAP), 10)
+        self.assertEqual(len(CHAIN_ID_MAP), 12)
 
     def test_guard_account_allows_and_uses_paid_guard_report(self):
         calls = []
