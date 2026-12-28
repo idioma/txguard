@@ -5123,7 +5123,7 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
     assert.equal(card.version, "2.47.0");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
-    assert.equal(card.skills.length, 20);
+    assert.equal(card.skills.length, 21);
     for (const id of ["address_report", "guard_report", "batch_guard_report"]) {
       assert.ok(ids.has(id), "missing skill " + id);
     }

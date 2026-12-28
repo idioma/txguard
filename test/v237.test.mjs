@@ -23,7 +23,7 @@ async function req(p, init = {}) {
   return worker.fetch(new Request("https://txguard.aiutino-sfida.workers.dev" + p, init), ENV, { waitUntil() {} });
 }
 
-describe("v2.38.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 13 paid endpoints", () => {
+describe("v2.38.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 14 paid endpoints", () => {
   it("every RES entry has tags.length <= 5", () => {
     const entries = Object.values(RES);
     assert.equal(entries.length, 14);
@@ -215,11 +215,11 @@ describe("v2.38.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BL
     }
   });
 
-  it("agent-card.json reflects 13 paid endpoints ($0.005-$1.00) and skills.sh.json + adapters exist", () => {
+  it("agent-card.json reflects 14 paid endpoints ($0.005-$1.00) and skills.sh.json + adapters exist", () => {
     const card = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/.well-known/agent-card.json"), "utf8"));
     assert.equal(card.version, "2.47.0");
-    assert.ok(card.capabilities.extensions[0].description.includes("13 paid x402 endpoints"));
-    assert.ok(card.capabilities.extensions[2].description.includes("13 paid x402 endpoints"));
+    assert.ok(card.capabilities.extensions[0].description.includes("14 paid x402 endpoints"));
+    assert.ok(card.capabilities.extensions[2].description.includes("14 paid x402 endpoints"));
 
     const skills = JSON.parse(fs.readFileSync(path.join(process.cwd(), "skills.sh.json"), "utf8"));
     assert.equal(skills.skills.length, 3);

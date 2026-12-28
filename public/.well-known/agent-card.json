@@ -12,7 +12,7 @@
     "extensions": [
       {
         "uri": "https://github.com/google-a2a/a2a-x402/v0.1",
-        "description": "Supports x402 USDC micropayments on Base (eip155:8453) for 13 paid x402 endpoints ($0.005-$1.00 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
+        "description": "Supports x402 USDC micropayments on Base (eip155:8453) for 14 paid x402 endpoints ($0.005-$1.00 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
         "required": false
       },
       {
@@ -22,7 +22,7 @@
       },
       {
         "uri": "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1",
-        "description": "Legacy alias of the A2A x402 Payments Extension v0.1. Supports x402 USDC micropayments on Base (eip155:8453) for 13 paid x402 endpoints ($0.005-$1.00 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
+        "description": "Legacy alias of the A2A x402 Payments Extension v0.1. Supports x402 USDC micropayments on Base (eip155:8453) for 14 paid x402 endpoints ($0.005-$1.00 USDC, pay-after-success). Payment: retry message/send with message.taskId set to the input-required task id and message.metadata['x402.payment.payload'] = signed x402 PaymentPayload (or include the payload with the original data part). Success returns status.state completed with x402.payment.status payment-completed and x402.payment.receipts.",
         "required": false
       }
     ]
@@ -265,6 +265,22 @@
         "simulation",
         "swaprail",
         "x402"
+      ]
+    },
+    {
+      "id": "starter_pass",
+      "name": "Starter Credit Pass (0.10 USDC x402 = 12 credits)",
+      "description": "Mint or top up a prepaid X-TxGuard-Key Starter Credit Pass (POST /v1/starter-pass, $0.10 USDC on Base = 12 credits, 90-day TTL; compatible with legacy x402-fetch v1 default maxValue).",
+      "tags": [
+        "x402",
+        "credits",
+        "prepaid",
+        "starter",
+        "api-key",
+        "security"
+      ],
+      "examples": [
+        "Buy a 12-credit TxGuard Starter Pass for $0.10 USDC on Base"
       ]
     },
     {
