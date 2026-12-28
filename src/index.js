@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.46.0";
+const VERSION = "2.47.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -4185,6 +4185,8 @@ async function withRemediation(kind, body, p) {
 const WALLET_AUDIT_PRICE = "50000"; // 0.05 USDC (6 decimals)
 const CREDIT_PASS_PRICE = "1000000"; // 1.00 USDC (6 decimals)
 const CREDIT_PASS_CREDITS = 150;
+const STARTER_PASS_PRICE = "100000"; // 0.10 USDC (6 decimals; fits legacy x402-fetch v1 default maxValue)
+const STARTER_PASS_CREDITS = 12;
 const CREDIT_PASS_TTL = 7776000; // 90 days in seconds
 const CREDIT_KEY_RE = /^txg_[0-9a-f]{32}$/;
 const GOPLUS_ADDR_TIMEOUT_MS = 3500;
@@ -4321,6 +4323,7 @@ const CREDIT_PASS_INPUT = {
 };
 const CREDIT_PASS_EXAMPLE = { label: "my-defi-agent" };
 const CREDIT_PASS_DESCR = "Prepaid TxGuard Credit Pass: pay 1.00 USDC once via x402 on Base to receive a bearer API key (txg_...) loaded with 150 credits (90-day TTL, 33% bulk discount). Pass X-TxGuard-Key or Authorization: Bearer txg_... on any paid /v1/* endpoint for zero per-call x402 signing latency (1 credit per $0.01 report, 3 per batch, 5 per wallet-audit).";
+const STARTER_PASS_DESCR = "Starter TxGuard Credit Pass: pay 0.10 USDC once via x402 on Base to receive a bearer API key (txg_...) loaded with 12 credits (90-day TTL, $0.0083/credit, 17% off). Fits legacy x402-fetch v1 default maxValue (0.10 USDC) with zero extra config. Pass existingKey to top up an active key.";
 
 function creditCost(R) {
   if (!R) return 1;
@@ -5192,6 +5195,7 @@ const RES = {
   safeSwap: { path: "/v1/safe-swap", price: SAFE_SWAP_PRICE, priceLabel: "0.015 USDC on Base", credits: 2, descr: SAFE_SWAP_DESCR, schema: SAFE_SWAP_INPUT, example: SAFE_SWAP_EXAMPLE, free: "POST /v1/token-check checks tokenOut safety free; SwapRail /v1/quote is free", validate: (b) => normSafeSwap(b), run: (b, env) => safeSwap(b, env), kind: "safe-swap", tags: ["defi", "swap", "security", "honeypot", "swaprail"], outputExample: { kind: "safe-swap", verdict: "ALLOW", riskScore: 10, feeBps: 15, quote: { amountOut: "30000000", router: "0x..." }, unsignedTx: { to: "0x...", data: "0x...", value: "10000000000000000" } } },
   walletAudit: { path: "/v1/wallet-audit", price: WALLET_AUDIT_PRICE, priceLabel: "0.05 USDC on Base", credits: 5, descr: WALLET_AUDIT_DESCR, schema: WALLET_AUDIT_INPUT, example: WALLET_AUDIT_EXAMPLE, free: "POST /v1/address-check returns the free address verdict", validate: (b) => normWalletAudit(b), run: (b) => walletAudit(b), kind: "wallet-audit", tags: ["security", "wallet-audit", "approvals", "revoke", "eip-7702"], outputExample: { kind: "wallet-audit", verdict: "WARN", riskScore: 30, riskLevel: "MEDIUM", recommendedAction: "REVIEW_AND_REVOKE_UNUSED", summary: { totalExposureUsd: 1250, atRiskUsd: 500, activeApprovalsCount: 2, revokeActionsCount: 1 } } },
   creditPass: { path: "/v1/credit-pass", price: CREDIT_PASS_PRICE, priceLabel: "1.00 USDC on Base", noCredits: true, descr: CREDIT_PASS_DESCR, schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE, free: "GET /v1/credit-balance checks remaining credits for an existing txg_... key", validate: (b) => normCreditPass(b), run: async (b, env) => { if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable"); if (!(await kvWritable(env))) throw new ServiceUnavailable("Credit Pass storage is temporarily unavailable (storage write failed), so the payment was NOT settled. Use per-call x402 payment instead, or retry later."); const n = normCreditPass(b); if (n.existingKey) { const cur = await loadCreditPass(env, n.existingKey); if (!cur) throw new Bad("existingKey not found or expired"); } return { kind: "credit-pass", creditsAdded: CREDIT_PASS_CREDITS, ttlDays: 90, label: n.label }; }, afterSettle: async (env, b, rep, sresp) => { const n = normCreditPass(b); const now = new Date(); const exp = new Date(now.getTime() + CREDIT_PASS_TTL * 1000).toISOString(); const existing = n.existingKey ? await loadCreditPass(env, n.existingKey) : null; const apiKey = existing ? n.existingKey : newCreditKey(); const rec = existing ? { ...existing, credits: existing.credits + CREDIT_PASS_CREDITS, totalPurchased: (existing.totalPurchased || 0) + CREDIT_PASS_CREDITS, updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || existing.lastSettlementTx || "", label: n.label || existing.label || null } : { credits: CREDIT_PASS_CREDITS, totalPurchased: CREDIT_PASS_CREDITS, totalSpent: 0, payer: sresp.payer || null, createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || "", label: n.label }; try { await saveCreditPass(env, apiKey, rec); } catch (e) { Object.assign(rep, { ok: false, apiKey: null, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, settlement: sresp, storageError: String(e?.message || e), note: "Payment settled, but the Credit Pass key could not be stored. Keep settlement.transaction as proof of purchase." }); return; } await bumpStat(env, "credit_passes_issued"); Object.assign(rep, { ok: true, apiKey, toppedUp: !!existing, credits: rec.credits, creditsAdded: CREDIT_PASS_CREDITS, expiresAt: rec.expiresAt, header: "X-TxGuard-Key: " + apiKey, balanceEndpoint: "GET /v1/credit-balance", creditCosts: creditCostSchedule() }); }, kind: "credit-pass", tags: ["billing", "api-key", "credits", "prepaid", "x402"], outputExample: { kind: "credit-pass", ok: true, apiKey: "txg_...", credits: 150, creditsAdded: 150, expiresAt: "2027-03-26T00:00:00.000Z" } },
+  starterPass: { path: "/v1/starter-pass", price: STARTER_PASS_PRICE, priceLabel: "0.10 USDC on Base", noCredits: true, descr: STARTER_PASS_DESCR, schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE, free: "GET /v1/credit-balance checks remaining credits for an existing txg_... key", validate: (b) => normCreditPass(b), run: async (b, env) => { if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable"); if (!(await kvWritable(env))) throw new ServiceUnavailable("Credit Pass storage is temporarily unavailable (storage write failed), so the payment was NOT settled. Use per-call x402 payment instead, or retry later."); const n = normCreditPass(b); if (n.existingKey) { const cur = await loadCreditPass(env, n.existingKey); if (!cur) throw new Bad("existingKey not found or expired"); } return { kind: "credit-pass", tier: "starter", creditsAdded: STARTER_PASS_CREDITS, ttlDays: 90, label: n.label }; }, afterSettle: async (env, b, rep, sresp) => { const n = normCreditPass(b); const now = new Date(); const exp = new Date(now.getTime() + CREDIT_PASS_TTL * 1000).toISOString(); const existing = n.existingKey ? await loadCreditPass(env, n.existingKey) : null; const apiKey = existing ? n.existingKey : newCreditKey(); const rec = existing ? { ...existing, credits: existing.credits + STARTER_PASS_CREDITS, totalPurchased: (existing.totalPurchased || 0) + STARTER_PASS_CREDITS, updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || existing.lastSettlementTx || "", label: n.label || existing.label || null } : { credits: STARTER_PASS_CREDITS, totalPurchased: STARTER_PASS_CREDITS, totalSpent: 0, payer: sresp.payer || null, createdAt: now.toISOString(), updatedAt: now.toISOString(), expiresAt: exp, lastSettlementTx: sresp.transaction || "", label: n.label }; try { await saveCreditPass(env, apiKey, rec); } catch (e) { Object.assign(rep, { ok: false, apiKey: null, credits: rec.credits, creditsAdded: STARTER_PASS_CREDITS, settlement: sresp, storageError: String(e?.message || e), note: "Payment settled, but the Credit Pass key could not be stored. Keep settlement.transaction as proof of purchase." }); return; } await bumpStat(env, "credit_passes_issued"); Object.assign(rep, { ok: true, tier: "starter", apiKey, toppedUp: !!existing, credits: rec.credits, creditsAdded: STARTER_PASS_CREDITS, expiresAt: rec.expiresAt, header: "X-TxGuard-Key: " + apiKey, balanceEndpoint: "GET /v1/credit-balance", creditCosts: creditCostSchedule() }); }, kind: "credit-pass", tags: ["billing", "api-key", "credits", "prepaid", "x402"], outputExample: { kind: "credit-pass", ok: true, apiKey: "txg_...", credits: 12, creditsAdded: 12, expiresAt: "2027-03-26T00:00:00.000Z" } },
 };
 const SHORT_DESCRS = {
   "/v1/preflight": "Pre-sign tx firewall ($0.01 USDC): live EVM/Solana simulation, asset deltas, USD-at-risk & sell-back test.",
@@ -5207,6 +5211,7 @@ const SHORT_DESCRS = {
   "/v1/safe-swap": "Atomic safe swap builder ($0.015 USDC): KyberSwap best quote + TxGuard pre-sign check + ready calldata.",
   "/v1/wallet-audit": "EVM wallet hygiene & approval audit ($0.05 USDC): active exposures, EIP-7702 status & revoke calldata.",
   "/v1/credit-pass": "Prepaid TxGuard Credit Pass ($1.00 USDC): 150 credits ($0.0067/ea, 33% off) via X-TxGuard-Key header.",
+  "/v1/starter-pass": "Starter TxGuard Credit Pass ($0.10 USDC): 12 credits ($0.0083/ea, 17% off) via X-TxGuard-Key.",
 };
 function shortDescr(s, max = 180, path = null) {
   if (path && SHORT_DESCRS[path] && SHORT_DESCRS[path].length <= max) return SHORT_DESCRS[path];
@@ -5277,6 +5282,7 @@ function paymentRequired(env, origin, err, R = RES.preflight) {
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: ex }, output: { type: "json", example: outEx } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
+  if (R === RES.creditPass) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 12 credits).";
   body402.paymentRequired = pr2; // v2.22.0: full x402 v2 PaymentRequired mirrored in the JSON body
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", "PAYMENT-REQUIRED": b64(pr2), ...CORS } });
 }
@@ -5353,6 +5359,7 @@ function openapi(origin) {
   const pay03 = { protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount: "0.030000" }, network: "eip155:8453", asset: USDC_BASE };
   const pay05 = { protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount: "0.050000" }, network: "eip155:8453", asset: USDC_BASE };
   const pay100 = { protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount: "1.000000" }, network: "eip155:8453", asset: USDC_BASE };
+  const pay010 = { price: "0.10", currency: "USDC", network: "eip155:8453", protocol: "x402", amount: STARTER_PASS_PRICE, asset: USDC_BASE, settledAfterCompute: true };
   const VERDICT_OUT = {
     type: "object",
     properties: {
@@ -5412,6 +5419,7 @@ function openapi(origin) {
       "/v1/safe-swap": { post: { operationId: "safeSwap", summary: "Atomic tokenOut honeypot/sell-tax screen + SwapRail best-price calldata (0.15% non-custodial fee) + eth_simulateV1 preflight in ONE call; omits unsignedTx if BLOCK (0.015 USDC / 2 credits)", tags: ["Paid x402"], security: [{ x402: [] }, { creditKey: [] }], requestBody: { required: true, content: { "application/json": { schema: SAFE_SWAP_INPUT, example: SAFE_SWAP_EXAMPLE } } }, "x-payment-info": pay015, responses: { "200": JSON_OUT("Signed safe swap quote, preflight & unsignedTx (omitted on BLOCK)", REPORT_OUT), "400": { description: "invalid swap params" }, "402": { description: "Payment required (x402 or X-TxGuard-Key)" } } } },
       "/v1/wallet-audit": { post: { operationId: "walletAudit", summary: "Comprehensive pre-operation EVM wallet hygiene & exposure audit with EIP-7702 check, token balances, active/unlimited approvals, GoPlus risk signals & ready-to-sign revoke calldata (0.05 USDC / 5 credits)", tags: ["Paid x402"], security: [{ x402: [] }, { creditKey: [] }], requestBody: { required: true, content: { "application/json": { schema: WALLET_AUDIT_INPUT, example: WALLET_AUDIT_EXAMPLE } } }, "x-payment-info": pay05, responses: { "200": JSON_OUT("Signed EVM wallet hygiene & exposure audit", REPORT_OUT), "400": { description: "invalid wallet address or chain" }, "402": { description: "Payment required (x402 or X-TxGuard-Key)" } } } },
       "/v1/credit-pass": { post: { operationId: "creditPass", summary: "Purchase or top up a prepaid TxGuard Credit Pass API key: 1.00 USDC via x402 on Base = 150 credits (90-day TTL, zero per-call x402 signing latency)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: false, content: { "application/json": { schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE } } }, "x-payment-info": pay100, responses: { "200": { description: "Issued or topped-up txg_... API key with 150 credits" }, "402": { description: "Payment required (1.00 USDC x402 on Base)" } } } },
+      "/v1/starter-pass": { post: { operationId: "starterPass", summary: "Purchase or top up a Starter TxGuard Credit Pass API key: 0.10 USDC via x402 on Base = 12 credits (90-day TTL, 17% off, fits legacy x402-fetch v1 default maxValue)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: false, content: { "application/json": { schema: CREDIT_PASS_INPUT, example: CREDIT_PASS_EXAMPLE } } }, "x-payment-info": pay010, responses: { "200": { description: "Issued or topped-up txg_... API key with 12 credits" }, "402": { description: "Payment required (0.10 USDC x402 on Base)" } } } },
       "/v1/credit-balance": { get: { operationId: "creditBalance", summary: "Check remaining credits and expiration for a prepaid TxGuard Credit Pass key (free)", tags: ["Free"], security: [{ creditKey: [] }], responses: { "200": { description: "Current credit balance & cost schedule" }, "401": { description: "Missing X-TxGuard-Key header or ?key parameter" }, "404": { description: "Key not found or expired" } } } },
       "/v1/batch-guard-report": { post: { operationId: "batchWalletGuardReport", summary: "Full signed Transaction Bundle Policy Guard forensic report (1–5 txs in parallel, 0.03 USDC, x402)", tags: ["Paid x402"], security: [{ x402: [] }], requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT, example: BATCH_GUARD_EXAMPLE } } }, "x-payment-info": pay03, responses: { "200": JSON_OUT("Forensic bundle policy report", REPORT_OUT), "402": { description: "Payment required (x402)" } } } },
       "/v1/batch-guard": { post: { operationId: "batchWalletGuard", summary: "Free signed Transaction Bundle Policy Guard (1–5 txs in parallel): evaluates multi-step DeFi bundles against custom policy presets and returns strictest verdict, max riskScore, blockedIndex, and EIP-191 signature", tags: ["Free"], security: [], requestBody: { required: true, content: { "application/json": { schema: BATCH_GUARD_INPUT } } }, responses: { "200": JSON_OUT("Signed bundle policy verdict", VERDICT_OUT), "400": { description: "invalid input" } } } },
@@ -6258,6 +6266,7 @@ export default {
       if (p === "/v1/safe-swap") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.safeSwap, req, null, ctx); }
       if (p === "/v1/wallet-audit") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.walletAudit, req, null, ctx); }
       if (p === "/v1/credit-pass") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.creditPass, req, null, ctx); }
+      if (p === "/v1/starter-pass") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.starterPass, req, null, ctx); }
       if (p === "/v1/x402-quickstart") {
         const endpoints = Object.values(RES).map((r) => ({
           path: r.path,
@@ -6288,6 +6297,8 @@ export default {
             discountPct: Math.round((1 - 100 / CREDIT_PASS_CREDITS) * 100),
             authHeader: "X-TxGuard-Key",
             balanceEndpoint: origin + "/v1/credit-balance",
+            starterTier: { endpoint: origin + "/v1/starter-pass", priceUsdc: "0.10", credits: STARTER_PASS_CREDITS, effectivePricePerCreditUsdc: (0.1 / STARTER_PASS_CREDITS).toFixed(4), discountPct: Math.round((1 - 10 / STARTER_PASS_CREDITS) * 100), x402FetchV1Compatible: true },
+            x402FetchV1MaxValueNote: "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg for /v1/credit-pass, or use /v1/starter-pass ($0.10).",
           },
           endpoints,
           snippets: {
@@ -6343,7 +6354,7 @@ export default {
       }
       if (p === "/health") return J({ ok: true, version: VERSION });
       if (p === "/.well-known/x402" || p === "/.well-known/x402.json") {
-        const allRes = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report, RES.pumpCheck, RES.addressScreen, RES.safeSwap, RES.walletAudit, RES.creditPass];
+        const allRes = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report, RES.pumpCheck, RES.addressScreen, RES.safeSwap, RES.walletAudit, RES.creditPass, RES.starterPass];
         // v2.22.0: additive x402 v2 manifest compatibility (x402Version + top-level accepts[] and per-endpoint accepts[])
         // for crawlers such as Saylor Agent Bazaar; all pre-existing fields are unchanged.
         const acceptsV2 = allRes.map((R) => ({ ...reqs(env, origin, 2, R), resource: origin + R.path, description: R.descr, mimeType: "application/json" }));
@@ -6387,7 +6398,7 @@ export default {
               output: { verdict: "ALLOW|WARN|BLOCK", riskScore: "integer 0-100", riskLevel: "LOW|MEDIUM|HIGH|CRITICAL", recommendedAction: "PROCEED|REVIEW_BEFORE_SIGNING|REJECT_DO_NOT_SIGN", reasons: "string[]", attestation: "EIP-191 signed receipt" },
             },
           })),
-          instructions: "13 x402 paid endpoints on Base USDC (verify -> compute -> settle), from $0.005 fast screens (/v1/pump-check, /v1/address-screen) and $0.015 atomic /v1/safe-swap to $0.05 /v1/wallet-audit and $1.00 /v1/credit-pass (150 credits via X-TxGuard-Key). Free signed verdicts at /v1/verdict, /v1/token-check, /v1/guard, /v1/batch-guard, /v1/typed-data-check, /v1/x402-check, /v1/address-check. Docs: " + origin + "/docs",
+          instructions: "14 x402 paid endpoints on Base USDC (verify -> compute -> settle), from $0.005 fast screens (/v1/pump-check, /v1/address-screen) and $0.015 atomic /v1/safe-swap to $0.05 /v1/wallet-audit, $0.10 /v1/starter-pass (12 credits, x402-fetch v1 compatible), and $1.00 /v1/credit-pass (150 credits via X-TxGuard-Key). Free signed verdicts at /v1/verdict, /v1/token-check, /v1/guard, /v1/batch-guard, /v1/typed-data-check, /v1/x402-check, /v1/address-check. Docs: " + origin + "/docs",
         });
       }
       if (p === "/openapi.json") return J(openapi(origin));
@@ -6511,6 +6522,8 @@ export default {
             header: "X-TxGuard-Key: txg_...",
             bearerSupported: true,
             creditCosts: creditCostSchedule(),
+            starterTier: { endpoint: origin + "/v1/starter-pass", priceUsdc: "0.10", creditsIssued: STARTER_PASS_CREDITS, ttlDays: 90, effectivePricePerCreditUsdc: "0.0083", discountPct: 17, x402FetchV1Compatible: true },
+            x402FetchV1Hint: "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg for /v1/credit-pass, or use /v1/starter-pass ($0.10).",
           },
           paidEndpoints: allPaid.map((R) => ({
             method: "POST",
@@ -6526,7 +6539,7 @@ export default {
         });
       }
       if (p === "/v1/info") {
-        const allPaid = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report, RES.pumpCheck, RES.addressScreen, RES.safeSwap, RES.walletAudit, RES.creditPass];
+        const allPaid = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report, RES.pumpCheck, RES.addressScreen, RES.safeSwap, RES.walletAudit, RES.creditPass, RES.starterPass];
         return J({
           name: "TxGuard",
           version: VERSION,

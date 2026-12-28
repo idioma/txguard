@@ -26,7 +26,7 @@ async function req(p, init = {}) {
 describe("v2.38.0 P0 #1: Strict x402 v2 resource.tags <= 5 across ALL 13 paid endpoints", () => {
   it("every RES entry has tags.length <= 5", () => {
     const entries = Object.values(RES);
-    assert.equal(entries.length, 13);
+    assert.equal(entries.length, 14);
     for (const R of entries) {
       assert.ok(Array.isArray(R.tags), R.path + " missing tags");
       assert.ok(R.tags.length <= 5, R.path + " has " + R.tags.length + " tags (must be <= 5)");
@@ -217,7 +217,7 @@ describe("v2.38.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BL
 
   it("agent-card.json reflects 13 paid endpoints ($0.005-$1.00) and skills.sh.json + adapters exist", () => {
     const card = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/.well-known/agent-card.json"), "utf8"));
-    assert.equal(card.version, "2.46.0");
+    assert.equal(card.version, "2.47.0");
     assert.ok(card.capabilities.extensions[0].description.includes("13 paid x402 endpoints"));
     assert.ok(card.capabilities.extensions[2].description.includes("13 paid x402 endpoints"));
 

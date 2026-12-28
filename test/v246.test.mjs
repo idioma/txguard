@@ -6,12 +6,12 @@ async function wk() {
   const r = await worker.fetch(new Request(ORIGIN + "/.well-known/x402"), { PAY_TO: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60" }, { waitUntil() {} });
   return r.json();
 }
-test("v2.46.0 /.well-known/x402 keeps 13 URL strings and adds 13 origin-attestation objects", async () => {
+test("v2.47.0 /.well-known/x402 keeps 13 URL strings and adds 13 origin-attestation objects", async () => {
   const j = await wk();
   const urls = j.resources.filter((x) => typeof x === "string");
   const objs = j.resources.filter((x) => x && typeof x === "object");
-  assert.equal(urls.length, 13);
-  assert.equal(objs.length, 13);
+  assert.equal(urls.length, 14);
+  assert.equal(objs.length, 14);
   assert.deepEqual(j.resourceUrls, urls);
   for (const o of objs) {
     assert.ok(urls.includes(o.url), o.url);

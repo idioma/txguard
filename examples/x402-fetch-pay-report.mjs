@@ -16,6 +16,8 @@ const BASE = process.env.TXGUARD_URL || "https://txguard.aiutino-sfida.workers.d
 export const SAMPLE_BODIES = {
   "/v1/preflight": { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b30000000000000000000000000000000000000000000000000000000000000001", value: "0" },
   "/v1/token-verdict": { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+  "/v1/starter-pass": { label: "my-agent" }, // $0.10 USDC = 12 credits (works with legacy x402-fetch v1 default maxValue)
+  "/v1/credit-pass": { label: "my-agent" }, // $1.00 USDC = 150 credits (legacy x402-fetch v1: pass BigInt(1_000_000) as 3rd arg maxValue)
   "/v1/pump-check": { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
   "/v1/guard-report": { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b30000000000000000000000000000000000000000000000000000000000000001", value: "0" },
 };
