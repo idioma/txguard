@@ -1,4 +1,4 @@
-// v2.44.0: KV write-quota protection — batched telemetry (one key, flushed at most once/min) and
+// v2.45.0: KV write-quota protection — batched telemetry (one key, flushed at most once/min) and
 // Credit Pass refuses BEFORE settlement when KV cannot store the key.
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ function makeEnv({ failWrites = false } = {}) {
 }
 const fakeSig = () => Buffer.from(JSON.stringify({ x402Version: 2, scheme: "exact", network: "eip155:8453", payload: { authorization: { from: TEST_WALLET } } })).toString("base64");
 
-describe("v2.44.0 KV write quota protection", () => {
+describe("v2.45.0 KV write quota protection", () => {
   it("telemetry aggregates into a single KV key and counts 402 challenges", async () => {
     const env = makeEnv();
     for (let i = 0; i < 3; i++) {
@@ -82,8 +82,8 @@ describe("v2.44.0 KV write quota protection", () => {
     assert.equal(j.credits, 150);
   });
 
-  it("/health reports 2.44.0", async () => {
+  it("/health reports 2.45.0", async () => {
     const r = await worker.fetch(new Request(ORIGIN + "/health"), makeEnv(), ctx);
-    assert.equal((await r.json()).version, "2.44.0");
+    assert.equal((await r.json()).version, "2.45.0");
   });
 });

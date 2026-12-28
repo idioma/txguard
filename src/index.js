@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.44.0";
+const VERSION = "2.45.0";
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
@@ -3138,12 +3138,62 @@ const VERIFY_DOC = { scheme: "EIP-191 personal_sign", signer: SIGNER_ADDRESS, si
   steps: ["Take attestation.message exactly as returned (it starts with 'TxGuard attestation v1\\n').", "Recover the signer: ethers.verifyMessage(attestation.message, attestation.signature) or viem recoverMessageAddress({ message, signature }).", "Check the recovered address equals " + SIGNER_ADDRESS + " and attestation.signer.", "Recompute reportHash = sha256 of the canonical JSON (keys sorted recursively, no whitespace) of the response WITHOUT the 'attestation' and 'billing' fields; it must equal attestation.reportHash.", "inputHash = sha256 of the canonical JSON of the request body you sent (for GET, the query parameters as an object)."],
   messageFormat: "TxGuard attestation v1\\n + canonical JSON of {issuer,kind,chain,chainId,blockNumber,verdict,reasonCodes,inputHash,reportHash,issuedAt}", canonicalJson: "JSON with object keys sorted recursively, no whitespace, UTF-8" };
 
+// ---------- v2.45.0: D1 storage for counters, telemetry, per-IP de-dup and Credit Pass records ----------
+// The Cloudflare Free plan caps KV writes at 1,000/day per account (shared with other workers). The quota was
+// exhausted on 2026-12-27 and again on 2026-12-28, which froze /stats counters (KV error 10048). D1 free tier allows
+// far more writes, so aggregate counters and Credit Pass records now live in D1 (binding TXGUARD_DB). KV is still read
+// as the historical baseline and used as fallback when D1 is not bound or fails. De-dup keys are truncated IP hashes, as before.
+let d1InitPromise = null;
+function d1Ready(env) {
+  if (!env?.TXGUARD_DB) return Promise.resolve(false);
+  if (!d1InitPromise) {
+    d1InitPromise = env.TXGUARD_DB.batch([
+      env.TXGUARD_DB.prepare("CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, v INTEGER NOT NULL)"),
+      env.TXGUARD_DB.prepare("CREATE TABLE IF NOT EXISTS docs (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER)"),
+    ]).then(() => true).catch(() => { d1InitPromise = null; return false; });
+  }
+  return d1InitPromise;
+}
+async function d1BumpMany(env, entries) {
+  if (!(await d1Ready(env))) return false;
+  const stmts = Object.entries(entries).filter(([, v]) => Number(v)).map(([k, v]) => env.TXGUARD_DB.prepare("INSERT INTO counters (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = v + excluded.v").bind(k, Number(v)));
+  if (!stmts.length) return true;
+  try { await env.TXGUARD_DB.batch(stmts); return true; } catch { return false; }
+}
+async function d1ReadCounters(env) {
+  if (!(await d1Ready(env))) return {};
+  try { const r = await env.TXGUARD_DB.prepare("SELECT k, v FROM counters").all(); const o = {}; for (const row of r.results || []) o[row.k] = Number(row.v) || 0; return o; } catch { return {}; }
+}
+async function d1DocGet(env, k) {
+  if (!(await d1Ready(env))) throw new Error("D1 unavailable");
+  const row = await env.TXGUARD_DB.prepare("SELECT v, exp FROM docs WHERE k = ?").bind(k).first();
+  if (!row) return null;
+  if (row.exp && Number(row.exp) * 1000 <= Date.now()) return null;
+  return row.v;
+}
+async function d1DocPut(env, k, v, ttlSec) {
+  if (!(await d1Ready(env))) throw new Error("D1 unavailable");
+  const exp = ttlSec ? Math.floor(Date.now() / 1000) + Math.max(60, Math.floor(ttlSec)) : null;
+  await env.TXGUARD_DB.prepare("INSERT INTO docs (k, v, exp) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp").bind(k, String(v), exp).run();
+}
+
 // ---------- stats (real counters only; free endpoints from the same IP are counted at most once per minute) ----------
-async function bumpStat(env, key) { if (!env.TXGUARD_KV) return; try { const k = "c:" + key; const n = Number((await env.TXGUARD_KV.get(k)) || 0); await env.TXGUARD_KV.put(k, String(n + 1)); } catch {} }
+async function bumpStat(env, key) { if (env.TXGUARD_DB && (await d1BumpMany(env, { ["c:" + key]: 1 }))) return; if (!env.TXGUARD_KV) return; try { const k = "c:" + key; const n = Number((await env.TXGUARD_KV.get(k)) || 0); await env.TXGUARD_KV.put(k, String(n + 1)); } catch {} }
 const bg = (ctx, p) => { if (ctx && ctx.waitUntil) ctx.waitUntil(Promise.resolve(p).catch(() => {})); else return p; };
 async function countCheck(env, req, kind, verdict, paid) {
   try {
-    if (!paid) { const ip = req.headers.get("cf-connecting-ip") || "?"; const rl = "rl:" + (await sha256hex(ip)).slice(2, 18); if (env.TXGUARD_KV && (await env.TXGUARD_KV.get(rl))) return; if (env.TXGUARD_KV) await env.TXGUARD_KV.put(rl, "1", { expirationTtl: 60 }); }
+    if (!paid) {
+      const ip = req.headers.get("cf-connecting-ip") || "?"; const rl = "rl:" + (await sha256hex(ip)).slice(2, 18);
+      let deduped = false;
+      if (env.TXGUARD_DB) {
+        try { if (await d1DocGet(env, rl)) return; await d1DocPut(env, rl, "1", 60); deduped = true; } catch { deduped = false; }
+      }
+      if (!deduped && env.TXGUARD_KV) {
+        // KV de-dup is best effort: a failed KV write (quota) must not stop the counter itself.
+        try { if (await env.TXGUARD_KV.get(rl)) return; } catch {}
+        try { await env.TXGUARD_KV.put(rl, "1", { expirationTtl: 60 }); } catch {}
+      }
+    }
     await bumpStat(env, kind + ":" + verdict); await bumpStat(env, paid ? "paid_reports" : "free_checks");
   } catch {}
 }
@@ -3163,7 +3213,7 @@ function classifyClient(req, path = "") {
   if (/mozilla\/5\.0/i.test(ua) && /(chrome|safari|firefox|edg|opera)/i.test(ua)) return "browser";
   return "other";
 }
-// v2.44.0: v2.43.0 telemetry wrote 2-3 separate KV keys per request (endpoint, client family, totals).
+// v2.45.0: v2.43.0 telemetry wrote 2-3 separate KV keys per request (endpoint, client family, totals).
 // On the Workers Free plan KV allows 1,000 writes/day, and the quota was exhausted on 2026-12-27 (KV error 10048),
 // which also blocks writes needed to store prepaid Credit Pass keys. Telemetry now keeps all aggregate counters
 // in ONE JSON key and writes it at most once per TELEMETRY_FLUSH_MS per isolate (in-memory buffer), and stops
@@ -3175,11 +3225,14 @@ async function readTelemetryBlob(env) {
   try { const raw = await env.TXGUARD_KV.get(TELEMETRY_KEY); const o = raw ? JSON.parse(raw) : {}; return o && typeof o === "object" ? o : {}; } catch { return {}; }
 }
 async function flushTelemetry(env) {
-  if (!telemetryBuf.dirty || telemetryBuf.disabled || !env?.TXGUARD_KV) return;
+  if (!telemetryBuf.dirty || telemetryBuf.disabled || (!env?.TXGUARD_KV && !env?.TXGUARD_DB)) return;
   if (telemetryBuf.flushing) return telemetryBuf.flushing;
   telemetryBuf.flushing = (async () => {
     const pending = telemetryBuf.counts; telemetryBuf.counts = {}; telemetryBuf.dirty = false;
     try {
+      const entries = {}; for (const [k, v] of Object.entries(pending)) entries["c:" + k] = v;
+      if (env.TXGUARD_DB && (await d1BumpMany(env, entries))) { telemetryBuf.lastFlush = Date.now(); return; }
+      if (!env.TXGUARD_KV) throw new Error("no telemetry storage");
       const blob = await readTelemetryBlob(env);
       for (const [k, v] of Object.entries(pending)) blob[k] = Number(blob[k] || 0) + v;
       await env.TXGUARD_KV.put(TELEMETRY_KEY, JSON.stringify(blob));
@@ -3191,7 +3244,7 @@ async function flushTelemetry(env) {
   return telemetryBuf.flushing;
 }
 function recordTelemetry(env, ctx, req, opts) {
-  if (!env?.TXGUARD_KV || !opts?.bucket || !opts?.path || telemetryBuf.disabled) return;
+  if ((!env?.TXGUARD_KV && !env?.TXGUARD_DB) || !opts?.bucket || !opts?.path || telemetryBuf.disabled) return;
   const inc = (k) => { telemetryBuf.counts[k] = (telemetryBuf.counts[k] || 0) + 1; };
   inc(opts.bucket + ":" + opts.path);
   inc("ua:" + classifyClient(req, opts.path));
@@ -3217,6 +3270,7 @@ async function readStats(env) {
   const out = {};
   keys.forEach((k, i) => { out[k] = vals[i]; });
   if (env?.TXGUARD_KV) { const blob = await readTelemetryBlob(env); for (const k of keys) if (blob[k]) out[k] += Number(blob[k]) || 0; }
+  if (env?.TXGUARD_DB) { const d1 = await d1ReadCounters(env); for (const k of keys) if (d1["c:" + k]) out[k] += Number(d1["c:" + k]) || 0; }
   const byFree = {}; for (const p of FREE_STAT_PATHS) byFree[p] = out["free:" + p];
   const by402 = {}; const byPaid = {}; for (const p of paidPaths) { by402[p] = out["402:" + p]; byPaid[p] = out["paid:" + p]; }
   const byProto = {}; for (const p of PROTO_STAT_PATHS) byProto[p] = out["protocol:" + p];
@@ -4266,7 +4320,9 @@ function newCreditKey() {
 }
 const creditKvKey = (k) => "cred:" + k;
 async function loadCreditPass(env, key) {
-  if (!env?.TXGUARD_KV || !CREDIT_KEY_RE.test(key)) return null;
+  if ((!env?.TXGUARD_KV && !env?.TXGUARD_DB) || !CREDIT_KEY_RE.test(key)) return null;
+  if (env?.TXGUARD_DB) { try { const raw = await d1DocGet(env, creditKvKey(key)); if (raw) { const rec = JSON.parse(raw); if (rec && typeof rec === "object" && typeof rec.credits === "number" && !(rec.expiresAt && Date.parse(rec.expiresAt) <= Date.now())) return rec; } } catch {} }
+  if (!env?.TXGUARD_KV) return null;
   try {
     const raw = await env.TXGUARD_KV.get(creditKvKey(key));
     if (!raw) return null;
@@ -4276,12 +4332,17 @@ async function loadCreditPass(env, key) {
     return rec;
   } catch { return null; }
 }
-// v2.44.0: probe whether KV accepts writes (the Free plan caps KV writes at 1,000/day; error 10048 when exhausted).
+// v2.45.0: probe whether KV accepts writes (the Free plan caps KV writes at 1,000/day; error 10048 when exhausted).
 async function kvWritable(env) {
+  if (env?.TXGUARD_DB) { try { await d1DocPut(env, "probe:credit-write", String(Date.now()), 60); return true; } catch {} }
   if (!env?.TXGUARD_KV) return false;
   try { await env.TXGUARD_KV.put("probe:credit-write", String(Date.now()), { expirationTtl: 60 }); return true; } catch { return false; }
 }
 async function saveCreditPass(env, key, rec) {
+  if (env?.TXGUARD_DB) {
+    const rem = rec.expiresAt ? Math.max(60, Math.floor((Date.parse(rec.expiresAt) - Date.now()) / 1000)) : CREDIT_PASS_TTL;
+    try { await d1DocPut(env, creditKvKey(key), JSON.stringify(rec), rem); return; } catch (e) { if (!env?.TXGUARD_KV) throw e; }
+  }
   if (!env?.TXGUARD_KV) throw new Error("Credit storage (TXGUARD_KV) is unavailable");
   const remSec = rec.expiresAt ? Math.max(60, Math.floor((Date.parse(rec.expiresAt) - Date.now()) / 1000)) : CREDIT_PASS_TTL;
   await env.TXGUARD_KV.put(creditKvKey(key), JSON.stringify(rec), { expirationTtl: remSec });
@@ -5226,7 +5287,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
     rec.credits -= cost;
     rec.totalSpent = (rec.totalSpent || 0) + cost;
     rec.updatedAt = new Date().toISOString();
-    // v2.44.0: if the debit cannot be persisted (KV write quota exhausted), do not hand out an undebited paid report.
+    // v2.45.0: if the debit cannot be persisted (KV write quota exhausted), do not hand out an undebited paid report.
     try { await saveCreditPass(env, creditKey, rec); } catch { return J({ error: "Credit balance could not be updated (credit storage write failed). No credits were deducted. Retry later or pay per call via x402.", charged: false }, 503, { "retry-after": "3600" }); }
     rep.billing = { paid: true, method: "credit-pass", keyPrefix: creditKey.slice(0, 10) + "...", creditsCharged: cost, creditsRemaining: rec.credits, expiresAt: rec.expiresAt };
     await bumpStat(env, "paid_reports");

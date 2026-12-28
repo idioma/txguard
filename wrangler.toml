@@ -14,3 +14,8 @@ PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
 [[kv_namespaces]]
 binding = "TXGUARD_KV"
 id = "e4d8c9b72a68489b8597943e92ba7be1"
+
+[[d1_databases]]
+binding = "TXGUARD_DB"
+database_name = "txguard-counters"
+database_id = "c29386c9-8033-4058-8731-5ca8029e7a31"
