@@ -57,7 +57,7 @@ const okSimFetch = async (url, init) => {
 test("v2.38.0: /v1/info advertises 12 EVM chains + Solana including scroll (534352) and zksync (324)", async () => {
   const r = await call("/v1/info");
   assert.equal(r.status, 200);
-  assert.equal(r.json.version, "2.45.1");
+  assert.equal(r.json.version, "2.46.0");
   assert.ok(r.json.chains.includes("scroll"), "scroll in chains");
   assert.ok(r.json.chains.includes("zksync"), "zksync in chains");
   assert.equal(r.json.chains.length, 13);

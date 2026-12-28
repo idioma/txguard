@@ -146,7 +146,7 @@ describe("v2.22.0 /.well-known/x402 manifest v2 compatibility", () => {
       assert.equal(j.network, "base");
       assert.equal(j.networkId, "eip155:8453");
       assert.equal(j.facilitator, "https://facilitator.payai.network");
-      assert.equal(j.resources.length, 13);
+      assert.equal(j.resources.filter((x) => typeof x === "string").length, 13);
       assert.ok(j.verifiedDirectories?.x402scan && j.verifiedDirectories?.handora);
       assert.equal(j.endpoints[0].outputSchema.input.type, "http");
     });

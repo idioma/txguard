@@ -45,7 +45,7 @@ describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.equal(res.status, 200);
     const rpc = await res.json();
     const card = rpc.result;
-    assert.equal(card.version, "2.45.1");
+    assert.equal(card.version, "2.46.0");
     assert.ok(!card.description.includes("14 tools"), "stale 14 tools still present");
     assert.match(card.description, /21 tools/);
     assert.match(card.description, /13 paid x402 v2 endpoints/);
@@ -76,17 +76,17 @@ describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
   });
 
   it("metadata files (/docs, /llms.txt, /skill.md, README.md, server-card.json, server.json, package.json, pyproject.toml) are synced to 2.43.0", () => {
-    assert.match(readText("public/docs.html"), /TxGuard 2\.45\.1/);
+    assert.match(readText("public/docs.html"), /TxGuard 2\.46\.0/);
     assert.match(readText("public/docs.html"), /21 MCP tools/);
-    assert.match(readText("public/llms.txt"), /v2\.45\.1/);
+    assert.match(readText("public/llms.txt"), /v2\.46\.0/);
     assert.match(readText("public/skill.md"), /21 MCP tools/);
-    assert.match(readText("public/skill.md"), /v2\.45\.1/);
-    assert.match(readText("README.md"), /TxGuard 2\.45\.1/);
-    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.45.1");
+    assert.match(readText("public/skill.md"), /v2\.46\.0/);
+    assert.match(readText("README.md"), /TxGuard 2\.46\.0/);
+    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.46.0");
     const sj = JSON.parse(readText("server.json"));
-    assert.equal(sj.version, "2.45.1");
+    assert.equal(sj.version, "2.46.0");
     assert.match(sj.description, /12 EVM \+ Solana/);
-    assert.equal(JSON.parse(readText("package.json")).version, "2.45.1");
-    assert.match(readText("pyproject.toml"), /version = "2.45.1"/);
+    assert.equal(JSON.parse(readText("package.json")).version, "2.46.0");
+    assert.match(readText("pyproject.toml"), /version = "2.46.0"/);
   });
 });

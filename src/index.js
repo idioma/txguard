@@ -5,7 +5,17 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.45.1";
+const VERSION = "2.46.0";
+// Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
+// Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
+const UV_LISTED_DESCR = {
+  "/v1/preflight": "TxGuard pre-sign transaction firewall: simulates the exact unsigned transaction on live chain state and returns a signed ALLOW/WARN/BLOCK verdict with reason codes (dangerous approvals, honeypots, hidden taxes). 6 EVM chains. Charged only after the result is computed.",
+  "/v1/token-verdict": "TxGuard token verdict: simulates a buy and sell-back to detect honeypots and hidden taxes on 6 EVM chains, plus Solana mint/freeze authority and Token-2022 extension checks. Signed ALLOW/WARN/BLOCK report. Charged only after the result is computed.",
+};
+const UV_LISTED_META = {
+  "/v1/preflight": ["security", "preflight", "transaction-simulation", "evm", "approvals"],
+  "/v1/token-verdict": ["security", "token-verdict", "honeypot", "token-risk", "sell-simulation"],
+};
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
@@ -6358,7 +6368,11 @@ export default {
             agent402: "https://agent402.tools/api/index?seller=txguard.aiutino-sfida.workers.dev",
             index402: "https://402index.io",
           },
-          resources: allRes.map((R) => origin + R.path),
+          // v2.46.0: URL strings first (existing clients/tests), then origin-attestation objects in the crawler
+          // format (url, accepts, description, metadata). Bazaars such as Ultravioleta DAO read the objects in
+          // `resources` to mark a self-registered listing `origin-attested`; bare URL strings are skipped by them.
+          resources: [...allRes.map((R) => origin + R.path), ...allRes.map((R, i) => ({ url: origin + R.path, type: "http", description: UV_LISTED_DESCR[R.path] || shortDescr(R.descr, 110, R.path), accepts: [{ scheme: "exact", network: "eip155:8453", asset: USDC_BASE, amount: String(R.price || PRICE), payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } }], metadata: { category: "security", provider: "TxGuard", tags: (UV_LISTED_META[R.path] || R.tags || []).slice(0, 5) } }))],
+          resourceUrls: allRes.map((R) => origin + R.path),
           endpoints: allRes.map((R, i) => ({
             resource: origin + R.path,
             url: origin + R.path,
