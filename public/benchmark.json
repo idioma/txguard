@@ -165,7 +165,7 @@
     },
     {
       "feature": "Median latency on this benchmark (free endpoints, from our server)",
-      "txguard": "2678 ms",
+      "txguard": "94 ms",
       "token_verdict": "~5.3-5.8 s for the 3 paid calls"
     }
   ],
