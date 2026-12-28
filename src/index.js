@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.45.0";
+const VERSION = "2.45.1";
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
@@ -3787,25 +3787,38 @@ const ENRICH_CACHE_TTL_SEC = 60;
 const enrichCacheByKv = new WeakMap();
 async function cachedEnrich(env, cacheKey, fn) {
   const kv = env?.TXGUARD_KV;
-  if (!kv) return await fn();
-  let memMap = enrichCacheByKv.get(kv);
-  if (!memMap) { memMap = new Map(); enrichCacheByKv.set(kv, memMap); }
+  const db = env?.TXGUARD_DB;
+  if (!kv && !db) return await fn();
+  const memKey = kv || db;
+  let memMap = enrichCacheByKv.get(memKey);
+  if (!memMap) { memMap = new Map(); enrichCacheByKv.set(memKey, memMap); }
   const now = Date.now();
   const mem = memMap.get(cacheKey);
   if (mem && now - mem.at < ENRICH_CACHE_TTL_MS) return mem.val;
-  try {
-    const raw = await kv.get("enr:" + cacheKey);
-    if (raw) {
-      const val = JSON.parse(raw);
-      memMap.set(cacheKey, { at: now, val });
-      return val;
-    }
-  } catch {}
+  // v2.45.1: shared cache lives in D1 when bound, so cache fills no longer consume the KV daily write quota.
+  if (db) {
+    try {
+      const raw = await d1DocGet(env, "enr:" + cacheKey);
+      if (raw) { const val = JSON.parse(raw); memMap.set(cacheKey, { at: now, val }); return val; }
+    } catch {}
+  }
+  if (kv) {
+    try {
+      const raw = await kv.get("enr:" + cacheKey);
+      if (raw) {
+        const val = JSON.parse(raw);
+        memMap.set(cacheKey, { at: now, val });
+        return val;
+      }
+    } catch {}
+  }
   const val = await fn();
   if (val !== null && val !== undefined) {
     memMap.set(cacheKey, { at: now, val });
     if (memMap.size > 1500) memMap.clear();
-    try { await kv.put("enr:" + cacheKey, JSON.stringify(val), { expirationTtl: ENRICH_CACHE_TTL_SEC }); } catch {}
+    let stored = false;
+    if (db) { try { await d1DocPut(env, "enr:" + cacheKey, JSON.stringify(val), ENRICH_CACHE_TTL_SEC); stored = true; } catch {} }
+    if (!stored && kv) { try { await kv.put("enr:" + cacheKey, JSON.stringify(val), { expirationTtl: ENRICH_CACHE_TTL_SEC }); } catch {} }
   }
   return val;
 }
@@ -5622,12 +5635,19 @@ function a2aMemGet(id) {
 async function a2aStoreTask(env, task) {
   if (!task || typeof task.id !== "string") return;
   a2aMemSet(task.id, task);
+  // v2.45.1: persist A2A tasks in D1 when bound (KV writes fail while the daily KV quota is exhausted).
+  if (env && env.TXGUARD_DB) {
+    try { await d1DocPut(env, a2aTaskKey(task.id), JSON.stringify(task), A2A_TASK_TTL); return; } catch {}
+  }
   if (env && env.TXGUARD_KV) {
     try { await env.TXGUARD_KV.put(a2aTaskKey(task.id), JSON.stringify(task), { expirationTtl: A2A_TASK_TTL }); } catch {}
   }
 }
 async function a2aLoadTask(env, id) {
   if (typeof id !== "string" || !id || id.length > 200) return null;
+  if (env && env.TXGUARD_DB) {
+    try { const v = await d1DocGet(env, a2aTaskKey(id)); if (v) return JSON.parse(v); } catch {}
+  }
   if (env && env.TXGUARD_KV) {
     try { const v = await env.TXGUARD_KV.get(a2aTaskKey(id)); if (v) return JSON.parse(v); } catch {}
   }
@@ -5650,6 +5670,16 @@ async function a2aAllTasks(env) {
         }
         if (page.list_complete || !page.cursor) break;
         cursor = page.cursor;
+      }
+    } catch {}
+  }
+  if (env && env.TXGUARD_DB && (await d1Ready(env))) {
+    try {
+      const r = await env.TXGUARD_DB.prepare("SELECT k, v, exp FROM docs WHERE k LIKE 'a2a:task:%' LIMIT 1000").all();
+      for (const row of r.results || []) {
+        if (row.exp && Number(row.exp) * 1000 <= Date.now()) continue;
+        const id = String(row.k).slice("a2a:task:".length);
+        if (!out.has(id)) { try { out.set(id, JSON.parse(row.v)); } catch {} }
       }
     } catch {}
   }
