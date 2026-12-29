@@ -150,7 +150,7 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Install skills: npx skills add idioma/txguard (skills.sh.json, skills/, adapters/)
 - All endpoints accept `chain` (e.g. `base`, `ethereum`, `solana`), numeric `chainId` (e.g. `1`, `8453`, `42161`), or CAIP-2 (`eip155:1`, `eip155:8453`, `solana:mainnet`). Unknown chain/chainId returns HTTP 400.
 
-## v2.48.0 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
+## v2.48.1 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
 - Chains (13): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114), gnosis (100), linea (59144), unichain (130), scroll (534352), zksync (324), and solana.
 - Machine-readable x402 integration manifest: GET https://txguard.aiutino-sfida.workers.dev/v1/x402-quickstart
 - Paid x402 endpoints on Base USDC (eip155:8453):

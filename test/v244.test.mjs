@@ -82,8 +82,8 @@ describe("v2.45.0 KV write quota protection", () => {
     assert.equal(j.credits, 150);
   });
 
-  it("/health reports 2.48.0", async () => {
+  it("/health reports 2.48.1", async () => {
     const r = await worker.fetch(new Request(ORIGIN + "/health"), makeEnv(), ctx);
-    assert.equal((await r.json()).version, "2.48.0");
+    assert.equal((await r.json()).version, "2.48.1");
   });
 });

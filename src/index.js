@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.48.0";
+const VERSION = "2.48.1";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -115,8 +115,23 @@ async function rpcOnce(u, method, params, ms) {
 }
 // Hedged requests with rate-limit failover: start the healthiest RPC, fail over immediately on HTTP 429/5xx or JSON-RPC rate-limit errors, hedge if slow.
 const HEDGE_MS = 500, SIM_HEDGE_MS = 600, RPC_TIMEOUT_MS = 5000;
+// If a fallback RPC wins a hedged race, prefer it briefly so every following sequential call
+// does not wait through the same slow primary. Separate categories: some providers lack simulation or batch support.
+const RPC_PREFERRED = new Map();
+const RPC_PREFERRED_MS = 60000;
+function preferredRpcs(chain, kind) {
+  const urls = orderedRpcs(chain), key = chain + ":" + kind, p = RPC_PREFERRED.get(key);
+  if (!p) return urls;
+  if (p.exp <= Date.now()) { RPC_PREFERRED.delete(key); return urls; }
+  if (!urls.includes(p.u) || (RPC_COOLDOWN.get(p.u) || 0) > Date.now()) return urls;
+  return [p.u, ...urls.filter((u) => u !== p.u)];
+}
+function rememberRpc(chain, kind, u, urls) {
+  if (u !== urls[0]) RPC_PREFERRED.set(chain + ":" + kind, { u, exp: Date.now() + RPC_PREFERRED_MS });
+}
 async function rpc(chain, method, params) {
-  const urls = orderedRpcs(chain);
+  const kind = method === "eth_simulateV1" ? "sim" : "read";
+  const urls = preferredRpcs(chain, kind);
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer;
@@ -125,7 +140,7 @@ async function rpc(chain, method, params) {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
+      rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
       if (!done && started < urls.length) timer = setTimeout(next, hedgeMs);
     };
     next();
@@ -1065,12 +1080,19 @@ async function preflight(p, full) {
   out.gasUsed = Number(BigInt(c.gasUsed || 0));
   const a = analyzeLogs(c.logs, tx.from);
   const toks = Object.keys(a.deltas).concat(a.approvals.filter((x) => x.kind === "erc20").map((x) => x.token));
-  const meta = await tokenMeta(chain, [...new Set(toks)]);
+  // Fetch approval spender code in parallel with token metadata.
+  const spenders = [...new Set(a.approvals.map((x) => x.spender))];
+  const riskySpenders = new Set(a.approvals.filter((x) => (x.kind === "erc20" && x.unlimited) || (x.kind === "nft-all" && x.approved)).map((x) => x.spender));
+  const codesP = Promise.all(spenders.map(async (s) => {
+    let code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
+    if (typeof code !== "string" && riskySpenders.has(s) && !lookupKnownProtocol(s)) code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
+    return [s, typeof code === "string" ? code : null];
+  }));
+  const [meta, codeEntries] = await Promise.all([tokenMeta(chain, [...new Set(toks)]), codesP]);
   out.assetChanges = Object.entries(a.deltas).filter(([, v]) => v !== 0n).map(([t, v]) => ({ token: t === NATIVE ? "native" : t, symbol: meta[t]?.symbol, change: fmt(v, meta[t]?.decimals), raw: v.toString() }));
   out.nftChanges = a.nfts;
   // approvals: check spender type
-  const spenders = [...new Set(a.approvals.map((x) => x.spender))];
-  const codes = Object.fromEntries(await Promise.all(spenders.map(async (s) => [s, await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null)])));
+  const codes = Object.fromEntries(codeEntries);
   out.approvals = a.approvals.map((x) => ({ ...x, amount: x.amount != null ? x.amount.toString() : undefined, symbol: x.token ? meta[x.token]?.symbol : undefined, spenderIsContract: codes[x.spender] ? codes[x.spender] !== "0x" : null }));
   for (const x of out.approvals) {
     const isEoa = x.spenderIsContract === false;
@@ -1082,6 +1104,11 @@ async function preflight(p, full) {
       else if (!sp7702.knownDelegate) { bump(1, "approval spender " + x.spender + " is an EIP-7702 delegated EOA with unverified delegate " + sp7702.delegateAddress); extraCodes.push("EIP7702_DELEGATED_UNVERIFIED"); }
     }
     if (spProto && !out.knownProtocol) out.knownProtocol = spProto;
+    if (x.spenderIsContract === null && !spProto && ((x.kind === "erc20" && x.unlimited) || (x.kind === "nft-all" && x.approved))) {
+      bump(2, "could not verify whether spender " + x.spender + " is a contract; broad spending permission blocked for safety, retry the check");
+      extraCodes.push("APPROVAL_SPENDER_UNVERIFIED");
+      continue;
+    }
     if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : (spProto ? 0 : 1), "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : "")));
     else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : (spProto ? 0 : 1), "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : " (consider approving only the amount needed)")));
     else if (x.kind === "erc20" && x.amount !== "0" && isEoa) bump(1, "approves bounded " + (x.symbol || "token") + " spending to a plain wallet " + x.spender);
@@ -1242,7 +1269,7 @@ async function rpcBatchOnce(u, reqs, body) {
 }
 async function rpcBatch(chain, reqs) {
   const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
-  const urls = orderedRpcs(chain);
+  const urls = preferredRpcs(chain, "batch");
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer;
     const fail = (e) => { pending--; last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc batch failed")); } else if (!done && pending === 0) next(); };
@@ -1250,7 +1277,7 @@ async function rpcBatch(chain, reqs) {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcBatchOnce(u, reqs, body).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
+      rpcBatchOnce(u, reqs, body).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, "batch", u, urls); resolve(v); } }, fail);
       if (!done && started < urls.length) timer = setTimeout(next, HEDGE_MS);
     };
     next();
@@ -1609,13 +1636,15 @@ async function tokenCheck(p, full) {
   const buyP = (token === lc(cfg.weth) || (isKnownBlueChip && (cfg.v2 || cfg.v3))) ? Promise.resolve(undefined) : ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
   const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : inspectTokenRisk(chain, token, codeP).catch(() => null);
   const done = async () => { const risk = await riskP; if (risk) applyTokenRisk(out, risk, bump); const fin = tokenFinish(out, level, reasons, codes, full); if (isKnownBlueChip && fin.verdict === "ALLOW" && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) { if (BLUECHIP_TOKEN_CACHE.size > 128) BLUECHIP_TOKEN_CACHE.clear(); BLUECHIP_TOKEN_CACHE.set(bck, { val: structuredClone(fin), exp: Date.now() + 120000 }); } return fin; };
+  const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
+  // Direct simulations are independent of the initial code lookup; run them concurrently to save one RPC round trip.
+  const simulateDirect = token !== lc(cfg.weth);
+  const fastV2P = simulateDirect && cfg.v2 ? directRoundTrip(chain, token, amt, ov, null).catch(() => null) : Promise.resolve(null);
+  const fastV3P = simulateDirect && cfg.v3 ? v3RoundTrip(chain, token, amt, ov).catch(() => null) : Promise.resolve(null);
   const code = await codeP;
   if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
   if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
   const meta = (await metaP_)[token]; out.symbol = meta?.symbol; out.decimals = meta?.decimals;
-  const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
-  const fastV2P = cfg.v2 ? directRoundTrip(chain, token, amt, ov, null).catch(() => null) : Promise.resolve(null);
-  const fastV3P = cfg.v3 ? v3RoundTrip(chain, token, amt, ov).catch(() => null) : Promise.resolve(null);
   const cleanV2 = (dr) => {
     if (!dr || !dr.buyOk || !dr.sellOk || dr.got === "0") return null;
     const rt = pct(dr.back, amt);
