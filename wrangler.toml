@@ -10,6 +10,9 @@ binding = "ASSETS"
 run_worker_first = true
 
 [vars]
+# v2.49.0: x402 settlement via Coinbase CDP facilitator first, PayAI fallback. CDP is used only if CDP_ENABLED="1" and secrets CDP_API_KEY_ID / CDP_API_KEY_SECRET are set.
+FACILITATORS = "https://api.cdp.coinbase.com/platform/v2/x402,https://facilitator.payai.network"
+CDP_ENABLED = "1"
 PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
 [[kv_namespaces]]
 binding = "TXGUARD_KV"

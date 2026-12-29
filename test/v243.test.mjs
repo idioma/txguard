@@ -196,6 +196,6 @@ describe("v2.43.0 conversion telemetry, /stats breakdown & case-specific deepRep
     const r = await call("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.48.1");
+    assert.equal(j.version, "2.49.0");
   });
 });

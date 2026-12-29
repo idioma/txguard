@@ -5,7 +5,8 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.48.1";
+import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+const VERSION = "2.49.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -3335,6 +3336,7 @@ async function readStats(env) {
     },
     byEndpoint: { free: byFree, challenges402: by402, paid: byPaid, protocol: byProto },
     byClientType,
+    facilitators: facilitatorInfo(env),
   };
 }
 async function statusPage(env, origin) {
@@ -5304,20 +5306,25 @@ function compactSchema(s, depth = 0) {
   }
   return out;
 }
-function paymentRequired(env, origin, err, R = RES.preflight) {
+// v2.49.0: x402 v2 PaymentRequired (PAYMENT-REQUIRED header), also reused to attach bazaar discovery to payments whose client did not echo it.
+function paymentRequiredV2(env, origin, err, R = RES.preflight) {
   const ex = slimExample(R.example);
   const outEx = slimOutputExample(R.outputExample || { verdict: "WARN", riskScore: 80 });
-  const pr2 = { x402Version: 2, error: err, resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
+  return { x402Version: 2, error: err, resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: ex }, output: { type: "json", example: outEx } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
+}
+function paymentRequired(env, origin, err, R = RES.preflight) {
+  const ex = slimExample(R.example);
+  const pr2 = paymentRequiredV2(env, origin, err, R);
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
   if (R === RES.creditPass) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 12 credits).";
   body402.paymentRequired = pr2; // v2.22.0: full x402 v2 PaymentRequired mirrored in the JSON body
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", "PAYMENT-REQUIRED": b64(pr2), ...CORS } });
 }
-async function fac(op, v, payload, rq) {
-  const r = await fetch(FACILITATOR + "/" + op, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }), signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000) });
-  try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
+// v2.49.0: CDP facilitator first (when CDP_ENABLED="1" and secrets are set), PayAI fallback. prefer pins settle to the facilitator that verified.
+async function fac(env, op, v, payload, rq, prefer) {
+  return callFacilitator(env, op, { x402Version: v, paymentPayload: payload, paymentRequirements: rq }, prefer);
 }
 // v2.24.0: payment values may arrive as a PaymentPayload object (MCP arguments.x402_payment, A2A data.x402_payment)
 // or as a JSON / base64 string. Objects are serialized so paid() can parse them like header values.
@@ -5358,7 +5365,9 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return challenge402("malformed payment header", true); }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   const rqEarly = reqs(env, origin, v, R);
-  const verEarly = await fac("verify", v, payload, rqEarly);
+  if (v === 2) payload = withBazaarEcho(payload, paymentRequiredV2(env, origin, "", R));
+  const verEarly = await fac(env, "verify", v, payload, rqEarly);
+  const verifiedBy = verEarly._facilitator || activeFacilitators(env)[0];
   if (!verEarly.isValid) return challenge402("payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), true);
   R.validate(body); // validate input only after payment is accepted, and before charging
   const rq = rqEarly;
@@ -5366,7 +5375,8 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   let rep;
   try { rep = await R.run(body, env); } catch (e) { if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
-  const st = await fac("settle", v, payload, rq);
+  const st = await fac(env, "settle", v, payload, rq, verifiedBy);
+  if (st._extResponses || st._tried) console.log(JSON.stringify({ evt: "x402_settle", path: R.path, facilitator: facilitatorName(st._facilitator), success: !!st.success, bazaar: st._extResponses?.bazaar || null, tried: st._tried || null }));
   const sresp = { success: !!st.success, transaction: st.transaction || "", network: st.network || rq.network, payer: st.payer || ver.payer };
   if (!st.success) return challenge402("settlement failed: " + (st.errorReason || st.error || "unknown"), true);
   if (R.afterSettle) {
@@ -6387,7 +6397,7 @@ export default {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="278" height="20" role="img" aria-label="Protected by TxGuard: Pre-sign AI Firewall"><title>Protected by TxGuard: Pre-sign AI Firewall</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="278" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="144" height="20" fill="#555"/><rect x="144" width="134" height="20" fill="#107850"/><rect width="278" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11"><text x="72" y="14">Protected by TxGuard</text><text x="211" y="14">Pre-sign AI Firewall</text></g></svg>`;
         return new Response(svg, { status: 200, headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } });
       }
-      if (p === "/health") return J({ ok: true, version: VERSION });
+      if (p === "/health") return J({ ok: true, version: VERSION, facilitators: facilitatorInfo(env) });
       if (p === "/.well-known/x402" || p === "/.well-known/x402.json") {
         const allRes = [RES.preflight, RES.token, RES.batchToken, RES.addressReport, RES.typedDataReport, RES.guardReport, RES.batchGuardReport, RES.x402Report, RES.pumpCheck, RES.addressScreen, RES.safeSwap, RES.walletAudit, RES.creditPass, RES.starterPass];
         // v2.22.0: additive x402 v2 manifest compatibility (x402Version + top-level accepts[] and per-endpoint accepts[])

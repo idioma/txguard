@@ -5,7 +5,7 @@ import worker from "../src/index.js";
 const ORIGIN = "https://txguard.aiutino-sfida.workers.dev";
 const ENV = { PAY_TO: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60" };
 
-test("v2.48.1 /v1/starter-pass returns valid 402 at 0.10 USDC (<= x402-fetch v1 default maxValue) on GET and POST", async () => {
+test("v2.49.0 /v1/starter-pass returns valid 402 at 0.10 USDC (<= x402-fetch v1 default maxValue) on GET and POST", async () => {
   for (const method of ["GET", "POST"]) {
     const req = new Request(ORIGIN + "/v1/starter-pass", {
       method,
@@ -27,7 +27,7 @@ test("v2.48.1 /v1/starter-pass returns valid 402 at 0.10 USDC (<= x402-fetch v1 
   }
 });
 
-test("v2.48.1 /v1/credit-pass 402 documents legacy x402-fetch v1 maxValue override and starter-pass", async () => {
+test("v2.49.0 /v1/credit-pass 402 documents legacy x402-fetch v1 maxValue override and starter-pass", async () => {
   const res = await worker.fetch(new Request(ORIGIN + "/v1/credit-pass", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), ENV, { waitUntil() {} });
   assert.equal(res.status, 402);
   const body = await res.json();
@@ -35,7 +35,7 @@ test("v2.48.1 /v1/credit-pass 402 documents legacy x402-fetch v1 maxValue overri
   assert.match(body.x402FetchV1Hint, /\/v1\/starter-pass/);
 });
 
-test("v2.48.1 /.well-known/x402, /v1/pricing, /v1/x402-quickstart and /openapi.json expose /v1/starter-pass", async () => {
+test("v2.49.0 /.well-known/x402, /v1/pricing, /v1/x402-quickstart and /openapi.json expose /v1/starter-pass", async () => {
   const [wk, pr, qs, oa] = await Promise.all([
     worker.fetch(new Request(ORIGIN + "/.well-known/x402"), ENV, { waitUntil() {} }).then((r) => r.json()),
     worker.fetch(new Request(ORIGIN + "/v1/pricing"), ENV, { waitUntil() {} }).then((r) => r.json()),
@@ -56,7 +56,7 @@ test("v2.48.1 /.well-known/x402, /v1/pricing, /v1/x402-quickstart and /openapi.j
   assert.ok(oa.paths["/v1/starter-pass"]?.post);
 });
 
-test("v2.48.1 /v1/starter-pass issues 12 credits and tops up existingKey with mocked facilitator", async () => {
+test("v2.49.0 /v1/starter-pass issues 12 credits and tops up existingKey with mocked facilitator", async () => {
   const kvMap = new Map();
   const mockKv = {
     async get(k, type) { const v = kvMap.get(k); if (v === undefined) return null; return type === "json" ? JSON.parse(v) : v; },
