@@ -6,6 +6,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
 const VERSION = "2.49.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
@@ -5285,7 +5286,7 @@ function reqs(env, origin, v, R = RES.preflight) {
   const amt = R.price || PRICE;
   if (v === 2) return { scheme: "exact", network: "eip155:8453", amount: amt, asset: USDC_BASE, payTo: env.PAY_TO, maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } };
   const cs = compactSchema(R.schema);
-  return { scheme: "exact", network: "base", maxAmountRequired: amt, resource: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
+  return { scheme: "exact", network: "base", maxAmountRequired: amt, resource: origin + R.path, description: discoveryDescription(R, shortDescr(R.descr, 110, R.path)), mimeType: "application/json", payTo: env.PAY_TO, maxTimeoutSeconds: 120, asset: USDC_BASE,
     outputSchema: { input: { type: "http", method: "POST", bodyType: "json", bodyFields: cs.properties || {} }, output: { verdict: "ALLOW|WARN|BLOCK", riskScore: "0-100", reasons: "string[]", attestation: "EIP-191" } }, extra: { name: "USD Coin", version: "2" } };
 }
 // Bazaar discovery schema describes the extension's info object (input/output), not the bare request body.
@@ -5315,18 +5316,19 @@ function compactSchema(s, depth = 0) {
 }
 // v2.49.0: x402 v2 PaymentRequired (PAYMENT-REQUIRED header), also reused to attach bazaar discovery to payments whose client did not echo it.
 function paymentRequiredV2(env, origin, err, R = RES.preflight) {
-  const ex = slimExample(R.example);
+  const ex = discoveryInputExample(R, slimExample(R.example));
   const outEx = slimOutputExample(R.outputExample || { verdict: "WARN", riskScore: 80 });
-  return { x402Version: 2, error: err, resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
+  return { x402Version: 2, error: err, resource: { url: origin + R.path, description: discoveryDescription(R, shortDescr(R.descr, 110, R.path)), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" }, accepts: [reqs(env, origin, 2, R)],
     extensions: { bazaar: { info: { discoverable: true, input: { type: "http", method: "POST", bodyType: "json", body: ex }, output: { type: "json", example: outEx } }, schema: bazaarSchema(compactSchema(R.schema)) } } };
 }
 function paymentRequired(env, origin, err, R = RES.preflight) {
-  const ex = slimExample(R.example);
+  const ex = discoveryInputExample(R, slimExample(R.example));
   const pr2 = paymentRequiredV2(env, origin, err, R);
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
   if (R === RES.creditPass) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 12 credits).";
   body402.paymentRequired = pr2; // v2.22.0: full x402 v2 PaymentRequired mirrored in the JSON body
+  enrichCompactDiscovery(R, pr2, body402);
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", "PAYMENT-REQUIRED": b64(pr2), ...CORS } });
 }
 // v2.49.0: CDP facilitator first (when CDP_ENABLED="1" and secrets are set), PayAI fallback. prefer pins settle to the facilitator that verified.
@@ -5372,7 +5374,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return challenge402("malformed payment header", true); }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   const rqEarly = reqs(env, origin, v, R);
-  if (v === 2) payload = withBazaarEcho(payload, paymentRequiredV2(env, origin, "", R));
+  if (v === 2) payload = withCanonicalDiscovery(payload, R, () => paymentRequiredV2(env, origin, "", R), withBazaarEcho);
   const verEarly = await fac(env, "verify", v, payload, rqEarly);
   const verifiedBy = verEarly._facilitator || activeFacilitators(env)[0];
   if (!verEarly.isValid) return challenge402("payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), true);
@@ -5615,7 +5617,7 @@ async function mcp(env, req, origin, ctx) {
           const x402Challenge = {
             x402Version: 2,
             error: "Payment required to access this resource",
-            resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" },
+            resource: { url: origin + R.path, description: discoveryDescription(R, shortDescr(R.descr, 110, R.path)), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" },
             accepts: [reqs(env, origin, 2, R)]
           };
           const payload = {
@@ -5644,7 +5646,7 @@ async function mcp(env, req, origin, ctx) {
           const x402Challenge = {
             x402Version: 2,
             error: out.error || "Payment required",
-            resource: { url: origin + R.path, description: shortDescr(R.descr, 110, R.path), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" },
+            resource: { url: origin + R.path, description: discoveryDescription(R, shortDescr(R.descr, 110, R.path)), mimeType: "application/json", serviceName: "TxGuard", tags: (R.tags || []).slice(0, 5), iconUrl: origin + "/logo.png" },
             accepts: [reqs(env, origin, 2, R)]
           };
           return ok({
@@ -6442,6 +6444,7 @@ export default {
             description: R.descr,
             mimeType: "application/json",
             accepts: [acceptsV2[i]],
+            discovery: pickDiscovery(fullDiscovery(R, paymentRequiredV2(env, origin, "", R))),
             price: R.priceLabel || "0.01 USDC on Base",
             maxAmountRequired: R.price || PRICE,
             network: "base",

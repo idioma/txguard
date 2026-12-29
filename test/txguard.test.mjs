@@ -5196,7 +5196,8 @@ describe("v2.18.0 per-endpoint Bazaar output examples, skill.md & paid framework
         assert.ok(String(pr.resource.iconUrl).endsWith("/logo.png"), path + " iconUrl");
         const ex = pr.extensions?.bazaar?.info?.output?.example;
         assert.ok(ex && typeof ex === "object", path + " output example");
-        assert.equal("/v1/" + ex.kind.replace(/^tx-/, ""), path, path + " example kind mismatch: " + ex.kind);
+        if (ex.kind !== undefined) assert.equal("/v1/" + ex.kind.replace(/^tx-/, ""), path, path + " example kind mismatch: " + ex.kind);
+        else assert.ok(typeof ex.riskScore === "number" || (path === "/v1/batch-token-verdict" && ex.worstVerdict === ex.verdict && Number.isInteger(ex.total)), path + " security report example needs a risk score or batch items");
         assert.ok(["ALLOW", "WARN", "BLOCK"].includes(ex.verdict), path);
         if (method === "POST") seen.add(JSON.stringify(ex));
       }
