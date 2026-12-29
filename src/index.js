@@ -3218,6 +3218,9 @@ async function d1DocPut(env, k, v, ttlSec) {
 }
 
 // ---------- stats (real counters only; free endpoints from the same IP are counted at most once per minute) ----------
+// Own test payments (dedicated test-buyer wallet, or the mission wallet paying itself) are counted separately, never as paid reports.
+const OWN_TEST_PAYERS = new Set(["0x0f5a5ad5ad103bb899ff9718611197fd44e2934f", "0xf6c8eda067cad4784f1dfb0bf17498795d6c3d60"]);
+const isOwnTestPayer = (a) => OWN_TEST_PAYERS.has(String(a || "").toLowerCase());
 async function bumpStat(env, key) { if (env.TXGUARD_DB && (await d1BumpMany(env, { ["c:" + key]: 1 }))) return; if (!env.TXGUARD_KV) return; try { const k = "c:" + key; const n = Number((await env.TXGUARD_KV.get(k)) || 0); await env.TXGUARD_KV.put(k, String(n + 1)); } catch {} }
 const bg = (ctx, p) => { if (ctx && ctx.waitUntil) ctx.waitUntil(Promise.resolve(p).catch(() => {})); else return p; };
 async function countCheck(env, req, kind, verdict, paid) {
@@ -3299,7 +3302,7 @@ async function readStats(env) {
   const paidPaths = Object.values(RES).map((r) => r.path);
   const keys = [];
   for (const kind of ["tx", "token"]) for (const v of ["ALLOW", "WARN", "BLOCK"]) keys.push(kind + ":" + v);
-  keys.push("paid_reports", "free_checks", "credit_calls", "402:total", "pay_attempt_invalid");
+  keys.push("paid_reports", "own_test_payments", "free_checks", "credit_calls", "402:total", "pay_attempt_invalid");
   for (const p of FREE_STAT_PATHS) keys.push("free:" + p);
   for (const p of paidPaths) { keys.push("402:" + p); keys.push("paid:" + p); }
   for (const p of PROTO_STAT_PATHS) keys.push("protocol:" + p);
@@ -3326,6 +3329,7 @@ async function readStats(env) {
     tokenChecks: { ALLOW: out["token:ALLOW"], WARN: out["token:WARN"], BLOCK: out["token:BLOCK"] },
     freeChecks: out.free_checks,
     paidReports,
+    ownTestPayments: out.own_test_payments,
     conversion: {
       challenges402,
       paymentAttemptFailures: out.pay_attempt_invalid,
@@ -5384,8 +5388,8 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
     await signReport(env, origin, R.kind, body, rep);
   }
   rep.billing = { paid: true, method: "x402", settlement: sresp };
-  await bumpStat(env, "paid_reports");
-  recordTelemetry(env, ctx, req, { bucket: "paid", path: R.path });
+  if (isOwnTestPayer(sresp.payer)) { await bumpStat(env, "own_test_payments"); rep.billing.ownTest = true; }
+  else { await bumpStat(env, "paid_reports"); recordTelemetry(env, ctx, req, { bucket: "paid", path: R.path }); }
   return J(rep, 200, { "PAYMENT-RESPONSE": b64(sresp), "X-PAYMENT-RESPONSE": b64(sresp) });
 }
 
