@@ -5263,7 +5263,10 @@ function slimExample(ex) {
   if (Array.isArray(ex.items) && ex.items.length > 1) return { ...ex, items: [slimExample(ex.items[0])] };
   const out = {};
   for (const [k, v] of Object.entries(ex).slice(0, 5)) {
-    if (typeof v === "string" && v.length > 46) out[k] = v.slice(0, 42) + "...";
+    // Preserve complete calldata: agents copy discovery examples directly into paid requests.
+    if (k === "data" && typeof v === "string" && /^0x(?:[0-9a-fA-F]{2})*$/.test(v)) out[k] = v;
+    else if (k === "policy" && ex === GUARD_EXAMPLE && v && typeof v === "object") out[k] = { blockUnlimitedApproval: true };
+    else if (typeof v === "string" && v.length > 46) out[k] = v.slice(0, 42) + "...";
     else if (v && typeof v === "object" && !Array.isArray(v)) out[k] = slimExample(v);
     else out[k] = v;
   }
