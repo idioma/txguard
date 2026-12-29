@@ -251,10 +251,48 @@ class TxGuardClient:
         req_headers: Dict[str, str] = dict(headers or {})
         if payment is not None:
             req_headers["PAYMENT-SIGNATURE"] = payment(path, payload) if callable(payment) else str(payment)
+        has_payment = any(k.lower() in ("payment-signature", "x-payment", "x-txguard-key", "authorization") for k in req_headers)
+        if self.api_key and not has_payment and paid_post is None and path not in ("/v1/credit-pass", "/v1/starter-pass"):
+            req_headers["X-TxGuard-Key"] = self.api_key
+            return self._post(path, payload, req_headers)
         handler = paid_post or self.paid_post
         if handler is not None:
             return handler(f"{self.base_url}{path}", payload, req_headers)
         return self._post(path, payload, req_headers)
+
+    def buy_starter_pass(self, label: Optional[str] = None, existing_key: Optional[str] = None,
+                         paid_post: Optional[Any] = None, payment: Optional[Any] = None, use: bool = True) -> Dict[str, Any]:
+        '''Buy or top up 12 prepaid credits for 0.10 USDC (90-day TTL).'''
+        return self._buy_pass("/v1/starter-pass", label, existing_key, paid_post, payment, use)
+
+    def buy_credit_pass(self, label: Optional[str] = None, existing_key: Optional[str] = None,
+                        paid_post: Optional[Any] = None, payment: Optional[Any] = None, use: bool = True) -> Dict[str, Any]:
+        '''Buy or top up 150 prepaid credits for 1.00 USDC (90-day TTL).'''
+        return self._buy_pass("/v1/credit-pass", label, existing_key, paid_post, payment, use)
+
+    def _buy_pass(self, path, label, existing_key, paid_post, payment, use):
+        payload: Dict[str, Any] = {}
+        if label is not None:
+            payload["label"] = label
+        if existing_key is not None:
+            payload["existingKey"] = existing_key
+        result = self._post_paid(path, payload, paid_post=paid_post, payment=payment)
+        if use and isinstance(result, dict) and result.get("apiKey"):
+            self.api_key = result["apiKey"]
+        return result
+
+    def _credit_path(self, endpoint: str) -> str:
+        allowed = {
+            "/v1/preflight", "/v1/token-verdict", "/v1/batch-token-verdict", "/v1/address-report",
+            "/v1/typed-data-report", "/v1/guard-report", "/v1/batch-guard-report", "/v1/x402-report",
+            "/v1/pump-check", "/v1/address-screen", "/v1/safe-swap", "/v1/wallet-audit",
+        }
+        if not isinstance(endpoint, str) or not endpoint.startswith(self.base_url + "/"):
+            raise ValueError("TxGuard: refusing to send credit key to a different endpoint")
+        path = endpoint[len(self.base_url):]
+        if path not in allowed:
+            raise ValueError("TxGuard: unknown paid report endpoint")
+        return path
 
     def preflight_report(self, payload: Dict[str, Any], paid_post: Optional[Any] = None, payment: Optional[Any] = None) -> Dict[str, Any]:
         return self._post_paid("/v1/preflight", payload, paid_post=paid_post, payment=payment)
@@ -313,12 +351,14 @@ class TxGuardClient:
         needs = free.get("verdict") != "ALLOW" or score >= escalate_threshold
         endpoint = (free.get("upgrade") or {}).get("endpoint")
         eff_paid = paid_post or self.paid_post
-        if not needs or not endpoint or (eff_paid is None and payment is None):
+        if not needs or not endpoint or (eff_paid is None and payment is None and not self.api_key):
             return {"escalated": False, "free": free, "result": free, "verdict": free.get("verdict"), "verdictHash": free.get("verdictHash")}
         headers: Dict[str, str] = {}
         if payment is not None:
             headers["PAYMENT-SIGNATURE"] = payment(free.get("upgrade"), input) if callable(payment) else str(payment)
-        if eff_paid is not None:
+        if self.api_key and payment is None and paid_post is None:
+            paid = self._post(self._credit_path(endpoint), input, {"X-TxGuard-Key": self.api_key})
+        elif eff_paid is not None:
             paid = eff_paid(endpoint, input, headers)
         else:
             path = endpoint[len(self.base_url):] if endpoint.startswith(self.base_url) else endpoint
@@ -332,11 +372,15 @@ class TxGuardClient:
             raise TxGuardBlockedError(result)
         return result
 
-    def escalate_report(self, free_result: Dict[str, Any], payload: Dict[str, Any], payment_signature: str) -> Dict[str, Any]:
+    def escalate_report(self, free_result: Dict[str, Any], payload: Dict[str, Any], payment_signature: Optional[str] = None) -> Dict[str, Any]:
         """Escalate a free verdict to its paid x402 forensic report using free_result['upgrade']['endpoint']."""
         ep = (free_result.get("upgrade") or {}).get("endpoint")
         if not ep:
             raise ValueError("No upgrade.endpoint present on TxGuard response")
+        if payment_signature is None:
+            if not self.api_key and self.paid_post is None:
+                raise ValueError("escalate_report requires payment_signature, api_key, or paid_post")
+            return self._post_paid(self._credit_path(ep), payload)
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(ep, data=data, headers={"content-type": "application/json", "PAYMENT-SIGNATURE": payment_signature, "user-agent": USER_AGENT}, method="POST")
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:

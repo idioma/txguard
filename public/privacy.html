@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TxGuard Privacy Policy</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:800px;margin:32px auto;padding:0 18px;color:#14201b}a{color:#0b5438}</style></head>
+<body><nav><a href="/">TxGuard</a> · <a href="/terms">Terms of Service</a></nav>
+<h1>TxGuard Privacy Policy</h1><p>Last updated: 29 December 2026.</p>
+<p>Publisher: the TxGuard project (<a href="https://github.com/idioma">github.com/idioma</a>). Support contact: <a href="mailto:9yzaksc2@mail.grokbot.com">9yzaksc2@mail.grokbot.com</a>.</p>
+<h2>Requests</h2><p>TxGuard processes the transactions, addresses, tokens, typed data, and payment authorizations submitted to it in order to return an analysis or process a payment. Do not submit wallet private keys or other secrets as analysis input. The local MCP bridge keeps a configured wallet private key on the user's machine.</p>
+<h2>Stored data</h2><ul>
+<li>Aggregate usage counters record verdicts, endpoints, payment outcomes, and broad client families. The public /stats endpoint exposes only aggregate counters.</li>
+<li>To avoid counting repeated free checks, a truncated hash derived from the client IP address is stored with a 60-second expiration.</li>
+<li>Prepaid Credit Pass records contain the credit key, remaining credits, optional label, payer address, settlement transaction, and timestamps. They are stored until the pass expires, 90 days after purchase or last top-up.</li>
+<li>A2A task records, which can include submitted input and returned results, are stored with a one-hour expiration. Enrichment data is cached for short periods.</li>
+</ul>
+<h2>Service providers and blockchain data</h2><p>The hosted service runs on Cloudflare. Checks query blockchain RPC providers and may query KyberSwap, Jupiter, DexScreener, GoPlus, DeFiLlama, and SwapRail, depending on the request. Payment verification and settlement use the PayAI x402 facilitator. These providers process the information needed for those requests under their own policies. Blockchain payments, including payer and recipient addresses and amounts, are public and cannot be removed from the blockchain by TxGuard.</p>
+<h2>Use of data</h2><p>The application does not use advertising cookies and does not sell submitted data.</p>
+<h2>Requests and contact</h2><p>For privacy questions or a request to delete stored Credit Pass data, contact the address above. Proof that you control the relevant key or payment may be requested. Public blockchain transactions cannot be deleted.</p>
+</body></html>

@@ -5,7 +5,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-const VERSION = "2.47.0";
+const VERSION = "2.48.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -5398,6 +5398,7 @@ function openapi(origin) {
       title: "TxGuard",
       version: VERSION,
       "x-guidance": "TxGuard is a pre-sign Web3 security firewall for AI agents across 12 EVM chains and Solana. Start with free signed verdicts (POST /v1/guard, /v1/verdict, /v1/token-check, /v1/address-check, /v1/typed-data-check, /v1/x402-check) or call paid x402 forensic endpoints directly ($0.01 USDC on Base for /v1/preflight, /v1/token-verdict, /v1/address-report, /v1/typed-data-report, /v1/guard-report; $0.03 USDC for /v1/batch-token-verdict and /v1/batch-guard-report). Payments use x402 exact USDC on eip155:8453 and are settled only after the report is produced (failures are never charged).",
+      termsOfService: origin + "/terms",
       contact: { name: "TxGuard", email: "9yzaksc2@mail.grokbot.com", url: "https://github.com/idioma/txguard" },
       description: DESCR + " Token-only check: POST /v1/token-verdict {chain, token} simulates a buy and sell-back to detect honeypots and hidden taxes. " + GUARANTEE + " Public benchmark: " + origin + "/benchmark. Source: https://github.com/idioma/txguard"
     },
@@ -5433,7 +5434,7 @@ function openapi(origin) {
         get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("A2A discovery descriptor", ANY_OBJ) } },
         post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", tags: ["A2A"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 A2A Task or error", ANY_OBJ) } }
       },
-      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (21 tools: 7 free verdicts + 13 paid x402 endpoints + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
+      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (22 tools: 7 free verdicts + 13 paid x402 endpoints + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
       "/v1/x402-quickstart": { get: { operationId: "x402Quickstart", summary: "Machine-readable x402 integration manifest, all 13 paid endpoints, EIP-3009 Base USDC params, Credit Pass info and code snippets", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("x402 quickstart manifest", ANY_OBJ) } } }, "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
     }
   };
@@ -5460,6 +5461,7 @@ const TOOLS = [
   { name: "address_screen", description: "0.005 USDC (x402, Base) or 1 credit. Fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen across 12 EVM chains & Solana. Returns EIP-191 signed CLEAN/FLAGGED/SANCTIONED_OR_MALICIOUS verdict.", inputSchema: { ...ADDRESS_SCREEN_INPUT, properties: { ...ADDRESS_SCREEN_INPUT.properties, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" }, txguard_key: { type: "string", description: "Prepaid TxGuard Credit Pass key (txg_...)" } } } },
   { name: "safe_swap", description: "0.015 USDC (x402, Base) or 2 credits (+ 0.15% SwapRail non-custodial swap fee). Atomic tokenOut honeypot/sell-tax screen + live SwapRail best-price calldata + eth_simulateV1 preflight in ONE call; omits unsignedTx if BLOCK.", inputSchema: { ...SAFE_SWAP_INPUT, properties: { ...SAFE_SWAP_INPUT.properties, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" }, txguard_key: { type: "string", description: "Prepaid TxGuard Credit Pass key (txg_...)" } } } },
   { name: "wallet_audit", description: "0.05 USDC (x402, Base) or 5 credits. Comprehensive pre-operation EVM wallet hygiene & exposure audit: EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited approvals, GoPlus address risk signals, and prioritized ready-to-sign revoke calldata. Pass x402_payment, txguard_key, or send header.", inputSchema: { ...WALLET_AUDIT_INPUT, properties: { ...WALLET_AUDIT_INPUT.properties, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" }, txguard_key: { type: "string", description: "Prepaid TxGuard Credit Pass key (txg_...)" } } } },
+  { name: "starter_pass", description: "0.10 USDC (x402, Base). Purchase or top up a Starter TxGuard Credit Pass API key: 12 credits, 90-day TTL, 17% cheaper than per-call reports. Pass x402_payment or send PAYMENT-SIGNATURE header; pass existingKey to top up. The local txguard-mcp bridge can purchase and reuse this pass automatically.", inputSchema: { type: "object", properties: { label: { type: "string", description: "Optional label for this API key (max 64 chars)" }, existingKey: { type: "string", description: "Optional existing txg_... key to top up with +12 credits and refresh 90-day TTL" }, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" } } } },
   { name: "credit_pass", description: "1.00 USDC (x402, Base). Purchase or top up a Prepaid TxGuard Credit Pass API key (150 credits, 90-day TTL, 33% cheaper than per-call x402). Pass x402_payment or send PAYMENT-SIGNATURE header.", inputSchema: { ...CREDIT_PASS_INPUT, properties: { ...CREDIT_PASS_INPUT.properties, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" } } } },
   { name: "credit_balance", description: "Free. Check remaining credits and expiration for a prepaid TxGuard Credit Pass key (txg_...).", inputSchema: { type: "object", properties: { key: { type: "string", description: "Prepaid TxGuard Credit Pass key (txg_...)" }, txguard_key: { type: "string", description: "Alias for key (txg_...)" } } } },
 ].map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } }));
@@ -5467,7 +5469,7 @@ async function mcp(env, req, origin, ctx) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
-  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 21 pre-sign Web3 security tools: 8 free tools (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard, credit_balance) and 13 paid x402 tools (including credit_pass) (pump_check, address_screen at 0.005 USDC / 1 credit; tx_preflight, token_verdict, address_report, typed_data_report, x402_report, guard_report at 0.01 USDC / 1 credit; safe_swap at 0.015 USDC / 2 credits + 0.15% SwapRail fee; batch_token_verdict, batch_guard_report at 0.03 USDC / 3 credits; wallet_audit at 0.05 USDC / 5 credits). Or purchase a Prepaid Credit Pass at POST /v1/credit-pass ($1.00 USDC = 150 credits) and pass X-TxGuard-Key or txguard_key for zero per-call x402 latency. Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
+  if (m.method === "initialize") return ok({ protocolVersion: m.params?.protocolVersion || "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, serverInfo: { name: "txguard", version: VERSION }, instructions: "TxGuard exposes 22 pre-sign Web3 security tools: 8 free tools (tx_verdict, token_check, address_check, typed_data_check, x402_check, wallet_guard, batch_wallet_guard, credit_balance) and 14 paid x402 tools (including starter_pass and credit_pass) (pump_check, address_screen at 0.005 USDC / 1 credit; tx_preflight, token_verdict, address_report, typed_data_report, x402_report, guard_report at 0.01 USDC / 1 credit; safe_swap at 0.015 USDC / 2 credits + 0.15% SwapRail fee; batch_token_verdict, batch_guard_report at 0.03 USDC / 3 credits; wallet_audit at 0.05 USDC / 5 credits). Or purchase a Starter Pass with the starter_pass tool ($0.10 USDC = 12 credits), or a Prepaid Credit Pass at POST /v1/credit-pass ($1.00 USDC = 150 credits) and pass X-TxGuard-Key or txguard_key for zero per-call x402 latency. Every free response includes a machine-readable upgrade object with the exact x402 endpoint, mcpTool, and pricing. Charged only after the report is produced. All results are EIP-191 signed; verify at /verify." });
   if (m.method && m.method.startsWith("notifications/")) return new Response(null, { status: 202, headers: CORS });
   if (m.method === "ping") return ok({});
   if (m.method === "tools/list") return ok({ tools: TOOLS });
@@ -5512,6 +5514,7 @@ async function mcp(env, req, origin, ctx) {
         "- address_screen -> POST /v1/address-screen ($0.005 USDC / 1 credit): fast sanctions, phishing, drainer, mixer & protocol counterparty screen",
         "- safe_swap -> POST /v1/safe-swap ($0.015 USDC / 2 credits + 0.15% SwapRail fee): atomic tokenOut safety + SwapRail calldata + eth_simulateV1 preflight (omits unsignedTx on BLOCK)",
         "- wallet_audit -> POST /v1/wallet-audit ($0.05 USDC / 5 credits): multi-chain EVM wallet hygiene & exposure audit with EIP-7702, GoPlus & ready-to-sign revoke calldata",
+        "- Starter Credit Pass -> POST /v1/starter-pass or MCP starter_pass ($0.10 USDC = 12 credits, 90-day TTL); TXGUARD_API_KEY enables prepaid reports in the local stdio MCP bridge",
         "- Prepaid Credit Pass -> POST /v1/credit-pass ($1.00 USDC = 150 credits, 90-day TTL): zero per-call x402 signing latency via X-TxGuard-Key header",
         "",
         "## MCP Payment Transport (@x402/mcp)",
@@ -5550,7 +5553,8 @@ async function mcp(env, req, origin, ctx) {
       address_screen: RES.addressScreen,
       safe_swap: RES.safeSwap,
       wallet_audit: RES.walletAudit,
-      credit_pass: RES.creditPass
+      credit_pass: RES.creditPass,
+      starter_pass: RES.starterPass
     };
     try {
       let out;
@@ -5578,7 +5582,8 @@ async function mcp(env, req, origin, ctx) {
             asset: USDC_BASE,
             payTo: env.PAY_TO,
             body: clean,
-            how: "Retry this MCP tool with _meta['x402/payment'] (official @x402/mcp) or x402_payment argument, or POST body to url with any x402 client. Charged only after the report is produced."
+            how: "Retry this MCP tool with _meta['x402/payment'] (official @x402/mcp) or x402_payment argument, or POST body to url with any x402 client. Charged only after the report is produced.",
+            prepaidOptions: R.noCredits ? undefined : { starterPass: { mcpTool: "starter_pass", url: origin + "/v1/starter-pass", priceUsdc: "0.10", credits: STARTER_PASS_CREDITS, ttlDays: 90 }, creditPass: { mcpTool: "credit_pass", url: origin + "/v1/credit-pass", priceUsdc: "1.00", credits: CREDIT_PASS_CREDITS, ttlDays: 90 }, localMcpBridge: "npx -y github:idioma/txguard with TXGUARD_API_KEY or TXGUARD_PRIVATE_KEY (see " + origin + "/llms-install.md)" }
           };
           return ok({
             isError: true,
@@ -6251,6 +6256,7 @@ export default {
       if (p === "/v1/token-check") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); const o = await tokenCheck(b, false); await signReport(env, origin, "token-check", b, o); bg(ctx, countCheck(env, req, "token", o.verdict, false)); recordTelemetry(env, ctx, req, { bucket: "free", path: p }); return J(o); }
       if (p === "/v1/token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.token, req, null, ctx); }
       if (p === "/v1/batch-token-verdict") { const b = req.method === "POST" ? await req.json().catch(() => ({})) : Object.fromEntries(url.searchParams); return await paid(env, origin, b, req.headers.get("payment-signature"), req.headers.get("x-payment"), RES.batchToken, req, null, ctx); }
+      if ((p === "/terms" || p === "/privacy") && (req.method === "GET" || req.method === "HEAD")) { const r = await env.ASSETS.fetch(new Request(origin + p + ".html")); return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/compare") { const r = await env.ASSETS.fetch(new Request(origin + "/compare.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
@@ -6302,7 +6308,7 @@ export default {
           },
           endpoints,
           snippets: {
-            x402FetchTs: "import { wrapFetchWithPayment } from '@x402/fetch';\nconst paidFetch = wrapFetchWithPayment(fetch, client);\nconst res = await paidFetch('" + origin + "/v1/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'base', from: '0x...', to: '0x...', data: '0x...' }) });",
+            x402FetchTs: "import { wrapFetchWithPayment, x402Client } from '@x402/fetch';\nimport { ExactEvmScheme } from '@x402/evm/exact/client';\nimport { privateKeyToAccount } from 'viem/accounts';\nconst client = new x402Client().register('eip155:8453', new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));\nconst paidFetch = wrapFetchWithPayment(fetch, client);\nconst res = await paidFetch('" + origin + "/v1/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chain: 'base', from: '0x...', to: '0x...', data: '0x...' }) });",
             creditPassCurl: "curl -s -X POST " + origin + "/v1/preflight -H 'content-type: application/json' -H 'X-TxGuard-Key: txg_...' -d '{\"chain\":\"base\",\"from\":\"0x...\",\"to\":\"0x...\",\"data\":\"0x...\"}'",
             mcpHttp: "claude mcp add --transport http txguard " + origin + "/mcp",
             mcpPaymentParam: "Pass _meta['x402/payment'] (x402-MCP standard) or arguments.txguard_key ('txg_...') to any paid MCP tool.",
@@ -6406,7 +6412,7 @@ export default {
         return J({
           aid: "txguard",
           name: "TxGuard",
-          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server (21 tools, 13 paid x402 v2 endpoints + $1.00 USDC = 150-credit Prepaid Credit Pass via X-TxGuard-Key for zero per-call signing latency) for AI agent wallets across 12 EVM chains and Solana. Companion DEX swap router: SwapRail (https://swaprail.aiutino-sfida.workers.dev).",
+          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server (22 tools, 13 paid x402 v2 endpoints + $1.00 USDC = 150-credit Prepaid Credit Pass via X-TxGuard-Key for zero per-call signing latency) for AI agent wallets across 12 EVM chains and Solana. Companion DEX swap router: SwapRail (https://swaprail.aiutino-sfida.workers.dev).",
           image: origin + "/logo.png",
           url: origin + "/apis.json",
           created: "2026-12-15",
@@ -6416,7 +6422,7 @@ export default {
           apis: [{
             aid: "txguard:v1",
             name: "TxGuard Pre-Sign Firewall API",
-            description: "7 free pre-sign verdict endpoints, 13 paid x402 v2 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap via SwapRail, $0.05 wallet-audit to POST /v1/credit-pass $1.00 USDC = 150 credits via X-TxGuard-Key for zero per-call signing latency), plus Streamable HTTP MCP (21 tools) and A2A v0.3 JSON-RPC. Companion 10-chain DEX swap router with live TxGuard precheck: https://swaprail.aiutino-sfida.workers.dev.",
+            description: "7 free pre-sign verdict endpoints, 13 paid x402 v2 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap via SwapRail, $0.05 wallet-audit to POST /v1/credit-pass $1.00 USDC = 150 credits via X-TxGuard-Key for zero per-call signing latency), plus Streamable HTTP MCP (22 tools) and A2A v0.3 JSON-RPC. Companion 10-chain DEX swap router with live TxGuard precheck: https://swaprail.aiutino-sfida.workers.dev.",
             image: origin + "/logo.png",
             humanURL: origin + "/docs",
             baseURL: origin,
@@ -6459,7 +6465,7 @@ export default {
               version: VERSION,
               type: "application/mcp-server-card+json",
               url: origin + "/.well-known/mcp/server-card.json",
-              description: "Streamable HTTP MCP server (21 tools: 7 free, 13 x402 paid + credit_balance) for pre-sign EVM/Solana transaction & token security across 12 EVM chains + Solana.",
+              description: "Streamable HTTP MCP server (22 tools: 7 free, 14 x402 paid + credit_balance) for pre-sign EVM/Solana transaction & token security across 12 EVM chains + Solana.",
               tags: ["mcp", "security", "x402", "evm", "solana"],
             },
           ],

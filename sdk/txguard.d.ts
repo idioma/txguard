@@ -89,10 +89,48 @@ export interface OpenAIFunctionTool {
   };
 }
 
+export interface TxGuardPaymentSigner {
+  address?: string;
+  account?: string | { address: string };
+  signTypedData?(typedData: any): Promise<string>;
+  request?(args: { method: string; params?: any[] }): Promise<any>;
+}
+export interface TxGuardSpending {
+  authorizedUsdc: string;
+  maxPerCallUsdc: string;
+  maxTotalUsdc: string;
+  remainingUsdc: string;
+  signedPayments: number;
+}
+export interface TxGuardPaymentLimits {
+  /** Maximum USDC authorized for one payment. Default: 0.10. */
+  maxPerCallUsdc?: string | number;
+  /** Maximum cumulative USDC authorized by this client. Default: 1.00. */
+  maxTotalUsdc?: string | number;
+  /** Required for self-hosted deployments; pinned automatically for the hosted service. */
+  payTo?: string | null;
+  address?: string | null;
+  onPayment?: ((payment: { path: string; amountUsdc: string; totalAuthorizedUsdc: string }) => void | Promise<void>) | null;
+}
+export interface TxGuardX402 {
+  createPayment(required: Record<string, any>, expectedPath: string): Promise<Record<string, any>>;
+  fetch: typeof fetch;
+  getSpending(): TxGuardSpending;
+}
+export declare function createTxGuardX402(options: TxGuardPaymentLimits & { signer: TxGuardPaymentSigner; baseUrl?: string; fetchImpl?: typeof fetch }): TxGuardX402;
+export declare class TxGuardPaymentError extends Error { code: string; }
+export declare const TXGUARD_BASE_USDC: string;
+export declare const TXGUARD_HOSTED_PAY_TO: string;
+export declare const TXGUARD_MCP_PAID_PATHS: Readonly<Record<string, string>>;
+
 export class TxGuardClient {
   baseUrl: string;
   paidFetch: typeof fetch | null;
-  constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null });
+  constructor(options?: { baseUrl?: string; fetchImpl?: typeof fetch; paidFetch?: typeof fetch | null; apiKey?: string | null; signer?: TxGuardPaymentSigner | null; paymentLimits?: TxGuardPaymentLimits; prepaid?: "starter" | false | null; onCreditPass?: ((pass: Record<string, unknown>) => void | Promise<void>) | null });
+  apiKey: string | null;
+  x402: TxGuardX402 | null;
+  buyStarterPass(params?: { label?: string; existingKey?: string }, opts?: { use?: boolean; paidFetch?: typeof fetch; payment?: string | ((path: string, body: Record<string, unknown>) => string | Promise<string>); headers?: Record<string, string> }): Promise<Record<string, unknown>>;
+  getSpending(): TxGuardSpending | null;
   getHealth(): Promise<{ ok: boolean; version: string }>;
   getInfo(): Promise<Record<string, unknown>>;
   getPricing(): Promise<Record<string, unknown>>;

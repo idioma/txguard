@@ -152,14 +152,15 @@ asyncio.run(main())</code></pre>
 # Download zero-dep SDK or import directly:
 curl -sO https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs
 
-node -e '
-import { wrapFetchWithPayment } from "@x402/fetch";
+cat > txguard-paid.mjs <<'EOF'
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 import { TxGuardClient } from "./txguard.mjs";
 
 const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY);
-const paidFetch = wrapFetchWithPayment(fetch, new ExactEvmScheme(account));
+const client = new x402Client().register("eip155:8453", new ExactEvmScheme(account));
+const paidFetch = wrapFetchWithPayment(fetch, client);
 const tg = new TxGuardClient({ paidFetch });
 
 const report = await tg.guardReport({
@@ -168,13 +169,18 @@ const report = await tg.guardReport({
   tx: { from: account.address, to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x", value: "0" }
 });
 console.log(report.verdict, report.billing);
-'</pre>
+EOF
+node txguard-paid.mjs</pre>
 
   <h3>1b. 1-Line Drop-In Agent Wallet &amp; x402 Merchant Firewall (<code>viem</code> / AgentKit / ElizaOS)</h3>
 <pre>import { guardViemClient, guardX402Fetch } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
-import { wrapFetchWithPayment, ExactEvmScheme } from "@x402/fetch";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
 
-const paidFetch = wrapFetchWithPayment(fetch, new ExactEvmScheme(account));
+const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY);
+const client = new x402Client().register("eip155:8453", new ExactEvmScheme(account));
+const paidFetch = wrapFetchWithPayment(fetch, client);
 // Auto-audits every sendTransaction / signTypedData with $0.01 USDC forensic receipt + revoke calldata:
 const safeWallet = guardViemClient(walletClient, { paidFetch, preset: "balanced" });
 // Auto-audits third-party x402 merchants before your agent signs EIP-3009 USDC transfers:

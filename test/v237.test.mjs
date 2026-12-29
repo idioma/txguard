@@ -163,7 +163,7 @@ describe("v2.38.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BL
     });
     const j = await r.json();
     const names = j.result.tools.map(t => t.name);
-    assert.equal(names.length, 21);
+    assert.equal(names.length, 22);
     assert.ok(names.includes("credit_pass"));
     assert.ok(names.includes("credit_balance"));
 
@@ -217,7 +217,7 @@ describe("v2.38.0 P2s: MCP credit_pass/credit_balance, x402-check extreme EOA BL
 
   it("agent-card.json reflects 14 paid endpoints ($0.005-$1.00) and skills.sh.json + adapters exist", () => {
     const card = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/.well-known/agent-card.json"), "utf8"));
-    assert.equal(card.version, "2.47.0");
+    assert.equal(card.version, "2.48.0");
     assert.ok(card.capabilities.extensions[0].description.includes("14 paid x402 endpoints"));
     assert.ok(card.capabilities.extensions[2].description.includes("14 paid x402 endpoints"));
 

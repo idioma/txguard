@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.47.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.48.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -12,6 +12,97 @@ Agents now hold wallets and sign calldata they did not write: from dApps, aggreg
 Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Avalanche, Gnosis, Linea, Unichain (transaction + token checks) and Solana (transaction preflight + v0 ALT warning + token checks). No account, no API key.
 
 **Solana token check** (`{"chain":"solana","token":"<mint>"}` on /v1/token-check or /v1/token-verdict): mint and freeze authority, Token-2022 extensions (permanent delegate, transfer hook, transfer fee and its authority, non-transferable, default-frozen accounts, pausable), plus a Jupiter buy (SOL -> token) and sell-back quote to measure round-trip loss and exit liquidity. Quote-based on Solana; nothing is signed.
+
+## Paid reports from desktop MCP clients and SDKs (v2.48.0)
+
+The free tools need no configuration. To let Claude Desktop, Cursor, Claude Code, or another stdio MCP client use paid reports, set credentials in that client's local MCP configuration. Payments remain disabled when neither credential is set.
+
+```json
+{
+  "mcpServers": {
+    "txguard": {
+      "command": "npx",
+      "args": ["-y", "github:idioma/txguard"],
+      "env": {
+        "TXGUARD_API_KEY": "txg_your_existing_credit_key"
+      }
+    }
+  }
+}
+```
+
+Alternatively, configure a dedicated wallet holding a small amount of Base USDC:
+
+```json
+{
+  "mcpServers": {
+    "txguard": {
+      "command": "npx",
+      "args": ["-y", "github:idioma/txguard"],
+      "env": {
+        "TXGUARD_PRIVATE_KEY": "0x_your_dedicated_wallet_private_key",
+        "TXGUARD_AUTO_PREPAID": "starter",
+        "TXGUARD_MAX_PER_CALL_USDC": "0.10",
+        "TXGUARD_MAX_TOTAL_USDC": "0.30",
+        "TXGUARD_CREDIT_FILE": "/absolute/path/to/txguard-credits.json"
+      }
+    }
+  }
+}
+```
+
+- `TXGUARD_API_KEY`: use an existing prepaid Credit Pass. The key travels in a header, outside the model's tool arguments.
+- `TXGUARD_PRIVATE_KEY`: sign x402 v2 payments for paid tool calls. The private key stays in the local process. Free tool calls never pay.
+- `TXGUARD_MAX_PER_CALL_USDC`: default `0.10`. The $1.00 bulk Credit Pass requires raising this limit explicitly.
+- `TXGUARD_MAX_TOTAL_USDC`: default `1.00` per bridge process. Every signed authorization counts toward this limit, including requests whose outcome is unknown.
+- `TXGUARD_AUTO_PREPAID=starter`: on the first paid report, buy the $0.10 Starter Pass (12 credits), reuse its credits, and top it up only when needed and within the same budget.
+- `TXGUARD_CREDIT_FILE`: save a purchased key with owner-only file permissions so the next process can reuse it. Without this file or your own copy, unused credits are unavailable after the process exits.
+- `TXGUARD_PAY_TO`: required for wallet payments to a self-hosted instance. Payments to the hosted service are pinned to its published recipient on Base USDC.
+
+A manually or automatically purchased pass is reused by the same bridge process for later paid calls. The MCP tool `starter_pass` also exposes the $0.10 pass to remote MCP clients using their own x402 payment support.
+
+### JavaScript: one-line x402 payments
+
+```js
+import { privateKeyToAccount } from "viem/accounts";
+import { TxGuardClient } from "./sdk/txguard.mjs";
+
+const tg = new TxGuardClient({
+  signer: privateKeyToAccount(process.env.EVM_PRIVATE_KEY),
+  paymentLimits: { maxPerCallUsdc: "0.10", maxTotalUsdc: "0.30" },
+  prepaid: "starter", // optional: omit to pay for each report separately
+  onCreditPass: async (pass) => {
+    // Save pass.apiKey securely to reuse remaining credits in another process.
+  },
+});
+
+const report = await tg.tokenVerdict({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" });
+console.log(report.verdict, report.billing, tg.getSpending());
+```
+
+The signer can be a viem account, a viem wallet client, or a browser EIP-1193 wallet. No additional x402 package is required. `paidFetch` from an existing x402 client continues to work.
+
+```js
+const credits = new TxGuardClient({ apiKey: process.env.TXGUARD_API_KEY });
+// Free check first; if the verdict is WARN or BLOCK, spend credits on the full report.
+const result = await credits.guardAndEscalate(
+  { chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+  { kind: "token" },
+);
+```
+
+### Python: prepaid credits
+
+```python
+from txguard import TxGuardClient
+
+tg = TxGuardClient(api_key="txg_your_existing_credit_key")
+report = tg.token_verdict("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain="base")
+print(report["verdict"], report["billing"])
+```
+
+Use `node examples/credit-pass-quickstart.mjs` for a no-payment price preview; add `--pay` with `EVM_PRIVATE_KEY` to buy a Starter Pass, save its key locally, and request one report.
+
 
 ## Endpoints
 
@@ -34,7 +125,7 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/address-check` | **free**, EVM (6 chains) + Solana address/contract/proxy/burn/SELFDESTRUCT inspector |
 | `POST /v1/guard` | **free**, one-shot Wallet Policy Guard (`preset: strict \| balanced \| defi-trader` or custom policy) |
 | `POST /v1/batch-guard` | **free**, bundle policy guard for 1–5 transactions in parallel |
-| `POST /mcp` | **MCP (Streamable HTTP, 13 tools)** — 7 free + 6 paid x402; SEP-1649 Server Card at `/.well-known/mcp/server-card.json` |
+| `POST /mcp` | **MCP (Streamable HTTP, 22 tools)** — 7 free verdicts + 14 paid x402 tools + credit balance; SEP-1649 Server Card at `/.well-known/mcp/server-card.json` |
 | `POST /a2a` | **A2A JSON-RPC 2.0** (`message/send`, `SendMessage`); Agent Card at `/.well-known/agent-card.json` |
 | `GET /.well-known/x402.json` | x402 Bazaar discovery manifest for all 6 paid endpoints |
 | `GET /benchmark` | public reproducible benchmark (JSON at `/benchmark.json`) |
@@ -316,3 +407,7 @@ Drop-in TypeScript adapters in `adapters/`:
 - `adapters/agentkit-txguard-provider.ts` (Coinbase AgentKit)
 - `adapters/elizaos-plugin-txguard.ts` (ElizaOS)
 - `adapters/vercel-ai-tools.ts` (Vercel AI SDK)
+
+## Policies
+
+[Terms of Service](https://txguard.aiutino-sfida.workers.dev/terms) · [Privacy Policy](https://txguard.aiutino-sfida.workers.dev/privacy)

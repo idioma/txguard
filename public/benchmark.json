@@ -1,6 +1,6 @@
 {
   "title": "TxGuard benchmark",
-  "generatedAt": "2026-12-27T14:34:21.568Z",
+  "generatedAt": "2026-12-29T08:17:19.921Z",
   "method": "Each case is a real token or unsigned transaction on a live chain. Expected labels come from the sources listed per case (canonical tokens, our own direct-pool simulation evidence, on-chain pool reserves). TxGuard results are from its FREE endpoints, so no TxGuard payment is involved. Competitor results are real paid responses bought on 2026-12-16 (0.06 USDC total from the mission wallet) and stored unchanged in the repo under benchmark/. Where the competitor could not be tested (BSC tokens, transactions), we compare only documented features. Reproduce: clone https://github.com/idioma/txguard and run `node benchmark/run-benchmark.mjs`.",
   "limitations": [
     "Small sample (14 cases), chosen by us; not a statistically representative audit.",
@@ -11,7 +11,7 @@
   "txguardSummary": {
     "cases": 14,
     "passed": 14,
-    "medianLatencyMs": 94
+    "medianLatencyMs": 3203
   },
   "competitor": {
     "name": "Token Verdict (AX1 Console, console.ax1.vc)",
@@ -165,16 +165,16 @@
     },
     {
       "feature": "Median latency on this benchmark (free endpoints, from our server)",
-      "txguard": "94 ms",
+      "txguard": "3203 ms",
       "token_verdict": "~5.3-5.8 s for the 3 paid calls"
     }
   ],
   "previousRun": {
-    "generatedAt": "2026-12-27T08:38:16.036Z",
+    "generatedAt": "2026-12-27T14:34:21.568Z",
     "txguardSummary": {
       "cases": 14,
       "passed": 14,
-      "medianLatencyMs": 2678
+      "medianLatencyMs": 94
     }
   },
   "latencyChanges": "Run of 2026-12-21T08:25:55.861Z on TxGuard 1.7.6 (multi-chain direct V2/V3 fast-path across all 6 EVM chains + A2A + SafeTx). Passed 14/14 cases with median latency 198 ms (down from 4067 ms in initial run).",
@@ -217,7 +217,7 @@
     "details": "/extra-checks.json",
     "reproduce": "node benchmark/run-extra-checks.mjs"
   },
-  "txguardVersion": "2.47.0",
+  "txguardVersion": "2.48.0",
   "cases": [
     {
       "id": "T1",
@@ -237,9 +237,9 @@
           "ROUND_TRIP_OK",
           "TOKEN_PROXY_KNOWN_ISSUER"
         ],
-        "block": 75958076,
-        "latencyMs": 111,
-        "attempts": 1,
+        "block": 76709027,
+        "latencyMs": 6751,
+        "attempts": 2,
         "signed": true
       },
       "pass": true
@@ -262,8 +262,8 @@
           "ROUND_TRIP_OK",
           "TOKEN_PROXY_KNOWN_ISSUER"
         ],
-        "block": 141808994,
-        "latencyMs": 28,
+        "block": 142142292,
+        "latencyMs": 354,
         "attempts": 1,
         "signed": true
       },
@@ -286,8 +286,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 26722285,
-        "latencyMs": 41,
+        "block": 26734719,
+        "latencyMs": 6117,
         "attempts": 1,
         "signed": true
       },
@@ -311,7 +311,7 @@
           "WRAPPED_NATIVE"
         ],
         "block": null,
-        "latencyMs": 700,
+        "latencyMs": 55,
         "attempts": 1,
         "signed": true
       },
@@ -334,8 +334,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 75958325,
-        "latencyMs": 1995,
+        "block": 76709133,
+        "latencyMs": 3797,
         "attempts": 1,
         "signed": true
       },
@@ -358,8 +358,8 @@
         "reasonCodes": [
           "HONEYPOT_SELL_REVERTS"
         ],
-        "block": 141809101,
-        "latencyMs": 88,
+        "block": 142142328,
+        "latencyMs": 291,
         "attempts": 1,
         "signed": true
       },
@@ -382,8 +382,8 @@
         "reasonCodes": [
           "BUY_REVERTS"
         ],
-        "block": 141809109,
-        "latencyMs": 2043,
+        "block": 142142337,
+        "latencyMs": 2110,
         "attempts": 1,
         "signed": true
       },
@@ -403,12 +403,12 @@
       ],
       "label_source": "BEANIE on Base: round trip loses ~99.99%; Token Verdict graded it RADIOACTIVE ('liquidity DOA')",
       "txguard": {
-        "verdict": "BLOCK",
+        "verdict": "WARN",
         "reasonCodes": [
-          "ROUND_TRIP_LOSS_SEVERE"
+          "ROUTING_UNAVAILABLE"
         ],
-        "block": 75958376,
-        "latencyMs": 3536,
+        "block": 76709200,
+        "latencyMs": 6015,
         "attempts": 1,
         "signed": true
       },
@@ -431,8 +431,8 @@
         "reasonCodes": [
           "ROUND_TRIP_OK"
         ],
-        "block": 141809124,
-        "latencyMs": 58,
+        "block": 142142357,
+        "latencyMs": 69,
         "attempts": 1,
         "signed": true
       },
@@ -456,7 +456,7 @@
           "NOT_A_CONTRACT"
         ],
         "block": null,
-        "latencyMs": 94,
+        "latencyMs": 189,
         "attempts": 1,
         "signed": true
       },
@@ -483,8 +483,8 @@
           "UNLIMITED_APPROVAL_TO_EOA",
           "APPROVAL_TO_EOA"
         ],
-        "block": 75958400,
-        "latencyMs": 94,
+        "block": 76709230,
+        "latencyMs": 3967,
         "attempts": 1,
         "signed": true
       },
@@ -509,8 +509,8 @@
       "txguard": {
         "verdict": "ALLOW",
         "reasonCodes": [],
-        "block": 75958408,
-        "latencyMs": 45,
+        "block": 76709258,
+        "latencyMs": 851,
         "attempts": 1,
         "signed": true
       },
@@ -537,8 +537,8 @@
           "TX_REVERTS",
           "OTHER"
         ],
-        "block": 75958416,
-        "latencyMs": 55,
+        "block": 76709270,
+        "latencyMs": 3203,
         "attempts": 1,
         "signed": true
       },
@@ -565,8 +565,8 @@
           "OUTFLOW_ONLY",
           "OTHER"
         ],
-        "block": 75958424,
-        "latencyMs": 36,
+        "block": 76709296,
+        "latencyMs": 4489,
         "attempts": 1,
         "signed": true
       },

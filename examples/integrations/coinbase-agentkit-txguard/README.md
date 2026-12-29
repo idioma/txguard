@@ -35,11 +35,14 @@ const agentkit = await AgentKit.from({
 ## Paid Forensic Tier (x402 Base USDC or Credit Pass)
 
 ```js
-import { wrapFetchWithPayment } from "@x402/fetch";
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
 import { txGuardActionProvider } from "./examples/integrations/coinbase-agentkit-txguard/index.mjs";
 
 // Option A: Pay-per-call via x402 USDC on Base ($0.01/report)
-const paidFetch = wrapFetchWithPayment(fetch, baseUsdcSigner);
+const client = new x402Client().register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));
+const paidFetch = wrapFetchWithPayment(fetch, client);
 const txguard = txGuardActionProvider({ paidFetch });
 
 // Option B: Prepaid Credit Pass ($1.00 USDC = 150 credits, 33% discount)

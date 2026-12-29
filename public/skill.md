@@ -33,7 +33,7 @@ https://txguard.aiutino-sfida.workers.dev/mcp
 - **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
 
 - `POST /v1/starter-pass` ($0.10 USDC): Mint or top up a 12-credit Starter Pass (`txg_...`, $0.0083/ea, 90-day TTL, `X-TxGuard-Key`, works with legacy `x402-fetch` v1 default `maxValue`).
-21 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.47.0).
+22 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.48.0).
 
 ## Free verdicts (no payment, no key)
 
@@ -81,8 +81,12 @@ Full signed reports with asset changes, approvals, sell-back honeypot tests, dec
 Any x402 client (`@x402/fetch`, `x402-fetch`) can pay automatically:
 
 ```js
-import { wrapFetchWithPayment } from "@x402/fetch";
-const fetchWithPayment = wrapFetchWithPayment(fetch, client); // client holds your Base USDC signer
+import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { privateKeyToAccount } from "viem/accounts";
+
+const client = new x402Client().register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));
+const fetchWithPayment = wrapFetchWithPayment(fetch, client);
 const report = await fetchWithPayment("https://txguard.aiutino-sfida.workers.dev/v1/token-verdict", {
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ chain: "base", token: "0x..." }),

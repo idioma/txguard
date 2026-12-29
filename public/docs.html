@@ -27,7 +27,7 @@ th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--bd)}th{back
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 2.47.0</a>
+  <a class="brand" href="/">TxGuard 2.48.0</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs"><b>Docs</b></a><a href="/x402">x402 Paid API</a><a href="/try">Playground</a><a href="/compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
   </div>
@@ -38,12 +38,12 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
-    <h3>1-Click IDE / CLI / SDK Install (21 MCP tools)</h3>
+    <h3>1-Click IDE / CLI / SDK Install (22 MCP tools)</h3>
     <p><a href="cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYWl1dGluby1zZmlkYS53b3JrZXJzLmRldi9tY3AifQ=="><b>Install in Cursor (1-click)</b></a> · <a href="vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.aiutino-sfida.workers.dev%2Fmcp%22%7D"><b>Install in VS Code (1-click)</b></a> · <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/idioma/txguard" target="_blank" rel="noopener"><b>Deploy to Cloudflare Workers</b></a></p>
     <pre><code>claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp
 npx -y github:idioma/txguard
 pip install git+https://github.com/idioma/txguard.git</code></pre>
-    <h3>Option A — Remote Streamable HTTP (no install, 21 MCP tools)</h3>
+    <h3>Option A — Remote Streamable HTTP (no install, 22 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
@@ -135,11 +135,13 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
       <tr><td>Pay-after-success guarantee</td><td>Free</td><td><b>Verified → simulated → settled (0 charge on error)</b></td></tr>
     </table>
     <h3>Copy-Paste Paid Call (<code>@x402/fetch</code> + <code>viem</code>)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { wrapFetchWithPayment } from "@x402/fetch";
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
 import { privateKeyToAccount } from "viem/accounts";
 
 const account = privateKeyToAccount(process.env.AGENT_PRIVATE_KEY);
-const paidFetch = wrapFetchWithPayment(fetch, account);
+const client = new x402Client().register("eip155:8453", new ExactEvmScheme(account));
+const paidFetch = wrapFetchWithPayment(fetch, client);
 
 const res = await paidFetch("https://txguard.aiutino-sfida.workers.dev/v1/preflight", {
   method: "POST",
@@ -204,7 +206,7 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
 <p class="sub"><b>Production Starter Kits:</b> <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-ts">base-safe-swap-bot-ts</a> (TypeScript), <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-py">base-safe-swap-bot-py</a> (Python), and <a href="https://github.com/idioma/txguard/tree/main/examples/starters/mcp-agent-configs">mcp-agent-configs</a> (Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, LangGraph/CrewAI).</p>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 2.47.0 (MIT) · Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a> (10-chain DEX swap router with live TxGuard precheck) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 2.48.0 (MIT) · Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a> (10-chain DEX swap router with live TxGuard precheck) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

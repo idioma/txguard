@@ -3,3 +3,4 @@ node_modules/
 test-*.mjs
 .secret/
 __pycache__/
+.txguard-credit.json

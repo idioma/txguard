@@ -4,17 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "txguard"
-version = "2.47.0"
+version = "2.48.0"
 description = "Zero-dependency Python SDK for TxGuard — pre-sign Web3 transaction firewall, honeypot & safe-swap API for AI agents (10 EVM chains + Solana)."
 readme = "README.md"
-license = { text = "ISC" }
+license = { text = "MIT" }
 requires-python = ">=3.9"
 authors = [{ name = "idioma", email = "9yzaksc2@mail.grokbot.com" }]
 keywords = ["web3", "x402", "mcp", "evm", "solana", "security", "honeypot", "transaction-simulation", "ai-agents"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: ISC License (ISCL)",
+  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Topic :: Security",
 ]

@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.47.0",
+    "version": "2.48.0",
     "title": "TxGuard Pre-Sign Security Firewall",
     "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
   },
@@ -955,6 +955,27 @@
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": true
+      }
+    },
+    {
+      "name": "starter_pass",
+      "description": "0.10 USDC (x402, Base). Purchase or top up a Starter TxGuard Credit Pass API key: 12 credits, 90-day TTL, 17% cheaper than per-call reports. Pass x402_payment or send PAYMENT-SIGNATURE header; pass existingKey to top up. The local txguard-mcp bridge can purchase and reuse this pass automatically.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Optional label for this API key (max 64 chars)"
+          },
+          "existingKey": {
+            "type": "string",
+            "description": "Optional existing txg_... key to top up with +12 credits and refresh 90-day TTL"
+          },
+          "x402_payment": {
+            "type": "string",
+            "description": "base64 PAYMENT-SIGNATURE (x402 v2)"
+          }
+        }
       }
     },
     {
