@@ -11,7 +11,7 @@ Why pay $0.01 USDC on Base instead of calling the free verdict endpoint?
     occurs ONLY if the report succeeds.
 
 Usage (with x402 Python SDK / httpx or any x402-capable paid_post wrapper):
-  pip install x402 eth-account httpx
+  pip install "x402[requests,evm]" eth-account
   export EVM_PRIVATE_KEY=0x...   # Base wallet funded with >= 0.05 USDC
   python3 examples/x402-paid-client.py
 """
@@ -36,13 +36,15 @@ def make_x402_paid_post():
             "or pass --dry-run to inspect the live HTTP 402 payment requirements."
         )
     from eth_account import Account
-    from x402.clients.httpx import x402HttpxClient
+    from x402 import x402ClientSync
+    from x402.http.clients import x402_requests
+    from x402.mechanisms.evm.exact.register import register_exact_evm_client
 
     account = Account.from_key(private_key)
-    client = x402HttpxClient(account=account, timeout=30.0)
+    client = x402_requests(register_exact_evm_client(x402ClientSync(), account))
 
     def paid_post(url: str, body: dict, headers: dict | None = None) -> dict:
-        resp = client.post(url, json=body, headers=headers or {})
+        resp = client.post(url, json=body, headers=headers or {}, timeout=30.0)
         resp.raise_for_status()
         return resp.json()
 

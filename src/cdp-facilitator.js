@@ -66,11 +66,21 @@ function decodeExtResponses(h) {
 // prefer = facilitator URL that verified this payment (settle is pinned to it).
 // Returns the facilitator JSON plus _facilitator, _status, _extResponses (EXTENSION-RESPONSES header, e.g. bazaar status).
 // Fallback to the next facilitator ONLY on transport errors, 401/403/429/5xx, or a response without isValid/success.
-// A definitive answer (valid, or invalid with a reason) is final and is not retried elsewhere.
+// Exception (verify only): if CDP rejects for a compatibility/capability reason (unsupported version, network,
+// scheme, unexpected facilitator error), the next facilitator gets one chance to verify. Genuine payment
+// problems (funds, signature, expiry, amount, recipient, nonce, self-send, compliance) stay final.
+const FINAL_RE = /insufficient|funds|balance|signature|expir|valid_?before|valid_?after|valid before|valid after|value|amount|recipient|pay_?to|nonce|replay|already|used|self_send|same|sanction|complian|kyt|risk|block|denied|blacklist|revert/i;
+const COMPAT_RE = /unsupported|not[_ ]supported|invalid_x402_version|x402[_ ]?version|invalid_network|network[_ ]mismatch|invalid_scheme|scheme|unexpected_(verify_)?error|internal[_ ]error|temporarily|unavailable|rate[_ ]?limit|invalid_payment_requirements/i;
+export function isCompatRejection(j) {
+  const reason = String(j?.invalidReason || ""), msg = String(j?.invalidMessage || "");
+  if (!reason || FINAL_RE.test(reason) || FINAL_RE.test(msg)) return false;
+  return COMPAT_RE.test(reason) || (reason === "invalid_payload" && COMPAT_RE.test(msg));
+}
 export async function callFacilitator(env, op, body, prefer) {
   let list = activeFacilitators(env);
   if (prefer) list = op === "settle" ? [prefer] : (list.includes(prefer) ? [prefer, ...list.filter((u) => u !== prefer)] : list);
-  let last = null; const tried = [];
+  let last = null, rejected = null; const tried = [];
+  const done = (j) => { if (tried.length && !j._tried && op === "verify") j._fallback = tried.join(","); return j; };
   for (const f of list) {
     try {
       const headers = { "content-type": "application/json" };
@@ -83,12 +93,16 @@ export async function callFacilitator(env, op, body, prefer) {
       if (ext) j._extResponses = ext;
       const transient = r.status >= 500 || r.status === 429 || r.status === 401 || r.status === 403 || r.status === 404;
       if (!transient) {
-        if (op === "verify" && (j.isValid === true || j.isValid === false)) return j;
+        if (op === "verify" && j.isValid === false && isCdp(f) && f !== list[list.length - 1] && isCompatRejection(j)) {
+          rejected = j; tried.push("cdp:" + r.status + ":" + String(j.invalidReason).slice(0, 60)); continue;
+        }
+        if (op === "verify" && (j.isValid === true || j.isValid === false)) return done(j);
         if (op === "settle" && "success" in j) return j;
       }
       tried.push(facilitatorName(f) + ":" + r.status); last = j;
     } catch (e) { tried.push(facilitatorName(f) + ":err"); last = { error: String((e && e.message) || e).slice(0, 200), _facilitator: f }; }
   }
+  if (rejected) return done(rejected); // fallback unavailable: keep CDP's definitive answer
   last = last || { error: "no facilitator" }; last._tried = tried;
   return last;
 }
@@ -104,4 +118,53 @@ export function withBazaarEcho(payload, pr2) {
     if (!(out.extensions && out.extensions.bazaar) && pr2.extensions && pr2.extensions.bazaar) out.extensions = { ...(out.extensions || {}), bazaar: pr2.extensions.bazaar };
     return out;
   } catch { return payload; }
+}
+
+// Decode a payment header: standard base64, base64url, or raw JSON.
+export function decodePayment(raw) {
+  const t = String(raw).trim();
+  if (t.startsWith("{")) return JSON.parse(t);
+  const bin = atob(t.replace(/-/g, "+").replace(/_/g, "/"));
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
+}
+const isObj = (o) => !!o && typeof o === "object" && !Array.isArray(o);
+// Version from the payload; when absent, from its shape; otherwise from the header that carried it.
+export function paymentVersion(p, viaV2Header) {
+  if (isObj(p)) {
+    if (p.x402Version === 1 || p.x402Version === "1") return 1;
+    if (p.x402Version === 2 || p.x402Version === "2") return 2;
+    if (p.x402Version === undefined || p.x402Version === null) {
+      if (isObj(p.accepted)) return 2;
+      if (typeof p.scheme === "string" && typeof p.network === "string") return 1;
+    }
+  }
+  return viaV2Header ? 2 : 1;
+}
+// Repair purely representational differences that both facilitators reject. Signed values are never changed,
+// and the facilitator still verifies against the server's own requirements.
+export function normalizePayment(p, v, rq) {
+  if (!isObj(p) || !isObj(p.payload)) return p;
+  const out = { ...p };
+  if (out.x402Version === undefined || out.x402Version === null || out.x402Version === String(v)) out.x402Version = v;
+  const inner = { ...out.payload };
+  if (typeof inner.signature === "string" && /^[0-9a-fA-F]{130}$/.test(inner.signature)) inner.signature = "0x" + inner.signature;
+  if (isObj(inner.authorization)) {
+    const a = { ...inner.authorization };
+    for (const k of ["value", "validAfter", "validBefore"]) if (Number.isSafeInteger(a[k]) && a[k] >= 0) a[k] = String(a[k]);
+    inner.authorization = a;
+  }
+  out.payload = inner;
+  if (v === 1 && rq?.network === "base" && out.network === "eip155:8453") out.network = "base";
+  if (v === 2 && rq && isObj(out.accepted)) {
+    const acc = { ...out.accepted };
+    if (rq.network === "eip155:8453" && acc.network === "base") acc.network = rq.network;
+    if (Number.isSafeInteger(acc.amount)) acc.amount = String(acc.amount);
+    const same = ["scheme", "network", "amount", "asset", "payTo"].every((k) => acc[k] !== undefined && String(acc[k]).toLowerCase() === String(rq[k]).toLowerCase());
+    if (same) {
+      if (acc.maxTimeoutSeconds === undefined) acc.maxTimeoutSeconds = rq.maxTimeoutSeconds;
+      if (acc.extra === undefined) acc.extra = rq.extra;
+    }
+    out.accepted = acc;
+  }
+  return out;
 }

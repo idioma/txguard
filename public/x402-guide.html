@@ -186,8 +186,8 @@ const safeWallet = guardViemClient(walletClient, { paidFetch, preset: "balanced"
 // Auto-audits third-party x402 merchants before your agent signs EIP-3009 USDC transfers:
 const safeX402Fetch = guardX402Fetch(paidFetch, { txguardPaidFetch: paidFetch });</pre>
 
-  <h3>2. Python (<code>x402</code> + <code>httpx</code> + TxGuard Python SDK)</h3>
-<pre>pip install x402 eth-account httpx
+  <h3>2. Python (<code>x402</code> + <code>requests</code> + TxGuard Python SDK)</h3>
+<pre>pip install &quot;x402[requests,evm]&quot; eth-account
 export EVM_PRIVATE_KEY=0x... # Base wallet with USDC
 python3 examples/x402-paid-client.py        # Live $0.01 paid call
 python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection</pre>

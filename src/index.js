@@ -5,9 +5,10 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 // movements and approvals, and for every token the wallet would receive it simulates selling it back in the same block
 // (real honeypot / sell-tax measurement, not heuristics). Returns ALLOW / WARN / BLOCK with reasons.
 // Payment: x402 (USDC on Base) to PAY_TO; verify -> work -> settle (no result, no charge). Free tier: verdict only.
-import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
+import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.49.0";
+const VERSION = "2.49.1";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -3295,7 +3296,8 @@ function recordTelemetry(env, ctx, req, opts) {
   if (opts.bucket === "402") inc("402:total");
   if (opts.payAttemptFailed) inc("pay_attempt_invalid");
   telemetryBuf.dirty = true;
-  if (Date.now() - telemetryBuf.lastFlush >= TELEMETRY_FLUSH_MS) bg(ctx, flushTelemetry(env));
+  // Failed payment attempts are rare: with D1 bound, flush them at once so they are not lost with the isolate.
+  if (Date.now() - telemetryBuf.lastFlush >= TELEMETRY_FLUSH_MS || (opts.payAttemptFailed && env?.TXGUARD_DB)) bg(ctx, flushTelemetry(env));
 }
 // Test hook: flush buffered telemetry immediately.
 async function flushTelemetryNow(env) { telemetryBuf.lastFlush = 0; await flushTelemetry(env); }
@@ -3341,6 +3343,7 @@ async function readStats(env) {
     },
     byEndpoint: { free: byFree, challenges402: by402, paid: byPaid, protocol: byProto },
     byClientType,
+    paymentFailures: await paymentFailureStats(env?.TXGUARD_DB, "2026-12-29 (v2.49.1); earlier paymentAttemptFailures have no recorded reason"),
     facilitators: facilitatorInfo(env),
   };
 }
@@ -5343,17 +5346,24 @@ function payStr(v) {
   return String(v);
 }
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null, explicitCreditKey = null, ctx = null) {
-  const challenge402 = (errMsg, payAttemptFailed = false) => {
-    recordTelemetry(env, ctx, req, { bucket: "402", path: R.path, payAttemptFailed });
+  let origPayload, diagV, diagRq;
+  const diag = (stage, extra = {}) => {
+    const ownTest = isOwnTestPayer(payerOf(origPayload)) || req?.headers?.get?.("x-own-test") === "1";
+    bg(ctx, recordPaymentFailure(env?.TXGUARD_DB, { path: R.path, req, sig2, sig1, stage, payload: origPayload, v: diagV, rq: diagRq, ownTest, ...extra }));
+    return ownTest;
+  };
+  const challenge402 = (errMsg, payAttemptFailed = false, stage = "other", extra = {}) => {
+    const ownTest = payAttemptFailed ? diag(stage, extra) : false;
+    recordTelemetry(env, ctx, req, { bucket: "402", path: R.path, payAttemptFailed: payAttemptFailed && !ownTest });
     return paymentRequired(env, origin, errMsg, R);
   };
   // v2.34.0: Prepaid Credit Pass support (X-TxGuard-Key or Authorization: Bearer txg_...) on any credit-eligible paid endpoint.
   const creditKey = !sig2 && !sig1 && !R.noCredits ? extractCreditKey(req, explicitCreditKey) : null;
   if (creditKey) {
     const rec = await loadCreditPass(env, creditKey);
-    if (!rec) return challenge402("invalid or expired TxGuard credit key (purchase one at POST /v1/credit-pass or pay per-call via x402)", true);
+    if (!rec) return challenge402("invalid or expired TxGuard credit key (purchase one at POST /v1/credit-pass or pay per-call via x402)", true, "credit", { reason: "invalid_credit_key" });
     const cost = creditCost(R);
-    if (rec.credits < cost) return challenge402("insufficient credits (have " + rec.credits + ", need " + cost + ") — top up via POST /v1/credit-pass or pay per-call via x402", true);
+    if (rec.credits < cost) return challenge402("insufficient credits (have " + rec.credits + ", need " + cost + ") — top up via POST /v1/credit-pass or pay per-call via x402", true, "credit", { reason: "insufficient_credits" });
     R.validate(body);
     let rep;
     try { rep = await R.run(body, env); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so no credits were deducted." }, e instanceof Bad ? 400 : 500); }
@@ -5371,23 +5381,25 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   }
   // v2.24.0: missing, malformed, or invalid payment is an x402 402 BEFORE body input validation.
   if (!sig2 && !sig1) return challenge402("PAYMENT-SIGNATURE header is required", false);
-  let payload; try { const rawSig = String(sig2 || sig1).trim(); payload = rawSig.startsWith("{") ? JSON.parse(rawSig) : unb64(rawSig); } catch { return challenge402("malformed payment header", true); }
-  const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
+  let payload; try { payload = decodePayment(sig2 || sig1); } catch { return challenge402("malformed payment header", true, "decode", { reason: "malformed_payment_header", raw: sig2 || sig1 }); }
+  const v = paymentVersion(payload, !!sig2);
   const rqEarly = reqs(env, origin, v, R);
+  origPayload = payload; diagV = v; diagRq = rqEarly;
+  payload = normalizePayment(payload, v, rqEarly);
   if (v === 2) payload = withCanonicalDiscovery(payload, R, () => paymentRequiredV2(env, origin, "", R), withBazaarEcho);
   const verEarly = await fac(env, "verify", v, payload, rqEarly);
   const verifiedBy = verEarly._facilitator || activeFacilitators(env)[0];
-  if (!verEarly.isValid) return challenge402("payment invalid: " + (verEarly.invalidReason || verEarly.error || JSON.stringify(verEarly).slice(0, 200)), true);
-  R.validate(body); // validate input only after payment is accepted, and before charging
+  if (!verEarly.isValid) return challenge402("payment invalid: " + (verEarly.invalidReason || verEarly.error || verEarly.errorType || JSON.stringify(verEarly).slice(0, 200)), true, "verify", { fac: verEarly });
+  try { R.validate(body); } catch (e) { diag("input", { reason: "invalid_input_after_verify", detail: String(e?.message || e) }); throw e; } // validate input only after payment is accepted, and before charging
   const rq = rqEarly;
   const ver = verEarly;
   let rep;
-  try { rep = await R.run(body, env); } catch (e) { if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
+  try { rep = await R.run(body, env); } catch (e) { diag("compute", { reason: e instanceof Bad ? "invalid_input_after_verify" : "compute_failed", detail: String(e?.message || e) }); if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
   const st = await fac(env, "settle", v, payload, rq, verifiedBy);
   if (st._extResponses || st._tried) console.log(JSON.stringify({ evt: "x402_settle", path: R.path, facilitator: facilitatorName(st._facilitator), success: !!st.success, bazaar: st._extResponses?.bazaar || null, tried: st._tried || null }));
   const sresp = { success: !!st.success, transaction: st.transaction || "", network: st.network || rq.network, payer: st.payer || ver.payer };
-  if (!st.success) return challenge402("settlement failed: " + (st.errorReason || st.error || "unknown"), true);
+  if (!st.success) return challenge402("settlement failed: " + (st.errorReason || st.error || "unknown"), true, "settle", { fac: st });
   if (R.afterSettle) {
     await R.afterSettle(env, body, rep, sresp);
     await signReport(env, origin, R.kind, body, rep);

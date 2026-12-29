@@ -33,7 +33,7 @@ https://txguard.aiutino-sfida.workers.dev/mcp
 - **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
 
 - `POST /v1/starter-pass` ($0.10 USDC): Mint or top up a 12-credit Starter Pass (`txg_...`, $0.0083/ea, 90-day TTL, `X-TxGuard-Key`, works with legacy `x402-fetch` v1 default `maxValue`).
-22 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.49.0).
+22 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.49.1).
 
 ## Free verdicts (no payment, no key)
 
