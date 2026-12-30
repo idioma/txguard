@@ -5,7 +5,7 @@ Includes:
 - guard_x402_request(paid_request_fn, ...): 1-line x402 merchant firewall before signing EIP-3009 USDC transfers
 - client.openai_tools() & client.handle_tool_call(name, raw_args): OpenAI / xAI / Anthropic function-calling adapters
 
-Docs: https://txguard.aiutino-sfida.workers.dev/llms.txt
+Docs: https://txguard.app/llms.txt
 Source: https://github.com/idioma/txguard
 """
 from __future__ import annotations
@@ -23,8 +23,8 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 from typing import Any, Callable, Dict, List, Optional, Union
 
-DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
-USER_AGENT = "txguard-py/2.52.1"
+DEFAULT_BASE_URL = "https://txguard.app"
+USER_AGENT = "txguard-py/2.52.2"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",
@@ -116,7 +116,7 @@ class TxGuardX402:
             raise TxGuardPaymentError("TxGuard payments require HTTPS (HTTP is allowed only for localhost)", "INSECURE_URL")
         if u.username or u.password or u.query or u.fragment:
             raise TxGuardPaymentError("Invalid TxGuard base URL", "INVALID_PAYMENT_CONFIG")
-        hosted = u.netloc.lower() == urlsplit(DEFAULT_BASE_URL).netloc.lower()
+        hosted = u.netloc.lower() in ("txguard.app", "api.txguard.app", "txguard.aiutino-sfida.workers.dev")
         recipient = pay_to or (TXGUARD_HOSTED_PAY_TO if hosted else None)
         if not recipient or not re.fullmatch(r"0x[0-9a-fA-F]{40}", str(recipient)):
             raise TxGuardPaymentError("A self-hosted TxGuard instance requires an explicit pay_to address", "INVALID_PAYMENT_CONFIG")
@@ -1033,7 +1033,8 @@ def guard_x402_request(
     use_paid = paid if paid is not None else (c.paid_post is not None or paid_post is not None or payment is not None)
 
     def wrapped(url: str, *args: Any, **kwargs: Any) -> Any:
-        if str(url).startswith(c.base_url):
+        official = ("https://txguard.app", "https://api.txguard.app", "https://txguard.aiutino-sfida.workers.dev")
+        if str(url).startswith(c.base_url) or (c.base_url in official and any(str(url).startswith(o + "/") for o in official)):
             return paid_request_fn(url, *args, **kwargs)
         probe_res = probe_request_fn(url, *args, **kwargs)
         status = getattr(probe_res, "status_code", getattr(probe_res, "status", 200))

@@ -1,13 +1,15 @@
 ---
 name: txguard
 description: Pre-sign firewall for AI agent wallets. Simulates unsigned EVM (10 chains) and Solana transactions, EIP-712 signatures, tokens and addresses on live chain state and returns a signed ALLOW / WARN / BLOCK verdict before anything is signed. Free verdicts; optional paid x402 forensic reports (0.01 / 0.03 USDC on Base).
-homepage: https://txguard.aiutino-sfida.workers.dev
+homepage: https://txguard.app
 tags: [security, x402, mcp, a2a, evm, solana, transaction-simulation, honeypot, wallet-guard]
 ---
 
 # TxGuard — pre-sign firewall for AI agents
 
-Use TxGuard **before** signing or broadcasting any transaction, token approval, swap, or EIP-712 signature. It simulates the exact payload on live chain state and answers `ALLOW`, `WARN` or `BLOCK` with `riskScore` (0-100), `reasonCodes`, and an EIP-191 signature from TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (verify at https://txguard.aiutino-sfida.workers.dev/verify).
+**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+
+Use TxGuard **before** signing or broadcasting any transaction, token approval, swap, or EIP-712 signature. It simulates the exact payload on live chain state and answers `ALLOW`, `WARN` or `BLOCK` with `riskScore` (0-100), `reasonCodes`, and an EIP-191 signature from TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (verify at https://txguard.app/verify).
 
 Supported chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain, Solana.
 
@@ -16,24 +18,24 @@ Supported chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, G
 Remote Streamable HTTP MCP server (no API key, no install):
 
 ```
-https://txguard.aiutino-sfida.workers.dev/mcp
+https://txguard.app/mcp
 ```
 
-- **Claude Code:** `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
+- **Claude Code:** `claude mcp add --transport http txguard https://txguard.app/mcp`
 - **Cursor** (`.cursor/mcp.json`) / generic MCP clients:
   ```json
-  { "mcpServers": { "txguard": { "url": "https://txguard.aiutino-sfida.workers.dev/mcp" } } }
+  { "mcpServers": { "txguard": { "url": "https://txguard.app/mcp" } } }
   ```
 - **Codex CLI** (`~/.codex/config.toml`):
   ```toml
   [mcp_servers.txguard]
-  url = "https://txguard.aiutino-sfida.workers.dev/mcp"
+  url = "https://txguard.app/mcp"
   ```
-- **OpenClaw:** add the same remote URL as an MCP server (`url: https://txguard.aiutino-sfida.workers.dev/mcp`, transport `streamable-http`), or install this file as a skill.
-- **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.aiutino-sfida.workers.dev/mcp`
+- **OpenClaw:** add the same remote URL as an MCP server (`url: https://txguard.app/mcp`, transport `streamable-http`), or install this file as a skill.
+- **Claude Desktop / stdio-only clients:** `npx -y mcp-remote https://txguard.app/mcp`
 
 - `POST /v1/starter-pass` ($0.10 USDC): Mint or top up a 12-credit Starter Pass (`txg_...`, $0.0083/ea, 90-day TTL, `X-TxGuard-Key`, works with legacy `x402-fetch` v1 default `maxValue`).
-22 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.52.1).
+22 MCP tools: 7 free verdict tools, 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency), and `credit_balance` across 12 EVM chains + Solana (v2.52.2).
 
 ## Free verdicts (no payment, no key)
 
@@ -50,7 +52,7 @@ https://txguard.aiutino-sfida.workers.dev/mcp
 Example:
 
 ```bash
-curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
+curl -s -X POST https://txguard.app/v1/verdict \
   -H 'content-type: application/json' \
   -d '{"chain":"base","from":"0xYOUR_WALLET","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x095ea7b3...","value":"0"}'
 ```
@@ -87,29 +89,29 @@ import { privateKeyToAccount } from "viem/accounts";
 
 const client = new x402Client().register("eip155:8453", new ExactEvmScheme(privateKeyToAccount(process.env.EVM_PRIVATE_KEY)));
 const fetchWithPayment = wrapFetchWithPayment(fetch, client);
-const report = await fetchWithPayment("https://txguard.aiutino-sfida.workers.dev/v1/token-verdict", {
+const report = await fetchWithPayment("https://txguard.app/v1/token-verdict", {
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ chain: "base", token: "0x..." }),
 }).then((r) => r.json());
 ```
 
-Discovery: https://txguard.aiutino-sfida.workers.dev/.well-known/x402 · MCP Server Card: https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json · guide: https://txguard.aiutino-sfida.workers.dev/x402 · pricing: https://txguard.aiutino-sfida.workers.dev/v1/pricing
+Discovery: https://txguard.app/.well-known/x402 · MCP Server Card: https://txguard.app/.well-known/mcp/server-card.json · guide: https://txguard.app/x402 · pricing: https://txguard.app/v1/pricing
 
 ## A2A endpoint
 
 Google A2A (JSON-RPC 2.0, `message/send` / `SendMessage`) with the A2A x402 extension v0.1:
 
-- Endpoint: `POST https://txguard.aiutino-sfida.workers.dev/a2a`
-- Agent Card: https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json
+- Endpoint: `POST https://txguard.app/a2a`
+- Agent Card: https://txguard.app/.well-known/agent-card.json
 - Send a data part such as `{ "skill": "tx_verdict", "chain": "base", "from": "0x...", "to": "0x...", "data": "0x", "value": "0" }`. Paid skills answer `input-required` with `x402.payment.required` until a payment is supplied in `message.metadata["x402.payment.payload"]`.
 
 ## Links
 
-- Docs: https://txguard.aiutino-sfida.workers.dev/docs
-- llms.txt: https://txguard.aiutino-sfida.workers.dev/llms.txt
-- Install guide: https://txguard.aiutino-sfida.workers.dev/llms-install.md
+- Docs: https://txguard.app/docs
+- llms.txt: https://txguard.app/llms.txt
+- Install guide: https://txguard.app/llms-install.md
 - Source (MIT): https://github.com/idioma/txguard
-- Public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark
+- Public benchmark: https://txguard.app/benchmark
 
 ## v2.19.0 paid-only USD value-at-risk telemetry
 
@@ -123,7 +125,7 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 
 - Paid `POST /v1/token-verdict` and `POST /v1/batch-token-verdict` add `contractSecurity` (GoPlus contract security audit: `isOpenSource`, `isProxy`, `isMintable`, `hiddenOwner`, `canTakeBackOwnership`, `ownerChangeBalance`, `buyTaxPct`, `sellTaxPct`, `holderCount`, flags such as `GOPLUS_HIDDEN_OWNER`, `GOPLUS_OWNER_BALANCE_OVERRIDE`, `GOPLUS_HIGH_SELL_TAX`, `GOPLUS_MINTABLE_PROXY`). Signed inside the EIP-191 receipt. The free `POST /v1/token-check` lists `contract_security_audit` in `upgrade.includes`.
 - Paid `POST /v1/guard-report` and `POST /v1/batch-guard-report` add `remediation`: `REVOKE_OR_CAP_APPROVAL` with ready-to-sign `revokeCalldata` (`approve(spender, 0)`), `REVOKE_OPERATOR` (`setApprovalForAll(operator, false)`), `SET_SLIPPAGE_PROTECTION`, `ABORT_TRANSACTION` with verification steps, or `{ "action": "PROCEED", "summary": "No remediation required." }` on ALLOW. Signed inside the EIP-191 receipt. Free `/v1/guard` and `/v1/batch-guard` list `actionable_remediation_calldata` in `upgrade.includes`.
-- MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
+- MCP Server Card (SEP-1649): https://txguard.app/.well-known/mcp/server-card.json
 
 ## v2.31.0 — Complete llms-install.md & stdio.mjs Tests
 - Updated `/llms-install.md` with all 15 MCP tools and 1-line SDK wrappers.
@@ -132,16 +134,16 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 - Hardened `/v1/token-check` and `/v1/token-verdict` fallback retry to bypass stale aggregator cooldown when direct V2/V3 fallbacks don't resolve.
 
 ## v2.29.0 — Vercel AI SDK & Coinbase AgentKit Native Adapters
-- Use `client.vercelAiTools()` or `createAgentKitActions()` from `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` for zero-dep Vercel AI SDK and AgentKit integration.
+- Use `client.vercelAiTools()` or `createAgentKitActions()` from `https://txguard.app/sdk/txguard.mjs` for zero-dep Vercel AI SDK and AgentKit integration.
 
 ## v2.28.0 — EVM Token-Check Retry Hardening & /x402 Guide
 - Hardened `/v1/token-check` and `/v1/token-verdict` with automatic 250 ms retry on transient aggregator failures.
 
 ## v2.27.0 — Python SDK 1-line guard_account, guard_x402_request, & LLM Tool Adapters
-- In Python (`https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py`), wrap `eth_account` with `guard_account(account, paid_post=...)`, wrap x402 HTTP clients with `guard_x402_request(...)`, or use `client.openai_tools()` + `client.handle_tool_call()`.
+- In Python (`https://txguard.app/sdk/txguard.py`), wrap `eth_account` with `guard_account(account, paid_post=...)`, wrap x402 HTTP clients with `guard_x402_request(...)`, or use `client.openai_tools()` + `client.handle_tool_call()`.
 
 ## v2.26.0 — 1-line Viem & x402 Firewall Wrappers, LLM Tool Adapters, AI Catalog
-- Wrap any viem `WalletClient` with `guardViemClient(walletClient, { paidFetch })` from `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` to enforce pre-sign TxGuard checks automatically.
+- Wrap any viem `WalletClient` with `guardViemClient(walletClient, { paidFetch })` from `https://txguard.app/sdk/txguard.mjs` to enforce pre-sign TxGuard checks automatically.
 - Wrap `@x402/fetch` with `guardX402Fetch(fetchWithPayment)` to audit third-party x402 merchants before signing USDC transfers.
 - Use `client.openaiTools()` + `client.handleToolCall(name, args)` for LLM tool-use frameworks, or discover via `GET /.well-known/ai-catalog.json`.
 

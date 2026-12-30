@@ -170,7 +170,7 @@ export function createTxGuardElizaPlugin(config: TxGuardElizaConfig = {}) {
         path = REPORTS[report].path;
         paid = true;
       }
-      let base = config.baseUrl || setting(runtime, "TXGUARD_BASE_URL") || "https://txguard.aiutino-sfida.workers.dev";
+      let base = config.baseUrl || setting(runtime, "TXGUARD_BASE_URL") || "https://txguard.app";
       while (base.endsWith("/")) base = base.slice(0, -1);
       const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
       if (paid) {

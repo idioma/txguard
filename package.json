@@ -1,6 +1,6 @@
 {
   "name": "txguard",
-  "version": "2.52.1",
+  "version": "2.52.2",
   "description": "Pre-sign firewall for AI agent wallets: TxGuard simulates the exact unsigned EVM/Solana transaction or EIP-712 signature on live chain state before it is signed and answers ALLOW / WARN / BLOCK with reasons.",
   "main": "src/index.js",
   "type": "module",
@@ -24,7 +24,7 @@
   "bin": {
     "txguard-mcp": "./stdio.mjs"
   },
-  "homepage": "https://txguard.aiutino-sfida.workers.dev",
+  "homepage": "https://txguard.app",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/idioma/txguard.git"

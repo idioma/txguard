@@ -1,6 +1,6 @@
 /**
  * Zero-dependency TxGuard client for autonomous AI agents.
- * Live API: https://txguard.aiutino-sfida.workers.dev
+ * Live API: https://txguard.app
  * Signer (EIP-191): 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25
  *
  * Free keyless endpoints:
@@ -23,7 +23,7 @@
  *   POST /v1/credit-pass         ($1.00 USDC) - 150-credit bearer key (X-TxGuard-Key)
  */
 
-export const DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev";
+export const DEFAULT_BASE_URL = "https://txguard.app";
 export const TXGUARD_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25";
 
 export class TxGuardClient {

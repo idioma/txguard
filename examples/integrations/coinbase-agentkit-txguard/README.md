@@ -2,7 +2,7 @@
 
 Pre-sign transaction firewall for **Coinbase AgentKit** autonomous agents holding Base USDC (and 12 EVM chains + Solana).
 
-Simulates every unsigned transaction, ERC-20/Solana token, and EIP-712 Permit/Permit2/Seaport/SafeTx signature on **live chain state** via [TxGuard](https://txguard.aiutino-sfida.workers.dev) **before** your agent signs.
+Simulates every unsigned transaction, ERC-20/Solana token, and EIP-712 Permit/Permit2/Seaport/SafeTx signature on **live chain state** via [TxGuard](https://txguard.app) **before** your agent signs.
 
 - **Free tier by default**: Keyless, EIP-191 signed `ALLOW / WARN / BLOCK` verdicts (`/v1/verdict`, `/v1/token-check`, `/v1/typed-data-check`, `/v1/address-check`, `/v1/guard`).
 - **Automatic x402 paid tier**: Pass an x402-wrapped `paidFetch` (e.g. from `@x402/fetch` backed by your AgentKit Base USDC wallet) or a TxGuard Credit Pass `apiKey` (`txg_...`) to unlock full forensic reports (`/v1/preflight`, `/v1/token-verdict`, `/v1/typed-data-report`, `/v1/guard-report` — $0.01 USDC on Base).

@@ -13,7 +13,7 @@ except ImportError:
     def function_tool(fn):
         return fn
 
-TXGUARD_URL = os.environ.get("TXGUARD_URL", "https://txguard.aiutino-sfida.workers.dev")
+TXGUARD_URL = os.environ.get("TXGUARD_URL", "https://txguard.app")
 
 
 def _post(path: str, payload: Dict[str, Any]) -> Dict[str, Any]:

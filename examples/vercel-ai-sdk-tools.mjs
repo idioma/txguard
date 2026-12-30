@@ -1,6 +1,6 @@
 // TxGuard tools for Vercel AI SDK (works with generateText / streamText tools)
 // Zero runtime dependencies required; pass `paidFetch` (e.g. wrapFetchWithPayment) to auto-escalate via `result.upgrade`.
-const DEFAULT_URL = process.env.TXGUARD_URL || 'https://txguard.aiutino-sfida.workers.dev';
+const DEFAULT_URL = process.env.TXGUARD_URL || 'https://txguard.app';
 
 async function postJson(fetchImpl, url, body) {
   const r = await fetchImpl(url, {

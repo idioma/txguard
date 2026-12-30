@@ -1,14 +1,14 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.52.1",
+    "version": "2.52.2",
     "title": "TxGuard Pre-Sign Security Firewall",
-    "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
+    "websiteUrl": "https://txguard.app"
   },
   "description": "Pre-sign firewall for AI agents: simulates your exact unsigned EVM tx on live state; returns ALLOW/WARN/BLOCK, real asset changes, approvals, and a sell-back honeypot test of any token you would receive.",
   "transport": {
     "type": "streamable-http",
-    "endpoint": "https://txguard.aiutino-sfida.workers.dev/mcp"
+    "endpoint": "https://txguard.app/mcp"
   },
   "capabilities": {
     "tools": {},
@@ -1050,7 +1050,7 @@
       "network": "eip155:8453",
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-      "discovery": "https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json"
+      "discovery": "https://txguard.app/.well-known/x402.json"
     }
   },
   "authenticationMethods": {
@@ -1070,18 +1070,18 @@
         "PAYMENT-SIGNATURE",
         "X-PAYMENT"
       ],
-      "discovery": "https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json",
-      "pricing": "https://txguard.aiutino-sfida.workers.dev/v1/pricing"
+      "discovery": "https://txguard.app/.well-known/x402.json",
+      "pricing": "https://txguard.app/v1/pricing"
     }
   },
   "specification": "MCP Server Card (SEP-1649)",
   "links": {
-    "docs": "https://txguard.aiutino-sfida.workers.dev/docs",
-    "openapi": "https://txguard.aiutino-sfida.workers.dev/openapi.json",
-    "apisJson": "https://txguard.aiutino-sfida.workers.dev/apis.json",
-    "benchmark": "https://txguard.aiutino-sfida.workers.dev/benchmark",
-    "agentCard": "https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json",
-    "aiCatalog": "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json",
+    "docs": "https://txguard.app/docs",
+    "openapi": "https://txguard.app/openapi.json",
+    "apisJson": "https://txguard.app/apis.json",
+    "benchmark": "https://txguard.app/benchmark",
+    "agentCard": "https://txguard.app/.well-known/agent-card.json",
+    "aiCatalog": "https://txguard.app/.well-known/ai-catalog.json",
     "source": "https://github.com/idioma/txguard"
   }
 }

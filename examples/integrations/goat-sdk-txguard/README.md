@@ -2,7 +2,7 @@
 
 Pre-sign transaction firewall plugin for **GOAT SDK (`@goat-sdk/core`)** autonomous onchain agents on Base (and 11 other EVM chains + Solana).
 
-Because GOAT plugins are framework-agnostic, this single plugin gives **Vercel AI SDK**, **LangChain**, **ElizaOS**, and **CrewAI** agents pre-sign EVM/Solana transaction simulation, token honeypot detection, and EIP-712 signature screening via [TxGuard](https://txguard.aiutino-sfida.workers.dev).
+Because GOAT plugins are framework-agnostic, this single plugin gives **Vercel AI SDK**, **LangChain**, **ElizaOS**, and **CrewAI** agents pre-sign EVM/Solana transaction simulation, token honeypot detection, and EIP-712 signature screening via [TxGuard](https://txguard.app).
 
 - **Free tier by default**: Keyless, EIP-191 signed `ALLOW / WARN / BLOCK` verdicts (`/v1/verdict`, `/v1/token-check`, `/v1/typed-data-check`, `/v1/address-check`, `/v1/guard`).
 - **Automatic x402 paid tier**: Pass an x402-wrapped `paidFetch` (e.g. from `@x402/fetch` backed by your Base USDC wallet) or a TxGuard Credit Pass `apiKey` (`txg_...`) to unlock full forensic reports ($0.01 USDC on Base).

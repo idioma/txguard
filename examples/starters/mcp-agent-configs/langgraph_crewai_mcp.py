@@ -4,8 +4,8 @@ from __future__ import annotations
 import asyncio
 import os
 
-TXGUARD_MCP_URL = "https://txguard.aiutino-sfida.workers.dev/mcp"
-SWAPRAIL_MCP_URL = "https://swaprail.aiutino-sfida.workers.dev/mcp"
+TXGUARD_MCP_URL = "https://txguard.app/mcp"
+SWAPRAIL_MCP_URL = "https://swaprail.txguard.app/mcp"
 
 
 async def load_langgraph_defi_tools():

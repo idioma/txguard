@@ -4,7 +4,7 @@ Clone https://github.com/idioma/txguard. Free checks need no wallet or account.
 Paid reports are enabled only by the agent operator. Set `TXGUARD_API_KEY` to a
 prepaid credit key purchased through `POST /v1/starter-pass` (0.10 USDC for
 12 credits on Base), or supply an x402 payment callback in Python.
-See the [payment guide](https://txguard.aiutino-sfida.workers.dev/x402-guide).
+See the [payment guide](https://txguard.app/x402-guide).
 
 ## LangChain and LangGraph
 
@@ -100,7 +100,7 @@ pay = TxGuardX402(
 # tools = create_txguard_tools(include_paid=True, paid_post=pay, max_paid_calls=3)
 ```
 
-Download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py and install eth-account. The same callable works with paid CrewAI tools.
+Download txguard.py from https://txguard.app/sdk/txguard.py and install eth-account. The same callable works with paid CrewAI tools.
 
 ## Tests
 

@@ -20,7 +20,7 @@ let apiKey = process.env.TXGUARD_API_KEY;
 const keyFile = process.env.TXGUARD_CREDIT_OUTPUT || "./.txguard-credit.json";
 
 if (!pay) {
-  const base = (baseUrl || "https://txguard.aiutino-sfida.workers.dev").replace(/\/+$/, "");
+  const base = (baseUrl || "https://txguard.app").replace(/\/+$/, "");
   const endpoint = bulk ? "/v1/credit-pass" : "/v1/starter-pass";
   const r = await fetch(base + endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   const h = r.headers.get("payment-required");

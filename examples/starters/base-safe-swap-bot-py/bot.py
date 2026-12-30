@@ -25,8 +25,8 @@ from typing import Any, Dict, Optional
 
 from txguard import TxGuardBlockedError, TxGuardClient
 
-TXGUARD_URL = os.getenv("TXGUARD_URL", "https://txguard.aiutino-sfida.workers.dev").rstrip("/")
-SWAPRAIL_URL = os.getenv("SWAPRAIL_URL", "https://swaprail.aiutino-sfida.workers.dev").rstrip("/")
+TXGUARD_URL = os.getenv("TXGUARD_URL", "https://txguard.app").rstrip("/")
+SWAPRAIL_URL = os.getenv("SWAPRAIL_URL", "https://swaprail.txguard.app").rstrip("/")
 TXGUARD_API_KEY = os.getenv("TXGUARD_API_KEY", "").strip() or None
 TXGUARD_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25"
 

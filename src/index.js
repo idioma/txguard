@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.1";
+const VERSION = "2.52.2";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -5274,7 +5274,7 @@ async function addressScreen(b, env = null) {
 }
 
 const SAFE_SWAP_PRICE = "15000"; // $0.015 USDC
-const SWAPRAIL_URL = "https://swaprail.aiutino-sfida.workers.dev";
+const SWAPRAIL_URL = "https://swaprail.txguard.app";
 const SAFE_SWAP_INPUT = {
   type: "object",
   required: ["tokenIn", "tokenOut", "amountIn", "sender"],
@@ -5335,7 +5335,7 @@ async function safeSwap(b, env = null) {
     n.tokenOut === "native" ? Promise.resolve({ verdict: "ALLOW", reasonCodes: ["NATIVE_OUT"], reasons: ["INFO: output asset is native gas token"] }) : tokenCheck({ chain: n.chain, token: n.tokenOut }, true),
     n.tokenOut === "native" ? Promise.resolve(null) : fetchContractSecurity(n.chain, n.tokenOut, env),
     n.tokenOut === "native" ? Promise.resolve(null) : fetchMarketTelemetry(n.chain, n.tokenOut, env),
-    fetch(SWAPRAIL_URL + "/v1/build", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(swapBody), signal: AbortSignal.timeout(5000) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
+    fetch("https://swaprail.aiutino-sfida.workers.dev/v1/build", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(swapBody), signal: AbortSignal.timeout(5000) }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) })),
   ]);
 
   const tokenSafety = tokRes.status === "fulfilled" ? tokRes.value : { verdict: "WARN", reasonCodes: ["TOKEN_CHECK_UNAVAILABLE"], reasons: ["WARN: tokenCheck unavailable: " + String(tokRes.reason?.message || tokRes.reason)] };
@@ -6695,7 +6695,7 @@ export default {
         return J({
           aid: "txguard",
           name: "TxGuard",
-          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server (22 tools, 13 paid x402 v2 endpoints + $1.00 USDC = 150-credit Prepaid Credit Pass via X-TxGuard-Key for zero per-call signing latency) for AI agent wallets across 12 EVM chains and Solana. Companion DEX swap router: SwapRail (https://swaprail.aiutino-sfida.workers.dev).",
+          description: "Pre-sign Web3 transaction firewall, token honeypot simulator, EIP-712/ERC-4337/EIP-7702 & x402 payment verifier API and Streamable HTTP MCP server (22 tools, 13 paid x402 v2 endpoints + $1.00 USDC = 150-credit Prepaid Credit Pass via X-TxGuard-Key for zero per-call signing latency) for AI agent wallets across 12 EVM chains and Solana. Companion DEX swap router: SwapRail (https://swaprail.txguard.app).",
           image: origin + "/logo.png",
           url: origin + "/apis.json",
           created: "2026-12-15",
@@ -6705,7 +6705,7 @@ export default {
           apis: [{
             aid: "txguard:v1",
             name: "TxGuard Pre-Sign Firewall API",
-            description: "7 free pre-sign verdict endpoints, 13 paid x402 v2 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap via SwapRail, $0.05 wallet-audit to POST /v1/credit-pass $1.00 USDC = 150 credits via X-TxGuard-Key for zero per-call signing latency), plus Streamable HTTP MCP (22 tools) and A2A v0.3 JSON-RPC. Companion 10-chain DEX swap router with live TxGuard precheck: https://swaprail.aiutino-sfida.workers.dev.",
+            description: "7 free pre-sign verdict endpoints, 13 paid x402 v2 (Base USDC) endpoints (from $0.005 pump-check & address-screen, $0.015 atomic safe-swap via SwapRail, $0.05 wallet-audit to POST /v1/credit-pass $1.00 USDC = 150 credits via X-TxGuard-Key for zero per-call signing latency), plus Streamable HTTP MCP (22 tools) and A2A v0.3 JSON-RPC. Companion 10-chain DEX swap router with live TxGuard precheck: https://swaprail.txguard.app.",
             image: origin + "/logo.png",
             humanURL: origin + "/docs",
             baseURL: origin,
@@ -6721,7 +6721,7 @@ export default {
               { type: "Source", url: "https://github.com/idioma/txguard" },
               { type: "Benchmark", url: origin + "/benchmark.json" },
               { type: "CreditPass", url: origin + "/v1/credit-pass" },
-              { type: "SisterService", url: "https://swaprail.aiutino-sfida.workers.dev" },
+              { type: "SisterService", url: "https://swaprail.txguard.app" },
             ],
             contact: [{ FN: "TxGuard", url: "https://github.com/idioma/txguard/issues" }],
           }],

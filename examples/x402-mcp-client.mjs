@@ -3,7 +3,7 @@
 // 2. Retry with params._meta['x402/payment'] set to the signed PaymentPayload object.
 // 3. Settled response includes _meta['x402/payment-response'] = { success, transaction, network, payer }.
 
-const MCP_URL = "https://txguard.aiutino-sfida.workers.dev/mcp";
+const MCP_URL = "https://txguard.app/mcp";
 
 export async function callPaidMcpTool(toolName, args, signX402Payment) {
   // Step 1: Discover payment requirements

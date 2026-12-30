@@ -27,27 +27,28 @@ th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--bd)}th{back
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 2.52.1</a>
+  <a class="brand" href="/">TxGuard 2.52.2</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs"><b>Docs</b></a><a href="/x402">x402 Paid API</a><a href="/try">Playground</a><a href="/compare">Compare</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
   </div>
 </nav></div></header>
 <main><div class="wrap">
   <h1>Integration &amp; API Hub</h1>
+<p class='note' id='public-domain'>The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.</p>
   <p class="sub">Copy-paste MCP configs, curl quickstarts, zero-dep SDKs, x402 paid reports, calibrated <code>riskScore</code>, and built-in policy presets across <b>12 EVM chains + Solana</b>.</p>
 
   <h2>1. MCP Setup (Claude Desktop / Cursor / Windsurf / Cline)</h2>
   <div class="card">
     <h3>1-Click IDE / CLI / SDK Install (22 MCP tools)</h3>
-    <p><a href="cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYWl1dGluby1zZmlkYS53b3JrZXJzLmRldi9tY3AifQ=="><b>Install in Cursor (1-click)</b></a> · <a href="vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.aiutino-sfida.workers.dev%2Fmcp%22%7D"><b>Install in VS Code (1-click)</b></a> · <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/idioma/txguard" target="_blank" rel="noopener"><b>Deploy to Cloudflare Workers</b></a></p>
-    <pre><code>claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp
+    <p><a href="cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYXBwL21jcCJ9"><b>Install in Cursor (1-click)</b></a> · <a href="vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.app%2Fmcp%22%7D"><b>Install in VS Code (1-click)</b></a> · <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/idioma/txguard" target="_blank" rel="noopener"><b>Deploy to Cloudflare Workers</b></a></p>
+    <pre><code>claude mcp add --transport http txguard https://txguard.app/mcp
 npx -y github:idioma/txguard
 pip install git+https://github.com/idioma/txguard.git</code></pre>
     <h3>Option A — Remote Streamable HTTP (no install, 22 MCP tools)</h3>
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>{
   "mcpServers": {
     "txguard": {
-      "url": "https://txguard.aiutino-sfida.workers.dev/mcp"
+      "url": "https://txguard.app/mcp"
     }
   }
 }</pre></div>
@@ -65,17 +66,17 @@ pip install git+https://github.com/idioma/txguard.git</code></pre>
   <h2>2. curl Quickstarts (Free, EIP-191 Signed)</h2>
   <div class="card">
     <h3>One-Shot Agent Wallet Policy Guard (<code>preset: "strict"</code>)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/guard \
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.app/v1/guard \
   -H "content-type: application/json" \
   -d '{"chain":"base","preset":"strict","tx":{"from":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x095ea7b3000000000000000000000000000000000000000000000000000000000000deadffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","value":"0"}}'</pre></div>
 
     <h3>Transaction Bundle Policy Guard (1–5 txs in parallel)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/batch-guard \
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.app/v1/batch-guard \
   -H "content-type: application/json" \
   -d '{"chain":"base","preset":"strict","txs":[{"from":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","to":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","data":"0x","value":"0"}]}'</pre></div>
 
     <h3>Token Honeypot &amp; Sell-Tax Check (EVM or Solana)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/token-check \
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.app/v1/token-check \
   -H "content-type: application/json" \
   -d '{"chain":"base","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
 
@@ -83,12 +84,12 @@ pip install git+https://github.com/idioma/txguard.git</code></pre>
     <p>New in 1.9.9: Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CREDIT_DELEGATION_UNLIMITED BLOCK, direct and nested in Multicall3/Safe MultiSend/ERC-4337/ERC-7579), ERC-4626 vault receiver checks (VAULT_BURN_RECEIVER BLOCK, VAULT_THIRD_PARTY_RECEIVER WARN), ERC-20 transfer/transferFrom TRANSFER_TO_BURN BLOCK for zero/0x…01 recipients and any burn recipient hidden in a nested batch (a direct 0x…dead burn stays informational), Aave V3 Pool + Morpho Blue in the known-protocol registry, deterministic SHA-256 verdictHash receipt on every verdict, and SDK guardAndEscalate() / guard_and_escalate() free-to-x402 escalation.</p>
     <p>New in 1.9.8: EIP-1167 minimal proxy (clone) resolver with real <code>cloneImplementation</code> (burn implementation BLOCK), PUSH-aware SELFDESTRUCT opcode walker, and 4 new EVM chains: Avalanche (43114, <code>avax</code>), Gnosis (100, <code>xdai</code>), Linea (59144), Unichain (130).</p>
     <p>New in 1.9.7: ERC-7683 cross-chain intents (zero output / burn recipient BLOCK), Hyperliquid ApproveAgent &amp; UsdSend/Withdraw3/SpotSend, Polymarket CTF Exchange zero-value orders. Agent adapters: <code>examples/crewai-tool.py</code> (CrewAI), <code>examples/ethers-guard.mjs</code> (Ethers.js v6), <code>examples/solana-guard.mjs</code> (Solana Guard).</p>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check \
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.app/v1/typed-data-check \
   -H "content-type: application/json" \
   -d '{"chain":"base","typedData":{"domain":{"name":"USD Coin","version":"2","chainId":8453,"verifyingContract":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"},"primaryType":"Permit","message":{"owner":"0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60","spender":"0x000000000000000000000000000000000000dead","value":"115792089237316195423570985008687907853269984665640564039457584007913129639935","nonce":0,"deadline":1893456000}}}'</pre></div>
 
     <h3>Address &amp; Contract Inspector (EVM + Solana)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/address-check \
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>curl -s -X POST https://txguard.app/v1/address-check \
   -H "content-type: application/json" \
   -d '{"chain":"base","address":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}'</pre></div>
   </div>
@@ -96,7 +97,7 @@ pip install git+https://github.com/idioma/txguard.git</code></pre>
   <h2>3. Zero-Dependency SDKs (JS/TS &amp; Python)</h2>
   <div class="card">
     <h3>JavaScript / TypeScript (<code>/sdk/txguard.mjs</code> + <code>/sdk/txguard.d.ts</code>)</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { TxGuardClient } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>import { TxGuardClient } from "https://txguard.app/sdk/txguard.mjs";
 const tg = new TxGuardClient();
 const res = await tg.guardWallet({ chain: "base", preset: "strict", tx: { from, to, data, value } });
 if (res.recommendedAction === "REJECT_DO_NOT_SIGN") throw new Error(res.reasonCodes.join(", "));</pre></div>
@@ -113,7 +114,7 @@ assert res["recommendedAction"] != "REJECT_DO_NOT_SIGN", res["reasonCodes"]</pre
 from eth_account import Account
 from txguard import TxGuardClient
 
-# pip install eth-account; download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+# pip install eth-account; download txguard.py from https://txguard.app/sdk/txguard.py
 tg = TxGuardClient(
     signer=Account.from_key(os.environ[&quot;EVM_PRIVATE_KEY&quot;]),
     max_per_call_usdc=&quot;0.10&quot;,
@@ -165,7 +166,7 @@ const account = privateKeyToAccount(process.env.AGENT_PRIVATE_KEY);
 const client = new x402Client().register("eip155:8453", new ExactEvmScheme(account));
 const paidFetch = wrapFetchWithPayment(fetch, client);
 
-const res = await paidFetch("https://txguard.aiutino-sfida.workers.dev/v1/preflight", {
+const res = await paidFetch("https://txguard.app/v1/preflight", {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({
@@ -222,13 +223,13 @@ const tools = createTxGuardTools({ paidFetch: fetchWithPayment, autoEscalateOnWa
     <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>from examples.openai_agents_tool import TXGUARD_OPENAI_TOOLS
 # Pass TXGUARD_OPENAI_TOOLS into Agent(name="wallet-agent", tools=TXGUARD_OPENAI_TOOLS)</pre></div>
     <h3>Claude Code CLI / OpenAI Responses Remote MCP</h3>
-    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp</pre></div>
+    <div class="codewrap"><button class="copy" onclick="cp(this)">Copy</button><pre>claude mcp add --transport http txguard https://txguard.app/mcp</pre></div>
     <p class="sub">More adapters in <a href="https://github.com/idioma/txguard/tree/main/examples">examples/</a>: Coinbase AgentKit, LangChain, ElizaOS, viem, and x402-paid-client. Every free response includes a machine-readable <code>upgrade</code> object pointing to its paid x402 forensic endpoint.</p>
   </div>
 <p class="sub"><b>Production Starter Kits:</b> <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-ts">base-safe-swap-bot-ts</a> (TypeScript), <a href="https://github.com/idioma/txguard/tree/main/examples/starters/base-safe-swap-bot-py">base-safe-swap-bot-py</a> (Python), and <a href="https://github.com/idioma/txguard/tree/main/examples/starters/mcp-agent-configs">mcp-agent-configs</a> (Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, LangGraph/CrewAI).</p>
 </div></main>
 <p class="verified-listings" style="font-size:.9em;opacity:.85">Verified Listings: <a href="https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard">Glama MCP Connector</a> · <a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.workers.aiutino-sfida.txguard">Official MCP Registry (dev.workers.aiutino-sfida.txguard/txguard)</a></p>
-<footer><div class="wrap">TxGuard 2.52.1 (MIT) · Sister service: <a href="https://swaprail.aiutino-sfida.workers.dev">SwapRail</a> (10-chain DEX swap router with live TxGuard precheck) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
+<footer><div class="wrap">TxGuard 2.52.2 (MIT) · Sister service: <a href="https://swaprail.txguard.app">SwapRail</a> (10-chain DEX swap router with live TxGuard precheck) · EIP-191 Signer: <code>0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25</code> · <a href="/verify">Verify signatures</a></div></footer>
 <script>
 function cp(btn){
   const text = btn.nextElementSibling.innerText;

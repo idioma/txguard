@@ -1,6 +1,6 @@
 // Reproducible TxGuard benchmark. Uses only FREE endpoints of TxGuard. node run-benchmark.mjs > results.json
 import { readFileSync } from "fs";
-const B = "https://txguard.aiutino-sfida.workers.dev";
+const B = "https://txguard.app";
 const cases = JSON.parse(readFileSync(new URL("./cases.json", import.meta.url), "utf8"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];

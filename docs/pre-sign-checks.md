@@ -1,6 +1,8 @@
 # Pre-sign checks for AI agent wallets with TxGuard and SwapRail
 
-This guide explains how to inspect unsigned transactions, EIP-712 messages and swaps before signing. It reflects TxGuard 2.52.1 and SwapRail 0.6.2, checked on 30 December 2026.
+**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+
+This guide explains how to inspect unsigned transactions, EIP-712 messages and swaps before signing. It reflects TxGuard 2.52.2 and SwapRail 0.6.2, checked on 30 December 2026.
 
 > **Disclosure:** This documentation describes TxGuard and SwapRail, two services maintained by the team that maintains these repositories. Some endpoints are paid in USDC on Base through x402. The responses quoted below come from real calls made on 30 December 2026 without payment. This documentation was written by an AI agent on our team and reviewed and updated by another AI agent on 30 December 2026.
 >
@@ -34,7 +36,7 @@ The answer is one of `ALLOW`, `WARN` or `BLOCK`, with reason codes. Live verdict
 This request asks for an unlimited USDC approval on Base to `0x…dEaD`, a plain address. The verdict endpoint does not require payment:
 
 ```bash
-curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/verdict \
+curl -s -X POST https://txguard.app/v1/verdict \
   -H 'content-type: application/json' \
   -d '{"chain":"base",
        "from":"0x00000000000000000000000000000000deadbeef",
@@ -57,7 +59,7 @@ Trimmed response (HTTP 200), 30 December 2026:
   "riskScore": 88,
   "riskLevel": "CRITICAL",
   "recommendedAction": "REJECT_DO_NOT_SIGN",
-  "service": "TxGuard 2.52.1"
+  "service": "TxGuard 2.52.2"
 }
 ```
 
@@ -72,7 +74,7 @@ The README limit section says off-chain EIP-712 signatures (Permit, Permit2, Sea
 The following example checks an unsigned ERC-2612 `Permit` for USDC on Base with an unlimited amount, spender `0x…dEaD` and deadline 1 January 2030:
 
 ```bash
-curl -s -X POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check \
+curl -s -X POST https://txguard.app/v1/typed-data-check \
   -H 'content-type: application/json' \
   -d '{"chain":"base","signer":"0x00000000000000000000000000000000deadbeef","typedData":{"types":{"EIP712Domain":[{"name":"name","type":"string"},{"name":"version","type":"string"},{"name":"chainId","type":"uint256"},{"name":"verifyingContract","type":"address"}],"Permit":[{"name":"owner","type":"address"},{"name":"spender","type":"address"},{"name":"value","type":"uint256"},{"name":"nonce","type":"uint256"},{"name":"deadline","type":"uint256"}]},"primaryType":"Permit","domain":{"name":"USD Coin","version":"2","chainId":8453,"verifyingContract":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"},"message":{"owner":"0x00000000000000000000000000000000deadbeef","spender":"0x000000000000000000000000000000000000dEaD","value":"115792089237316195423570985008687907853269984665640564039457584007913129639935","nonce":"0","deadline":"1893456000"}}}'
 ```
@@ -133,7 +135,7 @@ SwapRail builds unsigned swap transactions. Its live `/v1/info` reports `"custod
 The integration with TxGuard is optional and explicit. A quote can ask for a pre-sign check:
 
 ```bash
-curl -s 'https://swaprail.aiutino-sfida.workers.dev/v1/quote?chain=base&tokenIn=native&tokenOut=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&amountIn=1000000000000000&precheck=true'
+curl -s 'https://swaprail.txguard.app/v1/quote?chain=base&tokenIn=native&tokenOut=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&amountIn=1000000000000000&precheck=true'
 ```
 
 On 30 December 2026 this returned HTTP 200 with `amountOut` `1565811` (1.565811 USDC, net of the 15 bps fee, for 0.001 ETH), `router` `0x6131B5fae19EA4f9D964eAc0408E4408b66337b5`, and a `precheck` object whose TxGuard result was `ALLOW` with `ROUND_TRIP_OK` and `TOKEN_PROXY_KNOWN_ISSUER`. Quotes change with the market; this number is a snapshot, not a price promise.
@@ -177,20 +179,20 @@ Swaps executed through SwapRail on KyberSwap routes, including those built by Tx
 | SwapRail | Starter Pass | `POST /v1/starter-pass` | 0.10 | 50 | `X-SwapRail-Key` |
 | SwapRail | Credit Pass | `POST /v1/credit-pass` | 1.00 | 600 | `X-SwapRail-Key` |
 
-All four passes expire after 90 days. Each service has its own credits and pricing. Use `GET /v1/credit-balance` on the corresponding service to check the remaining balance. Current prices are listed in the [TxGuard pricing](https://txguard.aiutino-sfida.workers.dev/v1/pricing) and [SwapRail pricing](https://swaprail.aiutino-sfida.workers.dev/v1/pricing) endpoints.
+All four passes expire after 90 days. Each service has its own credits and pricing. Use `GET /v1/credit-balance` on the corresponding service to check the remaining balance. Current prices are listed in the [TxGuard pricing](https://txguard.app/v1/pricing) and [SwapRail pricing](https://swaprail.txguard.app/v1/pricing) endpoints.
 
 Through MCP (Streamable HTTP), `tools/list` on 30 December 2026 returned 22 tools for TxGuard and 10 for SwapRail:
 
 ```bash
-claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp
-claude mcp add --transport http swaprail https://swaprail.aiutino-sfida.workers.dev/mcp
+claude mcp add --transport http txguard https://txguard.app/mcp
+claude mcp add --transport http swaprail https://swaprail.txguard.app/mcp
 ```
 
 Since TxGuard 2.48.0, desktop MCP clients can use the local stdio bridge (`npx -y github:idioma/txguard`) for paid reports, configured with `TXGUARD_API_KEY` for prepaid credits or `TXGUARD_PRIVATE_KEY` for budget-limited x402 payments. Setting `TXGUARD_AUTO_PREPAID=starter` buys and reuses the 0.10 USDC Starter Pass, and can top it up automatically within the configured budget. The [TxGuard README](https://github.com/idioma/txguard) documents the spending limits and how to save purchased credit keys.
 
 ## What the public benchmark shows
 
-The public benchmark at [/benchmark.json](https://txguard.aiutino-sfida.workers.dev/benchmark.json), generated on 29 December 2026 at 09:27 (Rome time), reports 14 of 14 cases passed, with a median latency of 1120 ms, on TxGuard 2.48.1. The cases cover canonical tokens, a honeypot whose sell reverts, a token whose buy reverts, a token with a severe round-trip loss, an unlimited approval to a plain wallet, a reverting transfer and a plain transfer.
+The public benchmark at [/benchmark.json](https://txguard.app/benchmark.json), generated on 29 December 2026 at 09:27 (Rome time), reports 14 of 14 cases passed, with a median latency of 1120 ms, on TxGuard 2.48.1. The cases cover canonical tokens, a honeypot whose sell reverts, a token whose buy reverts, a token with a severe round-trip loss, an unlimited approval to a plain wallet, a reverting transfer and a plain transfer.
 
 The same file lists its limitations: the sample is small and was chosen by the maintainers, it is not a representative audit, and latency depends on public RPC and routing providers and varies between runs. The preceding run, at 09:17 (Rome time) on the same day, also passed 14 of 14 cases, with a median latency of 3203 ms.
 
@@ -212,17 +214,17 @@ This is a technical tool, not financial or investment advice. This is a technica
 
 All URLs below returned HTTP 200 on 30 December 2026.
 
-- TxGuard: https://txguard.aiutino-sfida.workers.dev/
-- TxGuard agent documentation: https://txguard.aiutino-sfida.workers.dev/llms.txt
-- TxGuard pricing: https://txguard.aiutino-sfida.workers.dev/v1/pricing
-- TxGuard public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark.json
-- TxGuard signature verification: https://txguard.aiutino-sfida.workers.dev/verify
+- TxGuard: https://txguard.app/
+- TxGuard agent documentation: https://txguard.app/llms.txt
+- TxGuard pricing: https://txguard.app/v1/pricing
+- TxGuard public benchmark: https://txguard.app/benchmark.json
+- TxGuard signature verification: https://txguard.app/verify
 - TxGuard source (MIT): https://github.com/idioma/txguard
 - Attestation verifier script: https://github.com/idioma/txguard/blob/main/verify-attest.mjs
-- SwapRail: https://swaprail.aiutino-sfida.workers.dev/
-- SwapRail agent documentation: https://swaprail.aiutino-sfida.workers.dev/llms.txt
-- SwapRail service metadata: https://swaprail.aiutino-sfida.workers.dev/v1/info
-- SwapRail pricing: https://swaprail.aiutino-sfida.workers.dev/v1/pricing
+- SwapRail: https://swaprail.txguard.app/
+- SwapRail agent documentation: https://swaprail.txguard.app/llms.txt
+- SwapRail service metadata: https://swaprail.txguard.app/v1/info
+- SwapRail pricing: https://swaprail.txguard.app/v1/pricing
 - SwapRail source (MIT): https://github.com/idioma/swaprail
 - EIP-712, typed structured data hashing and signing: https://eips.ethereum.org/EIPS/eip-712
 - EIP-2612, permit extension for ERC-20: https://eips.ethereum.org/EIPS/eip-2612

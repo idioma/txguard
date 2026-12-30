@@ -1,10 +1,10 @@
 {
   "mcpServers": {
     "txguard": {
-      "url": "https://txguard.aiutino-sfida.workers.dev/mcp"
+      "url": "https://txguard.app/mcp"
     },
     "swaprail": {
-      "url": "https://swaprail.aiutino-sfida.workers.dev/mcp"
+      "url": "https://swaprail.txguard.app/mcp"
     }
   }
 }

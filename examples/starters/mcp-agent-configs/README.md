@@ -2,8 +2,8 @@
 
 Ready-to-paste MCP configurations connecting **both** live Streamable HTTP MCP servers as a unified safe DeFi stack:
 
-- **TxGuard MCP:** `https://txguard.aiutino-sfida.workers.dev/mcp` (19 live tools verified: `batch_wallet_guard`, `wallet_guard`, `address_report`, `address_check`, `typed_data_report`, `typed_data_check`, `x402_check`, `tx_verdict`, `token_check`, `token_verdict`, `batch_token_verdict`, `tx_preflight`, `guard_report`, `x402_report`, `batch_guard_report`, `pump_check`, `address_screen`, `safe_swap`, `wallet_audit`)
-- **SwapRail MCP:** `https://swaprail.aiutino-sfida.workers.dev/mcp` (8 live tools verified: `swap_quote`, `swap_build`, `swap_chains`, `swap_encode_call`, `swap_token_prices`, `swap_token_price`, `swap_pro_quote`, `swap_safe_build`)
+- **TxGuard MCP:** `https://txguard.app/mcp` (19 live tools verified: `batch_wallet_guard`, `wallet_guard`, `address_report`, `address_check`, `typed_data_report`, `typed_data_check`, `x402_check`, `tx_verdict`, `token_check`, `token_verdict`, `batch_token_verdict`, `tx_preflight`, `guard_report`, `x402_report`, `batch_guard_report`, `pump_check`, `address_screen`, `safe_swap`, `wallet_audit`)
+- **SwapRail MCP:** `https://swaprail.txguard.app/mcp` (8 live tools verified: `swap_quote`, `swap_build`, `swap_chains`, `swap_encode_call`, `swap_token_prices`, `swap_token_price`, `swap_pro_quote`, `swap_safe_build`)
 
 ## Included Config Snippets
 

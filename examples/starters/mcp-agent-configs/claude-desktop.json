@@ -5,7 +5,7 @@
       "args": [
         "-y",
         "mcp-remote",
-        "https://txguard.aiutino-sfida.workers.dev/mcp"
+        "https://txguard.app/mcp"
       ]
     },
     "swaprail": {
@@ -13,7 +13,7 @@
       "args": [
         "-y",
         "mcp-remote",
-        "https://swaprail.aiutino-sfida.workers.dev/mcp"
+        "https://swaprail.txguard.app/mcp"
       ]
     }
   }

@@ -2,9 +2,9 @@
  * Autonomous Base DeFi Safe-Swap Bot (TypeScript / Node.js 22.6+ / 24+)
  *
  * Stack:
- *   - TxGuard (https://txguard.aiutino-sfida.workers.dev): pre-sign firewall, honeypot/pump check,
+ *   - TxGuard (https://txguard.app): pre-sign firewall, honeypot/pump check,
  *     address screening, Credit Pass (X-TxGuard-Key), and EIP-191 signed attestations.
- *   - SwapRail (https://swaprail.aiutino-sfida.workers.dev): non-custodial KyberSwap aggregator
+ *   - SwapRail (https://swaprail.txguard.app): non-custodial KyberSwap aggregator
  *     with built-in TxGuard precheck, /v1/pro-quote, and /v1/safe-build.
  *   - viem + @x402/fetch: EIP-191 receipt verification, x402 v2 micropayments, and Base signing.
  *
@@ -17,8 +17,8 @@ import { createWalletClient, http, verifyMessage, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
 
-const TXGUARD_URL = (process.env.TXGUARD_URL || "https://txguard.aiutino-sfida.workers.dev").replace(/\/$/, "");
-const SWAPRAIL_URL = (process.env.SWAPRAIL_URL || "https://swaprail.aiutino-sfida.workers.dev").replace(/\/$/, "");
+const TXGUARD_URL = (process.env.TXGUARD_URL || "https://txguard.app").replace(/\/$/, "");
+const SWAPRAIL_URL = (process.env.SWAPRAIL_URL || "https://swaprail.txguard.app").replace(/\/$/, "");
 const TXGUARD_API_KEY = process.env.TXGUARD_API_KEY || "";
 const TXGUARD_SIGNER = "0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25" as const;
 

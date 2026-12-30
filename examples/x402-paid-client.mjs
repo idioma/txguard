@@ -1,6 +1,6 @@
 // Example: paying 0.01 USDC (/v1/token-verdict) or 0.03 USDC (/v1/batch-token-verdict) via x402.
 // Works with any x402-enabled fetch wrapper (e.g. @x402/fetch or x402-fetch).
-const BASE = "https://txguard.aiutino-sfida.workers.dev";
+const BASE = "https://txguard.app";
 
 export async function fetchBatchTokenReport(fetchWithPayment, items) {
   const res = await fetchWithPayment(BASE + "/v1/batch-token-verdict", {

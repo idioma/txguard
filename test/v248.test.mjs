@@ -11,7 +11,7 @@ import { verifyTypedData } from "viem";
 import worker from "../src/index.js";
 import { TxGuardClient, createTxGuardX402 } from "../sdk/txguard.mjs";
 
-const ORIGIN = "https://txguard.aiutino-sfida.workers.dev";
+const ORIGIN = "https://txguard.app";
 const PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const KEY = "txg_" + "a".repeat(32);

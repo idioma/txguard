@@ -2,7 +2,7 @@
 // node benchmark/run-extra-checks.mjs [base-url] > benchmark/extra-checks-latest.json
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeAbiParameters, encodeFunctionData, parseAbi } from "viem";
-const B = process.argv[2] || "https://txguard.aiutino-sfida.workers.dev";
+const B = process.argv[2] || "https://txguard.app";
 const F = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", W = "0x4200000000000000000000000000000000000006";
 const P2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3", SP = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const pad = (x) => x.replace(/^0x/, "").toLowerCase().padStart(64, "0");

@@ -22,3 +22,13 @@ id = "e4d8c9b72a68489b8597943e92ba7be1"
 binding = "TXGUARD_DB"
 database_name = "txguard-counters"
 database_id = "c29386c9-8033-4058-8731-5ca8029e7a31"
+
+[[routes]]
+pattern = "txguard.app"
+zone_name = "txguard.app"
+custom_domain = true
+
+[[routes]]
+pattern = "api.txguard.app"
+zone_name = "txguard.app"
+custom_domain = true

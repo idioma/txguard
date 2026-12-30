@@ -18,14 +18,14 @@ node skills/txguard-token-safety/scripts/token-check.mjs base 0x833589fCD6eDb6E0
 
 Or via `curl`:
 ```bash
-curl -sS -X POST https://txguard.aiutino-sfida.workers.dev/v1/token-check \
+curl -sS -X POST https://txguard.app/v1/token-check \
   -H "Content-Type: application/json" \
   -d '{"chain":"base","token":"0xTOKEN"}'
 ```
 
 ## Full signed buy+sell-back forensic report (x402 USDC on Base)
-- `POST https://txguard.aiutino-sfida.workers.dev/v1/token-verdict` (**0.01 USDC**) — simulates a real buy and same-block sell-back from a fresh probe account, measuring exact buy/sell taxes, GoPlus audit signals, and DEX liquidity.
-- `POST https://txguard.aiutino-sfida.workers.dev/v1/batch-token-verdict` (**0.03 USDC**) — screen 1–5 tokens in parallel.
+- `POST https://txguard.app/v1/token-verdict` (**0.01 USDC**) — simulates a real buy and same-block sell-back from a fresh probe account, measuring exact buy/sell taxes, GoPlus audit signals, and DEX liquidity.
+- `POST https://txguard.app/v1/batch-token-verdict` (**0.03 USDC**) — screen 1–5 tokens in parallel.
 
 ## Decision rule
 - Reject any token returning `verdict: "BLOCK"`, failed sell-back, active Solana permanent delegate / transfer hook hazard, or excessive sell tax.

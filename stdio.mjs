@@ -12,7 +12,7 @@ if (process.argv.includes("--version") || process.argv.includes("-v")) {
   process.exit(0);
 }
 
-const MCP_URL = process.env.TXGUARD_MCP_URL || "https://txguard.aiutino-sfida.workers.dev/mcp";
+const MCP_URL = process.env.TXGUARD_MCP_URL || "https://txguard.app/mcp";
 const CREDIT_FILE = process.env.TXGUARD_CREDIT_FILE || "";
 const AUTO = (process.env.TXGUARD_AUTO_PREPAID || "").trim().toLowerCase();
 

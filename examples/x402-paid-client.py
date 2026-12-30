@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sdk"))
 from txguard import TxGuardClient  # noqa: E402
 
-BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
+BASE_URL = "https://txguard.app"
 
 
 def make_x402_paid_post():

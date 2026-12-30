@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sdk"))
 from txguard import TxGuardClient
 
-client = TxGuardClient(base_url=os.environ.get("TXGUARD_BASE_URL", "https://txguard.aiutino-sfida.workers.dev"))
+client = TxGuardClient(base_url=os.environ.get("TXGUARD_BASE_URL", "https://txguard.app"))
 
 
 def txguard_check_token(token: str, chain: str = "base") -> Dict[str, Any]:
@@ -54,7 +54,7 @@ def create_txguard_tools(
     shared = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(shared)
 
-    base = (base_url or os.environ.get("TXGUARD_BASE_URL", "https://txguard.aiutino-sfida.workers.dev")).rstrip("/")
+    base = (base_url or os.environ.get("TXGUARD_BASE_URL", "https://txguard.app")).rstrip("/")
     free = TxGuardClient(base_url=base)
     key = api_key if api_key is not None else os.environ.get("TXGUARD_API_KEY")
     lock = threading.Lock()

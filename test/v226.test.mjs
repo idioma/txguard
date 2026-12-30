@@ -31,7 +31,7 @@ test("v2.33.0: /.well-known/ai-catalog.json returns valid a2a-cli AI Catalog", a
   const a2a = data.artifacts.find((a) => a.type === "application/a2a-agent-card+json");
   assert.ok(a2a, "missing a2a agent card artifact");
   assert.equal(a2a.url, "https://txguard.aiutino-sfida.workers.dev/.well-known/agent-card.json");
-  assert.equal(a2a.version, "2.52.1");
+  assert.equal(a2a.version, "2.52.2");
 });
 
 test("v2.33.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog", async () => {
@@ -41,7 +41,7 @@ test("v2.33.0: /v1/info and /.well-known/mcp/server-card.json expose aiCatalog",
   ]);
   const info = await r1.json();
   const card = await r2.json();
-  assert.equal(info.version, "2.52.1");
+  assert.equal(info.version, "2.52.2");
   assert.equal(info.endpoints.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
   assert.equal(card.links.aiCatalog, "https://txguard.aiutino-sfida.workers.dev/.well-known/ai-catalog.json");
 });
@@ -146,7 +146,7 @@ test("v2.33.0: guardX402Fetch blocks malicious 402 merchant before innerPaidFetc
   const innerPaidFetch = async () => { paidCalled++; return new Response(JSON.stringify({ ok: true }), { status: 200 }); };
   const probeFetch = async (url, init) => {
     const u = String(url);
-    if (u.startsWith("https://txguard.aiutino-sfida.workers.dev/v1/x402-check")) {
+    if (u.startsWith("https://txguard.app/v1/x402-check")) {
       return new Response(JSON.stringify({ verdict: "BLOCK", reasonCodes: ["X402_UNKNOWN_ASSET"] }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response("Payment Required", { status: 402, headers: { "payment-required": "eyJ4NDAyVmVyc2lvbiI6Mn0=" } });
@@ -166,7 +166,7 @@ test("v2.33.0: guardX402Fetch allows safe 402 merchant and skips self-calls to T
   const probeFetch = async (url) => {
     probeCalls++;
     const u = String(url);
-    if (u.startsWith("https://txguard.aiutino-sfida.workers.dev/v1/x402-check")) {
+    if (u.startsWith("https://txguard.app/v1/x402-check")) {
       return new Response(JSON.stringify({ verdict: "ALLOW", reasonCodes: [] }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return new Response("Payment Required", { status: 402, headers: { "payment-required": "eyJ4NDAyVmVyc2lvbiI6Mn0=" } });
@@ -177,7 +177,7 @@ test("v2.33.0: guardX402Fetch allows safe 402 merchant and skips self-calls to T
   assert.equal(paidCalled, 1);
 
   const probesBeforeSelf = probeCalls;
-  const r2 = await guarded("https://txguard.aiutino-sfida.workers.dev/v1/guard-report");
+  const r2 = await guarded("https://txguard.app/v1/guard-report");
   assert.equal(r2.status, 200);
   assert.equal(paidCalled, 2);
   assert.equal(probeCalls, probesBeforeSelf, "must skip probing TxGuard self URLs");

@@ -1,7 +1,7 @@
 // Drop-in Coinbase AgentKit / viem pre-sign policy guard using TxGuard (/v1/guard), with optional
 // paid x402 auto-escalation to the forensic POST /v1/guard-report ($0.01 USDC on Base) for autonomous agents.
 // Usage: node examples/agentkit-policy-guard.mjs   (standalone dry-run, no private key needed, free endpoints only)
-const TXGUARD_URL = process.env.TXGUARD_URL || "https://txguard.aiutino-sfida.workers.dev";
+const TXGUARD_URL = process.env.TXGUARD_URL || "https://txguard.app";
 
 const DEFAULT_POLICY = {
   maxValueWei: "50000000000000000", // 0.05 ETH cap

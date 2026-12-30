@@ -5,7 +5,7 @@ Includes:
 - guard_x402_request(paid_request_fn, ...): 1-line x402 merchant firewall before signing EIP-3009 USDC transfers
 - client.openai_tools() & client.handle_tool_call(name, raw_args): OpenAI / xAI / Anthropic function-calling adapters
 
-Docs: https://txguard.aiutino-sfida.workers.dev/llms.txt
+Docs: https://txguard.app/llms.txt
 Source: https://github.com/idioma/txguard
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Union
 
-DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
+DEFAULT_BASE_URL = "https://txguard.app"
 USER_AGENT = "txguard-py/2.35.0"
 
 CHAIN_ID_MAP: Dict[int, str] = {

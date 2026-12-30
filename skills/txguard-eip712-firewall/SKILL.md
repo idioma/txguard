@@ -19,11 +19,11 @@ node skills/txguard-eip712-firewall/scripts/typed-data-check.mjs base ./typed-da
 
 2. **x402 payment authorization**:
 ```bash
-curl -sS -X POST https://txguard.aiutino-sfida.workers.dev/v1/x402-check \
+curl -sS -X POST https://txguard.app/v1/x402-check \
   -H "Content-Type: application/json" \
   -d '{"chain":"base","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","authorization":{...},"expected_quote":{...}}'
 ```
 
 ## Paid forensic reports (x402 USDC on Base)
-- `POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report` (**0.01 USDC**) — full spender, allowance, expiry, and domain forensics.
-- `POST https://txguard.aiutino-sfida.workers.dev/v1/x402-report` (**0.01 USDC**) — live audit of an x402 merchant URL/challenge before paying it.
+- `POST https://txguard.app/v1/typed-data-report` (**0.01 USDC**) — full spender, allowance, expiry, and domain forensics.
+- `POST https://txguard.app/v1/x402-report` (**0.01 USDC**) — live audit of an x402 merchant URL/challenge before paying it.

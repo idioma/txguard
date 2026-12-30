@@ -8,11 +8,11 @@
  * - Works directly in `AgentKit.from({ walletProvider, actionProviders: [txGuardActionProvider()] })`
  *   with zero required runtime dependencies.
  *
- * Live API: https://txguard.aiutino-sfida.workers.dev
- * Docs:     https://txguard.aiutino-sfida.workers.dev/docs
+ * Live API: https://txguard.app
+ * Docs:     https://txguard.app/docs
  */
 
-export const DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev";
+export const DEFAULT_BASE_URL = "https://txguard.app";
 
 export const SUPPORTED_CHAIN_IDS = Object.freeze({
   1: "ethereum",

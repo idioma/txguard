@@ -11,7 +11,7 @@
 // The key is read from the environment only and is never printed.
 import { pathToFileURL } from "node:url";
 
-const BASE = process.env.TXGUARD_URL || "https://txguard.aiutino-sfida.workers.dev";
+const BASE = process.env.TXGUARD_URL || "https://txguard.app";
 
 export const SAMPLE_BODIES = {
   "/v1/preflight": { chain: "base", from: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x095ea7b30000000000000000000000000000000000000000000000000000000000000001", value: "0" },

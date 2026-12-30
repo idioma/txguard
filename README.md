@@ -1,6 +1,8 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.52.1](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+
+[![TxGuard 2.52.2](https://txguard.app/badge.svg)](https://txguard.app/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -102,7 +104,7 @@ import os
 from eth_account import Account
 from txguard import TxGuardClient
 
-# pip install eth-account; download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+# pip install eth-account; download txguard.py from https://txguard.app/sdk/txguard.py
 tg = TxGuardClient(
     signer=Account.from_key(os.environ["EVM_PRIVATE_KEY"]),
     max_per_call_usdc="0.10",
@@ -142,7 +144,7 @@ Use `node examples/credit-pass-quickstart.mjs` for a no-payment price preview; a
 
 ## Endpoints
 
-Hosted at https://txguard.aiutino-sfida.workers.dev
+Hosted at https://txguard.app
 
 | | |
 |---|---|
@@ -174,7 +176,7 @@ Body: `{"chain":"base","from":"0xSigner","to":"0x…","data":"0x…","value":"0"
 ```js
 import { wrapFetchWithPayment } from "x402-fetch";
 const fetchPaid = wrapFetchWithPayment(fetch, walletClient);
-const r = await fetchPaid("https://txguard.aiutino-sfida.workers.dev/v1/preflight", {
+const r = await fetchPaid("https://txguard.app/v1/preflight", {
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ chain: "base", from: me, to: tx.to, data: tx.data, value: String(tx.value ?? 0) }) });
 const { verdict, reasons } = await r.json();
@@ -183,14 +185,14 @@ if (verdict === "BLOCK") throw new Error("TxGuard: " + reasons.join("; "));
 
 MCP client config:
 ```json
-{ "mcpServers": { "txguard": { "url": "https://txguard.aiutino-sfida.workers.dev/mcp" } } }
+{ "mcpServers": { "txguard": { "url": "https://txguard.app/mcp" } } }
 ```
 
 ## Trust
 
 - Verdicts are free. Paid reports are charged only after the result is computed; if the check fails you are not charged.
-- Every verdict and report carries an `attestation` signed with EIP-191 by the dedicated TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (not the payment wallet). It includes chain, block number, verdict, reason codes, a hash of your input and a hash of the report. See https://txguard.aiutino-sfida.workers.dev/verify and `verify-attest.mjs`.
-- Public benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark (reproduce with `node benchmark/run-benchmark.mjs`).
+- Every verdict and report carries an `attestation` signed with EIP-191 by the dedicated TxGuard signer `0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25` (not the payment wallet). It includes chain, block number, verdict, reason codes, a hash of your input and a hash of the report. See https://txguard.app/verify and `verify-attest.mjs`.
+- Public benchmark: https://txguard.app/benchmark (reproduce with `node benchmark/run-benchmark.mjs`).
 
 ## Testing
 
@@ -207,9 +209,9 @@ npm test
 
 ## 1-Click MCP & SDK Install (Zero Credentials Required)
 
-- **Cursor (1-click MCP install):** [Install TxGuard in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYWl1dGluby1zZmlkYS53b3JrZXJzLmRldi9tY3AifQ==)
-- **VS Code (1-click MCP install):** [Install TxGuard in VS Code](vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.aiutino-sfida.workers.dev%2Fmcp%22%7D)
-- **Claude Code (1-line):** `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
+- **Cursor (1-click MCP install):** [Install TxGuard in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=txguard&config=eyJ1cmwiOiJodHRwczovL3R4Z3VhcmQuYXBwL21jcCJ9)
+- **VS Code (1-click MCP install):** [Install TxGuard in VS Code](vscode:mcp/install?%7B%22name%22%3A%22txguard%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Ftxguard.app%2Fmcp%22%7D)
+- **Claude Code (1-line):** `claude mcp add --transport http txguard https://txguard.app/mcp`
 - **Node / stdio MCP bridge (1-line):** `npx -y github:idioma/txguard`
 - **Python SDK (1-line, zero dependencies):** `pip install git+https://github.com/idioma/txguard.git`
 
@@ -217,7 +219,7 @@ npm test
 
 ## Self-Hosting (Run Your Own Instance)
 
-TxGuard is a single Cloudflare Worker (`src/index.js`) plus static files in `public/`. You can run it locally and deploy your own instance to your own Cloudflare account; it does not depend on the hosted `txguard.aiutino-sfida.workers.dev` deployment.
+TxGuard is a single Cloudflare Worker (`src/index.js`) plus static files in `public/`. You can run it locally and deploy your own instance to your own Cloudflare account; it does not depend on the hosted `txguard.app` deployment.
 
 ```bash
 git clone https://github.com/idioma/txguard.git
@@ -256,7 +258,7 @@ License: MIT
 - **Token-check latency & reliability:** fast 429 cooldown + direct V2/V3 fallback on both buy and sell routes, `SIM_HEDGE_MS = 750`, and skipping `tokenMeta` on free verdicts.
 
 ## Quick Install
-Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 clients: [llms-install.md](https://txguard.aiutino-sfida.workers.dev/llms-install.md)
+Copy-paste setup for Cursor, Claude Desktop, OpenClaw / remote MCP, and x402 clients: [llms-install.md](https://txguard.app/llms-install.md)
 
 ## 0.7.0 Highlights
 - **Batch Token Verdict (`POST /v1/batch-token-verdict` + MCP `batch_token_verdict`, 0.03 USDC x402):** check 1–5 EVM/Solana tokens in parallel in one EIP-191 signed report (40% cheaper than 5 single calls).
@@ -292,7 +294,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 
 ## Zero-Clone 1-Command MCP Install & Docs (`1.5.0`)
 
-- **Interactive Docs & Copy-Paste Config Hub:** [`https://txguard.aiutino-sfida.workers.dev/docs`](https://txguard.aiutino-sfida.workers.dev/docs)
+- **Interactive Docs & Copy-Paste Config Hub:** [`https://txguard.app/docs`](https://txguard.app/docs)
 - **Local stdio MCP (zero clone):** `npx -y github:idioma/txguard`
 - **Calibrated Risk Scoring on every verdict:** `riskScore` (`0–100`), `riskLevel` (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`), `recommendedAction` (`PROCEED` / `REVIEW_BEFORE_SIGNING` / `REJECT_DO_NOT_SIGN`)
 - **Built-in Policy Presets on `/v1/guard` & `wallet_guard`:** `preset: "strict" | "balanced" | "defi-trader"` (explicit `policy` fields override preset defaults)
@@ -301,7 +303,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 
 - **Drainer & Admin Selector Intelligence:** detects `setApprovalForAll` to EOA (`NFT_SET_APPROVAL_FOR_ALL_TO_EOA` -> `BLOCK`), on-chain Permit/Permit2 calls (`PERMIT_ONCHAIN_CALL`), admin privilege calls (`transferOwnership`, `upgradeTo`, `upgradeToAndCall` -> `WARN` or `BLOCK` under `strict` preset), and multicall batches.
 - **Verified DeFi Protocol Directory (`KNOWN_PROTOCOLS`):** recognizes canonical routers & tokens (Permit2, Uniswap Universal Router, Aerodrome, 1inch v6, Aave V3, USDC, WETH) and attaches `knownProtocol: { name, category }` to reduce false positives.
-- **Architecture Comparison:** [`https://txguard.aiutino-sfida.workers.dev/compare`](https://txguard.aiutino-sfida.workers.dev/compare)
+- **Architecture Comparison:** [`https://txguard.app/compare`](https://txguard.app/compare)
 
 ## Transaction Bundle Guard & Zero-Leak Proof Links (`1.5.0`)
 
@@ -315,7 +317,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 ## Add the Protected by TxGuard badge
 
 ```markdown
-[![Protected by TxGuard](https://txguard.aiutino-sfida.workers.dev/protected-badge.svg)](https://txguard.aiutino-sfida.workers.dev)
+[![Protected by TxGuard](https://txguard.app/protected-badge.svg)](https://txguard.app)
 ```
 
 ## 1.6.x–1.7.x Highlights
@@ -332,7 +334,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 
 ## v2.40.0 — Prepaid Credit Pass Promotion, SwapRail Cross-Links & Ecosystem Consistency (12 EVM + Solana, 13 Paid x402 v2, 21 MCP Tools)
 - Featured Prepaid Credit Pass (`POST /v1/credit-pass`, $1.00 USDC = 150 credits via `X-TxGuard-Key`, zero per-call signing latency) across `/`, `/.well-known/agent-card.json`, and `/apis.json`.
-- Updated `POST /a2a` `agent/authenticatedExtendedCard`, `/apis.json`, `/docs`, `/llms.txt`, `/skill.md`, `server-card.json`, and `server.json` to `2.40.0` (12 EVM chains + Solana, 13 paid x402 v2 endpoints, 21 MCP tools) with direct cross-links to sister service [SwapRail](https://swaprail.aiutino-sfida.workers.dev).
+- Updated `POST /a2a` `agent/authenticatedExtendedCard`, `/apis.json`, `/docs`, `/llms.txt`, `/skill.md`, `server-card.json`, and `server.json` to `2.40.0` (12 EVM chains + Solana, 13 paid x402 v2 endpoints, 21 MCP tools) with direct cross-links to sister service [SwapRail](https://swaprail.txguard.app).
 
 ## v2.31.0 — Complete `llms-install.md` (All 15 MCP Tools + 1-Line SDK Wrappers) & `stdio.mjs` Test Coverage
 
@@ -369,7 +371,7 @@ Combine transaction simulation, approval inspection, optional token safety check
 - **`GET /.well-known/ai-catalog.json`**: Official `a2a-cli` AI Catalog discovery document indexing TxGuard's A2A Agent Card and MCP Server Card.
 
 ```js
-import { guardViemClient, guardX402Fetch } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+import { guardViemClient, guardX402Fetch } from "https://txguard.app/sdk/txguard.mjs";
 const safeWallet = guardViemClient(walletClient, { paidFetch: fetchWithPayment, preset: "balanced" });
 const safeFetch = guardX402Fetch(fetchWithPayment, { txguardPaidFetch: fetchWithPayment });
 ```
@@ -444,14 +446,14 @@ Drop-in TypeScript adapters in `adapters/`:
 - `adapters/elizaos-plugin-txguard.ts` (ElizaOS)
 - `adapters/vercel-ai-tools.ts` (Vercel AI SDK)
 
-## Native LangChain, CrewAI and ElizaOS tools (v2.52.1)
+## Native LangChain, CrewAI and ElizaOS tools (v2.52.2)
 
 Use the [framework integration guide](examples/FRAMEWORKS.md) for native LangChain/LangGraph `StructuredTool`s, CrewAI tools and an ElizaOS plugin. Free checks show available paid reports; paid reports require operator-configured prepaid credits or x402 payments and enforce call limits.
 
-## Wallet audit reliability (v2.52.1)
+## Wallet audit reliability (v2.52.2)
 
 Wallet audits use bounded batched RPC requests and a Multicall3 fallback, reserving capacity for payment settlement. If required on-chain data cannot be read, the audit fails without charging instead of returning an incomplete report.
 
 ## Policies
 
-[Terms of Service](https://txguard.aiutino-sfida.workers.dev/terms) · [Privacy Policy](https://txguard.aiutino-sfida.workers.dev/privacy)
+[Terms of Service](https://txguard.app/terms) · [Privacy Policy](https://txguard.app/privacy)

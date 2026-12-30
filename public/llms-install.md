@@ -1,10 +1,12 @@
 # Install TxGuard (MCP + A2A + HTTP + x402)
 
+**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 
-- **Remote MCP endpoint (Streamable HTTP):** `https://txguard.aiutino-sfida.workers.dev/mcp`
+- **Remote MCP endpoint (Streamable HTTP):** `https://txguard.app/mcp`
 - **19 MCP tools:** 7 free (`tx_verdict`, `token_check`, `address_check`, `typed_data_check`, `x402_check`, `wallet_guard`, `batch_wallet_guard`) + 8 paid x402 forensic reports (`tx_preflight`, `token_verdict`, `address_report`, `typed_data_report`, `guard_report`, `x402_report` at 0.01 USDC; `batch_token_verdict`, `batch_guard_report` at 0.03 USDC on Base).
-- **A2A JSON-RPC 2.0 endpoint:** `https://txguard.aiutino-sfida.workers.dev/a2a` (Agent Card at `/.well-known/agent-card.json`).
+- **A2A JSON-RPC 2.0 endpoint:** `https://txguard.app/a2a` (Agent Card at `/.well-known/agent-card.json`).
 - **No API key required.** Every free response includes a machine-readable `upgrade` object pointing to its paid x402 forensic report.
 
 ## Cursor (`.cursor/mcp.json`)
@@ -12,7 +14,7 @@ TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypo
 {
   "mcpServers": {
     "txguard": {
-      "url": "https://txguard.aiutino-sfida.workers.dev/mcp"
+      "url": "https://txguard.app/mcp"
     }
   }
 }
@@ -20,7 +22,7 @@ TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypo
 
 ## Claude Code (CLI)
 ```bash
-claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp
+claude mcp add --transport http txguard https://txguard.app/mcp
 ```
 
 ## Claude Desktop (`claude_desktop_config.json`) & Windsurf
@@ -29,7 +31,7 @@ claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.de
   "mcpServers": {
     "txguard": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://txguard.aiutino-sfida.workers.dev/mcp"]
+      "args": ["-y", "mcp-remote", "https://txguard.app/mcp"]
     }
   }
 }
@@ -45,7 +47,7 @@ npx -y github:idioma/txguard
 {
   "type": "mcp",
   "server_label": "txguard",
-  "server_url": "https://txguard.aiutino-sfida.workers.dev/mcp",
+  "server_url": "https://txguard.app/mcp",
   "require_approval": "never"
 }
 ```
@@ -53,7 +55,7 @@ npx -y github:idioma/txguard
 ## Paid Full Reports via x402 (USDC on Base, pay-after-success)
 Every free response contains `upgrade.endpoint`, `upgrade.mcpTool`, and `upgrade.priceUsdc`. With any x402 client (`x402-fetch`, `@x402/fetch`, `awal`):
 ```js
-const free = await fetch("https://txguard.aiutino-sfida.workers.dev/v1/token-check", {
+const free = await fetch("https://txguard.app/v1/token-check", {
   method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ chain: "base", token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }),
 }).then((r) => r.json());
@@ -65,8 +67,8 @@ const full = await fetchWithPayment(free.upgrade.endpoint, {
 ```
 
 ## Zero-Dependency SDKs & Framework Adapters
-- **JS/TS SDK:** `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs` + `/sdk/txguard.d.ts`
-- **Python 3 SDK (stdlib only):** `https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py`
+- **JS/TS SDK:** `https://txguard.app/sdk/txguard.mjs` + `/sdk/txguard.d.ts`
+- **Python 3 SDK (stdlib only):** `https://txguard.app/sdk/txguard.py`
 - **Framework examples (`https://github.com/idioma/txguard/tree/main/examples`):**
   - `vercel-ai-sdk-tools.mjs` (Vercel AI SDK + automatic `upgrade` x402 escalation)
   - `openai-agents-tool.py` (OpenAI Agents SDK `@function_tool`)
@@ -80,16 +82,16 @@ const full = await fetchWithPayment(free.upgrade.endpoint, {
 - EIP-712 coverage (1.9.7): ERC-7683 cross-chain intents, Hyperliquid L1 actions, Polymarket CTF Exchange orders
 
 ## Verification, Docs & Benchmarks
-- Interactive docs & configs: https://txguard.aiutino-sfida.workers.dev/docs
-- Live 14-case benchmark: https://txguard.aiutino-sfida.workers.dev/benchmark
-- Verify EIP-191 attestations: https://txguard.aiutino-sfida.workers.dev/verify
+- Interactive docs & configs: https://txguard.app/docs
+- Live 14-case benchmark: https://txguard.app/benchmark
+- Verify EIP-191 attestations: https://txguard.app/verify
 - Discovery: `/.well-known/x402.json` · `/.well-known/mcp/server-card.json` · `/.well-known/agent-card.json` · `/openapi.json` · `/llms.txt`
 - Open source (MIT): https://github.com/idioma/txguard
 
 ## 1-Line Drop-In Agent SDK Wrappers (v2.26–v2.31)
 ```js
 // Zero-dependency ES module (Node 18+ / Workers / browsers):
-import { guardViemClient, guardX402Fetch, TxGuardClient, createAgentKitActions } from "https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs";
+import { guardViemClient, guardX402Fetch, TxGuardClient, createAgentKitActions } from "https://txguard.app/sdk/txguard.mjs";
 const safeWallet = guardViemClient(walletClient, { paidFetch, preset: "balanced" }); // intercepts sendTransaction & signTypedData
 const safeFetch = guardX402Fetch(paidFetch, { txguardPaidFetch: paidFetch });        // audits 3rd-party HTTP 402 merchants
 const tg = new TxGuardClient({ paidFetch });
@@ -99,7 +101,7 @@ const openaiTools = tg.openaiTools();           // OpenAI / xAI / Anthropic func
 ```
 
 ```python
-# Zero-dependency Python 3 SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+# Zero-dependency Python 3 SDK: https://txguard.app/sdk/txguard.py
 from txguard import TxGuardClient, guard_account, guard_x402_request
 safe_acct = guard_account(account, paid_post=your_x402_post, preset="balanced")
 safe_req = guard_x402_request(paid_req, probe_req, client=TxGuardClient())
@@ -107,7 +109,7 @@ safe_req = guard_x402_request(paid_req, probe_req, client=TxGuardClient())
 
 ## A2A CLI Catalog Discovery
 ```bash
-a2a catalog add txguard https://txguard.aiutino-sfida.workers.dev   # resolves /.well-known/ai-catalog.json
+a2a catalog add txguard https://txguard.app   # resolves /.well-known/ai-catalog.json
 ```
 
 ## High-Value Wallet Audit & Prepaid Credit Pass (v2.34.0)
@@ -115,7 +117,7 @@ a2a catalog add txguard https://txguard.aiutino-sfida.workers.dev   # resolves /
 - **Fast Memecoin Honeypot & Liquidity Screen** (`POST /v1/pump-check`, MCP tool `pump_check`, A2A skill `pump_check`, $0.005 USDC or 1 credit): half-cent fast honeypot, buy/sell tax, DEX liquidity & mint/freeze/proxy screen.
 - **Fast Counterparty Screen** (`POST /v1/address-screen`, MCP tool `address_screen`, A2A skill `address_screen`, $0.005 USDC or 1 credit): half-cent sanctions, phishing, drainer, mixer & protocol counterparty screen.
 - **Atomic Safe Swap Builder** (`POST /v1/safe-swap`, MCP tool `safe_swap`, A2A skill `safe_swap`, $0.015 USDC or 2 credits + 0.15% SwapRail fee): screens tokenOut, builds SwapRail calldata, runs `eth_simulateV1` preflight, omits `unsignedTx` on `BLOCK`.
-- **1-line Zero-Credential Installs:** `npx -y github:idioma/txguard` (stdio MCP) · `pip install git+https://github.com/idioma/txguard.git` (Python SDK) · `claude mcp add --transport http txguard https://txguard.aiutino-sfida.workers.dev/mcp`
+- **1-line Zero-Credential Installs:** `npx -y github:idioma/txguard` (stdio MCP) · `pip install git+https://github.com/idioma/txguard.git` (Python SDK) · `claude mcp add --transport http txguard https://txguard.app/mcp`
 - **Multi-Chain Wallet Hygiene Audit** (`POST /v1/wallet-audit`, MCP tool `wallet_audit`, A2A skill `wallet_audit`, $0.05 USDC or 5 credits): inspects EIP-7702 delegation, native & ERC-20 USD balances, active/unlimited token & NFT approvals, GoPlus risk signals, and returns ready-to-sign revoke calldata.
 - **Prepaid Credit Pass** (`POST /v1/credit-pass`, $1.00 USDC = 150 credits, 90-day TTL): eliminates per-call x402 signing latency for bots & frameworks. Pass `X-TxGuard-Key: txg_...` (or `Authorization: Bearer txg_...`) on any paid endpoint, or `txguard_key` in MCP/A2A paid tool calls. Check remaining credits free via `GET /v1/credit-balance`.
 

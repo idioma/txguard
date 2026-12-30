@@ -141,7 +141,7 @@ function copyProofLink(btn){
   const bytes = new TextEncoder().encode(JSON.stringify(lastResp));
   let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
   const b64u = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const link = "https://txguard.aiutino-sfida.workers.dev/verify#proof=" + b64u;
+  const link = "https://txguard.app/verify#proof=" + b64u;
   navigator.clipboard.writeText(link).then(() => { const old = btn.textContent; btn.textContent = "Copied Proof Link!"; setTimeout(() => btn.textContent = old, 1500); });
 }
 async function runCheck() {

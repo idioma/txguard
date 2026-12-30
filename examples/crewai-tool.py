@@ -38,7 +38,7 @@ except Exception:  # crewai not installed
             return self._run(*args, **kwargs)
 
 
-BASE_URL = "https://txguard.aiutino-sfida.workers.dev"
+BASE_URL = "https://txguard.app"
 
 
 def _base_url() -> str:

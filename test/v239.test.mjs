@@ -27,7 +27,7 @@ describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.match(html, /\$1\.00 USDC = 150 credits/);
     assert.match(html, /X-TxGuard-Key/);
     assert.match(html, /zero per-call signing latency/i);
-    assert.match(html, /https:\/\/swaprail\.aiutino-sfida\.workers\.dev/);
+    assert.match(html, /https:\/\/swaprail\.txguard\.app/);
     assert.match(html, /https:\/\/glama\.ai\/mcp\/connectors\/dev\.workers\.aiutino-sfida\.txguard\/txguard/);
     assert.match(html, /12 EVM chains/);
     assert.match(html, /22 MCP tools/);
@@ -45,7 +45,7 @@ describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.equal(res.status, 200);
     const rpc = await res.json();
     const card = rpc.result;
-    assert.equal(card.version, "2.52.1");
+    assert.equal(card.version, "2.52.2");
     assert.ok(!card.description.includes("14 tools"), "stale 14 tools still present");
     assert.match(card.description, /22 tools/);
     assert.match(card.description, /13 paid x402 v2 endpoints/);
@@ -69,24 +69,24 @@ describe("v2.43.0: Conversion polish, Prepaid Credit Pass promotion, SwapRail cr
     assert.match(raw, /credit-pass/);
     assert.match(raw, /150 credits|150-credit/);
     assert.match(raw, /X-TxGuard-Key/);
-    assert.match(raw, /https:\/\/swaprail\.aiutino-sfida\.workers\.dev/);
+    assert.match(raw, /https:\/\/swaprail\.txguard\.app/);
     const props = j.apis[0].properties;
     assert.ok(props.some((p) => p.type === "CreditPass" && p.url.endsWith("/v1/credit-pass")));
-    assert.ok(props.some((p) => p.type === "SisterService" && p.url === "https://swaprail.aiutino-sfida.workers.dev"));
+    assert.ok(props.some((p) => p.type === "SisterService" && p.url === "https://swaprail.txguard.app"));
   });
 
   it("metadata files (/docs, /llms.txt, /skill.md, README.md, server-card.json, server.json, package.json, pyproject.toml) are synced to 2.43.0", () => {
-    assert.match(readText("public/docs.html"), /TxGuard 2\.52\.1/);
+    assert.match(readText("public/docs.html"), /TxGuard 2\.52\.2/);
     assert.match(readText("public/docs.html"), /22 MCP tools/);
-    assert.match(readText("public/llms.txt"), /v2\.52\.1/);
+    assert.match(readText("public/llms.txt"), /v2\.52\.2/);
     assert.match(readText("public/skill.md"), /22 MCP tools/);
-    assert.match(readText("public/skill.md"), /v2\.52\.1/);
-    assert.match(readText("README.md"), /TxGuard 2\.52\.1/);
-    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.52.1");
+    assert.match(readText("public/skill.md"), /v2\.52\.2/);
+    assert.match(readText("README.md"), /TxGuard 2\.52\.2/);
+    assert.equal(JSON.parse(readText("public/.well-known/mcp/server-card.json")).serverInfo.version, "2.52.2");
     const sj = JSON.parse(readText("server.json"));
-    assert.equal(sj.version, "2.52.1");
+    assert.equal(sj.version, "2.52.2");
     assert.match(sj.description, /12 EVM \+ Solana/);
-    assert.equal(JSON.parse(readText("package.json")).version, "2.52.1");
-    assert.match(readText("pyproject.toml"), /version = "2.52.1"/);
+    assert.equal(JSON.parse(readText("package.json")).version, "2.52.2");
+    assert.match(readText("pyproject.toml"), /version = "2.52.2"/);
   });
 });

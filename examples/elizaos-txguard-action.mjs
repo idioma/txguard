@@ -1,6 +1,6 @@
 // Drop-in ElizaOS Action Plugin: pre-sign TxGuard policy & token firewall
 // Calls POST /v1/guard and POST /v1/token-check before executing swaps or transfers.
-const TXGUARD_URL = process.env.TXGUARD_URL || "https://txguard.aiutino-sfida.workers.dev";
+const TXGUARD_URL = process.env.TXGUARD_URL || "https://txguard.app";
 
 export const txguardPreSignAction = {
   name: "TXGUARD_PRE_SIGN_CHECK",

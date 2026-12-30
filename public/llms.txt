@@ -1,54 +1,56 @@
 # TxGuard
 > Pre-sign transaction, token honeypot, and EIP-712 firewall for AI agents across 12 EVM chains and Solana. Simulates the exact unsigned EVM (eth_simulateV1) or Solana (simulateTransaction + SPL Token/Token-2022 & ComputeBudget priority-fee decoding across 28 known programs) transaction on live state and returns ALLOW/WARN/BLOCK with real asset changes, approvals, and a same-block sell-back honeypot / hidden-tax test. Also verifies EIP-712 signatures (Permit/Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, ERC-7710, EIP-7702, Aave/Morpho/Comet lending takeovers) and x402 payment authorizations.
 
+**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+
 ## Guarantees
-- Verdicts are FREE: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict and POST https://txguard.aiutino-sfida.workers.dev/v1/token-check.
+- Verdicts are FREE: POST https://txguard.app/v1/verdict and POST https://txguard.app/v1/token-check.
 - Paid reports (0.01 USDC) are charged ONLY AFTER the result is computed: payment is verified, the simulation runs, then it is settled. If the check fails you are not charged.
-- Every verdict and report is SIGNED (EIP-191) by the dedicated TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25 and includes chain, block number and a hash of your input. Verification: https://txguard.aiutino-sfida.workers.dev/verify
+- Every verdict and report is SIGNED (EIP-191) by the dedicated TxGuard signer 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25 and includes chain, block number and a hash of your input. Verification: https://txguard.app/verify
 
 ## Endpoints
-- Free tx verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
-- Full signed tx report: POST https://txguard.aiutino-sfida.workers.dev/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE)
-- Free x402 payment authorization check: POST https://txguard.aiutino-sfida.workers.dev/v1/x402-check  body {"chain":"base","asset":"0x8335...USDC","authorization":{"from":"0x...","to":"0x...","value":"10000","validAfter":"0","validBefore":"...","nonce":"0x...","signature":"0x... (optional)"},"expected_quote":{...accepts[] entry of the 402 quote...}}. Also accepts typed_data (EIP-712) or to+data (EIP-3009 calldata). Also accepts Permit2 typed_data (PermitTransferFrom, or PermitWitnessTransferFrom with the x402 witness {to, validAfter}) plus "from" = token owner. Compares recipient, amount, asset, network with the quote; checks validity window, nonce already used/canceled (authorizationState), and signature if given. Signed verdict.
-- Free token verdict: POST https://txguard.aiutino-sfida.workers.dev/v1/token-check  body {"chain":"base","token":"0x..."}
-- Full signed token report (buy + sell simulation, honeypot, hidden taxes): POST https://txguard.aiutino-sfida.workers.dev/v1/token-verdict  same body, 0.01 USDC on Base via x402
-- MCP (Streamable HTTP, 22 tools): https://txguard.aiutino-sfida.workers.dev/mcp  (SEP-1649 Server Card: /.well-known/mcp/server-card.json) — free: tx_verdict, token_check, x402_check, typed_data_check, address_check, wallet_guard, batch_wallet_guard, credit_balance; paid x402: tx_preflight, token_verdict, batch_token_verdict, typed_data_report, guard_report, batch_guard_report, x402_report, pump_check, address_screen, safe_swap, wallet_audit, credit_pass
-- Benchmark (public, reproducible): https://txguard.aiutino-sfida.workers.dev/benchmark and https://txguard.aiutino-sfida.workers.dev/benchmark.json
-- Status: https://txguard.aiutino-sfida.workers.dev/status   Stats (real counters): https://txguard.aiutino-sfida.workers.dev/stats   Signer: https://txguard.aiutino-sfida.workers.dev/signer
+- Free tx verdict: POST https://txguard.app/v1/verdict  body {"chain":"base","from":"0x...","to":"0x...","data":"0x...","value":"0"}
+- Full signed tx report: POST https://txguard.app/v1/preflight  same body, 0.01 USDC on Base via x402 (v1 X-PAYMENT or v2 PAYMENT-SIGNATURE)
+- Free x402 payment authorization check: POST https://txguard.app/v1/x402-check  body {"chain":"base","asset":"0x8335...USDC","authorization":{"from":"0x...","to":"0x...","value":"10000","validAfter":"0","validBefore":"...","nonce":"0x...","signature":"0x... (optional)"},"expected_quote":{...accepts[] entry of the 402 quote...}}. Also accepts typed_data (EIP-712) or to+data (EIP-3009 calldata). Also accepts Permit2 typed_data (PermitTransferFrom, or PermitWitnessTransferFrom with the x402 witness {to, validAfter}) plus "from" = token owner. Compares recipient, amount, asset, network with the quote; checks validity window, nonce already used/canceled (authorizationState), and signature if given. Signed verdict.
+- Free token verdict: POST https://txguard.app/v1/token-check  body {"chain":"base","token":"0x..."}
+- Full signed token report (buy + sell simulation, honeypot, hidden taxes): POST https://txguard.app/v1/token-verdict  same body, 0.01 USDC on Base via x402
+- MCP (Streamable HTTP, 22 tools): https://txguard.app/mcp  (SEP-1649 Server Card: /.well-known/mcp/server-card.json) — free: tx_verdict, token_check, x402_check, typed_data_check, address_check, wallet_guard, batch_wallet_guard, credit_balance; paid x402: tx_preflight, token_verdict, batch_token_verdict, typed_data_report, guard_report, batch_guard_report, x402_report, pump_check, address_screen, safe_swap, wallet_audit, credit_pass
+- Benchmark (public, reproducible): https://txguard.app/benchmark and https://txguard.app/benchmark.json
+- Status: https://txguard.app/status   Stats (real counters): https://txguard.app/stats   Signer: https://txguard.app/signer
 - Open source (MIT): https://github.com/idioma/txguard
-- Info: https://txguard.aiutino-sfida.workers.dev/v1/info
+- Info: https://txguard.app/v1/info
 - Chains: base, ethereum, arbitrum, optimism, polygon, bsc (tx + token); solana (tx preflight via {chain:"solana", transaction:"<base64>"} + token-check/token-verdict: {"chain":"solana","token":"<mint>"}; checks mint/freeze authority, Token-2022 permanent delegate, transfer hook, transfer fee, default-frozen, plus a Jupiter buy+sell round-trip quote)
 
 ## MCP directory listing
 - Glama connector: https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard (browse the tools and test the server online with MCP Inspector)
 
 ## Identity
-- This TxGuard is served at https://txguard.aiutino-sfida.workers.dev (source https://github.com/idioma/txguard). Verdicts are signed by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25. A different, unrelated service also uses the name TxGuard at txguard.schemasure.com.
-- Feature comparison with documented alternatives: https://txguard.aiutino-sfida.workers.dev/#compare
+- This TxGuard is served at https://txguard.app (source https://github.com/idioma/txguard). Verdicts are signed by 0xf28447Bc4609Bf319B5aFA9468C5Bd9EcC1f8A25. A different, unrelated service also uses the name TxGuard at txguard.schemasure.com.
+- Feature comparison with documented alternatives: https://txguard.app/#compare
 - Transaction verdicts (/v1/verdict) include decodedCall (decoded function and arguments; multicall / Multicall3 / aggregate inner calls unwrapped; unknown selectors reported as unknown) and proxy (implementation if the target is a proxy). Informational only.
-- EIP-712 Signature Firewall (free, signed): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-check {chain?, typedData, signer?, expectedSpender?, expectedAmount?}
-- Extra checks: https://txguard.aiutino-sfida.workers.dev/extra-checks.json
+- EIP-712 Signature Firewall (free, signed): POST https://txguard.app/v1/typed-data-check {chain?, typedData, signer?, expectedSpender?, expectedAmount?}
+- Extra checks: https://txguard.app/extra-checks.json
 
-- Quick install guide (Cursor, Claude Desktop, OpenClaw, x402): https://txguard.aiutino-sfida.workers.dev/llms-install.md
+- Quick install guide (Cursor, Claude Desktop, OpenClaw, x402): https://txguard.app/llms-install.md
 
-- AI Agent Skill (OpenClaw, Claude Code, Cursor, Codex; MCP setup, free verdicts, paid x402 reports, A2A): https://txguard.aiutino-sfida.workers.dev/skill.md
+- AI Agent Skill (OpenClaw, Claude Code, Cursor, Codex; MCP setup, free verdicts, paid x402 reports, A2A): https://txguard.app/skill.md
 
-- Batch token report (1–5 EVM/Solana tokens in parallel, 0.03 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/batch-token-verdict {"items":[{"chain":"base","token":"0x..."}]}
-- Interactive Live Playground: https://txguard.aiutino-sfida.workers.dev/try
-- Zero-dep JS SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs
-- TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
-- Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+- Batch token report (1–5 EVM/Solana tokens in parallel, 0.03 USDC x402): POST https://txguard.app/v1/batch-token-verdict {"items":[{"chain":"base","token":"0x..."}]}
+- Interactive Live Playground: https://txguard.app/try
+- Zero-dep JS SDK: https://txguard.app/sdk/txguard.mjs
+- TypeScript types: https://txguard.app/sdk/txguard.d.ts
+- Zero-dep Python SDK: https://txguard.app/sdk/txguard.py
 - Python built-in x402 payments: TxGuardClient(signer=Account.from_key(...), max_per_call_usdc="0.10", max_total_usdc="0.30"), with eth-account. Supports x402 v2 and x402_version=1. Add prepaid="starter" to buy and reuse a 0.10 USDC Starter Pass; persist purchased credits with on_credit_pass. CLI: https://github.com/idioma/txguard/blob/main/examples/python-budget-client.py
 - MCP prepaid credits: all 12 credit-payable report tools declare txguard_key; the X-TxGuard-Key connection header is preferred because it keeps the key outside model context.
 - Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
-- Address & Contract Inspector (free, signed, 12 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
-- EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report
-- Interactive Integration & API Hub: https://txguard.aiutino-sfida.workers.dev/docs
+- Address & Contract Inspector (free, signed, 12 EVM + Solana): POST https://txguard.app/v1/address-check {"chain":"base","address":"0x..."}
+- EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.app/v1/typed-data-report
+- Interactive Integration & API Hub: https://txguard.app/docs
 - Calibrated riskScore (0-100), riskLevel (LOW|MEDIUM|HIGH|CRITICAL), recommendedAction (PROCEED|REVIEW_BEFORE_SIGNING|REJECT_DO_NOT_SIGN) on every signed verdict.
 - Built-in /v1/guard presets: strict | balanced | defi-trader.
-- A2A JSON-RPC 2.0 endpoint: POST https://txguard.aiutino-sfida.workers.dev/a2a (supports message/send, SendMessage; Agent Card at /.well-known/agent-card.json)
+- A2A JSON-RPC 2.0 endpoint: POST https://txguard.app/a2a (supports message/send, SendMessage; Agent Card at /.well-known/agent-card.json)
 
-- x402 discovery manifest (13 paid resources): https://txguard.aiutino-sfida.workers.dev/.well-known/x402.json
+- x402 discovery manifest (13 paid resources): https://txguard.app/.well-known/x402.json
 - EIP-712 supported primaryTypes: Permit (ERC-2612 & DAI), PermitSingle, PermitBatch, PermitTransferFrom, PermitWitnessTransferFrom, PermitBatchTransferFrom, PermitBatchWitnessTransferFrom, OrderComponents (Seaport), TransferWithAuthorization, ReceiveWithAuthorization (EIP-3009), SafeTx (Gnosis Safe DELEGATECALL defense).
 
 ## v1.8.x Agent Firewall & x402 Upgrades
@@ -80,24 +82,24 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Safe multisig takeover firewall: `enableModule`, `setGuard`, `addOwnerWithThreshold`, `swapOwner` (`SAFE_ENABLE_MODULE_UNKNOWN`, `SAFE_SET_GUARD_BURN`, `NESTED_SAFE_OWNER_CHANGE`).
 - Lending, restaking & bridge firewalls (direct + nested): Aave V3 `withdraw`/`supply`, Compound V3 `Comet.allow`, Morpho Blue `setAuthorization`, EigenLayer `delegateTo`, Across V3 `depositV3`, Uniswap V3 `sweepToken`/`unwrapWETH9`, ProxyAdmin `changeAdmin`/`upgradeAndCall`, and NFT `safeTransferFrom` burn defense.
 - Fail-closed Solana static drainer blocking (immune to transient Solana RPC 429s) + 3rd MCP prompt (`defi_lending_safety_check`).
-- Paid Fast Memecoin Honeypot & Liquidity Screen (v2.36.0, 0.005 USDC or 1 credit): POST https://txguard.aiutino-sfida.workers.dev/v1/pump-check
-- Paid Fast Sanctions, Phishing & Drainer Counterparty Screen (v2.36.0, 0.005 USDC or 1 credit): POST https://txguard.aiutino-sfida.workers.dev/v1/address-screen
-- Paid Atomic Safe Swap Builder + SwapRail Calldata + Preflight (v2.36.0, 0.015 USDC or 2 credits + 0.15% SwapRail fee; omits unsignedTx on BLOCK): POST https://txguard.aiutino-sfida.workers.dev/v1/safe-swap
-- Paid Multi-Chain EVM Wallet Hygiene & Exposure Audit (v2.34.0, 0.05 USDC or 5 credits): POST https://txguard.aiutino-sfida.workers.dev/v1/wallet-audit — body: { address, chain?: "base", chains?: [...], tokens?: [...], spenders?: [...], nftCollections?: [...] }. Inspects EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited token & NFT approvals, GoPlus malicious address signals, and returns prioritized ready-to-sign revoke calldata (approve(0) / setApprovalForAll(false)). Also available as MCP tool wallet_audit and A2A skill wallet_audit.
+- Paid Fast Memecoin Honeypot & Liquidity Screen (v2.36.0, 0.005 USDC or 1 credit): POST https://txguard.app/v1/pump-check
+- Paid Fast Sanctions, Phishing & Drainer Counterparty Screen (v2.36.0, 0.005 USDC or 1 credit): POST https://txguard.app/v1/address-screen
+- Paid Atomic Safe Swap Builder + SwapRail Calldata + Preflight (v2.36.0, 0.015 USDC or 2 credits + 0.15% SwapRail fee; omits unsignedTx on BLOCK): POST https://txguard.app/v1/safe-swap
+- Paid Multi-Chain EVM Wallet Hygiene & Exposure Audit (v2.34.0, 0.05 USDC or 5 credits): POST https://txguard.app/v1/wallet-audit — body: { address, chain?: "base", chains?: [...], tokens?: [...], spenders?: [...], nftCollections?: [...] }. Inspects EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited token & NFT approvals, GoPlus malicious address signals, and returns prioritized ready-to-sign revoke calldata (approve(0) / setApprovalForAll(false)). Also available as MCP tool wallet_audit and A2A skill wallet_audit.
 - POST /v1/starter-pass ($0.10 USDC on Base): Mint or top up a Starter Credit Pass (12 prepaid credits, $0.0083/ea, 90-day TTL, X-TxGuard-Key, compatible with legacy x402-fetch v1 default maxValue)
-- Prepaid Credit Pass API Key (v2.34.0, 1.00 USDC on Base = 150 credits, 90-day TTL, 33% bulk discount): POST https://txguard.aiutino-sfida.workers.dev/v1/credit-pass — returns a bearer key txg_... accepted via X-TxGuard-Key or Authorization: Bearer txg_... on any paid /v1/* endpoint (1 credit per $0.01 report, 3 per batch, 5 per wallet-audit) with ZERO per-call x402 signing latency. Free balance check: GET https://txguard.aiutino-sfida.workers.dev/v1/credit-balance.
-- Paid x402 merchant forensic report (v2.18.0, 0.01 USDC on Base): POST https://txguard.aiutino-sfida.workers.dev/v1/x402-report — body: paymentRequired / challenge / accepts / base64 paymentRequiredHeader, and/or url (HTTPS merchant endpoint probed for its live HTTP 402, SSRF-protected), and/or EIP-3009 authorization. Returns on-chain payTo inspection, official USDC asset verification, Bazaar discovery compliance, EIP-191 receipt. MCP tool: x402_report. A2A skill: x402_report. Free POST /v1/x402-check returns upgrade.endpoint -> /v1/x402-report.
+- Prepaid Credit Pass API Key (v2.34.0, 1.00 USDC on Base = 150 credits, 90-day TTL, 33% bulk discount): POST https://txguard.app/v1/credit-pass — returns a bearer key txg_... accepted via X-TxGuard-Key or Authorization: Bearer txg_... on any paid /v1/* endpoint (1 credit per $0.01 report, 3 per batch, 5 per wallet-audit) with ZERO per-call x402 signing latency. Free balance check: GET https://txguard.app/v1/credit-balance.
+- Paid x402 merchant forensic report (v2.18.0, 0.01 USDC on Base): POST https://txguard.app/v1/x402-report — body: paymentRequired / challenge / accepts / base64 paymentRequiredHeader, and/or url (HTTPS merchant endpoint probed for its live HTTP 402, SSRF-protected), and/or EIP-3009 authorization. Returns on-chain payTo inspection, official USDC asset verification, Bazaar discovery compliance, EIP-191 receipt. MCP tool: x402_report. A2A skill: x402_report. Free POST /v1/x402-check returns upgrade.endpoint -> /v1/x402-report.
 - A2A task lifecycle (v2.20.0): POST /a2a stores Task snapshots by task.id (1h TTL) and supports tasks/get, GetTask, tasks/cancel and CancelTask (params.id or params.name "tasks/<id>"). Unknown task -> -32001 "Task not found"; cancel of completed/failed/canceled -> -32002 "Task is not cancelable"; cancel of input-required -> canceled.
 - /try Paid x402 Challenge Inspector (v2.20.0): inspect the live decoded x402 v2 PAYMENT-REQUIRED challenge of any of the 8 paid endpoints without paying.
 - Paid-only USD value-at-risk telemetry (v2.19.0): paid POST /v1/preflight, /v1/guard-report and /v1/batch-guard-report include usdTelemetry { pricedAt, source: defillama, nativeSymbol, nativePriceUsd, nativeValueUsd, tokenPricesUsd, estimatedValueAtRiskUsd, highValueAlert (>= $500) }.
 - Paid token reports (v2.18.0) include marketTelemetry (DexScreener DEX liquidity, volume, FDV, pair age, 24h buys/sells) and marketSignals.
 - Paid-only contract security audit (v2.21.0): paid POST /v1/token-verdict and /v1/batch-token-verdict include contractSecurity from the GoPlus Token Security API (isOpenSource, isProxy, isMintable, hiddenOwner, canTakeBackOwnership, ownerChangeBalance, buyTaxPct, sellTaxPct, holderCount) plus forensic flags GOPLUS_HIDDEN_OWNER, GOPLUS_OWNER_BALANCE_OVERRIDE, GOPLUS_HIGH_SELL_TAX, GOPLUS_MINTABLE_PROXY. Signed inside the EIP-191 receipt. Free /v1/token-check lists contract_security_audit in upgrade.includes.
 - Paid-only actionable remediation (v2.21.0): paid POST /v1/guard-report and /v1/batch-guard-report include remediation: REVOKE_OR_CAP_APPROVAL (revokeCalldata = approve(spender, 0)), REVOKE_OPERATOR (revokeCalldata = setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION, or PROCEED on ALLOW. Signed inside the EIP-191 receipt. Free /v1/guard and /v1/batch-guard list actionable_remediation_calldata in upgrade.includes.
-- MCP Server Card (SEP-1649): https://txguard.aiutino-sfida.workers.dev/.well-known/mcp/server-card.json
+- MCP Server Card (SEP-1649): https://txguard.app/.well-known/mcp/server-card.json
 
 ## v2.40.0 — 12 EVM Chains + Solana, 13 Paid x402 v2 Endpoints, 21 MCP Tools & Prepaid Credit Pass
 - Full support for 12 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Avalanche, Gnosis, Linea, Unichain, Scroll, zkSync) + Solana, 21 MCP tools, and 13 paid x402 v2 endpoints ($0.005-$0.05 USDC + Prepaid Credit Pass `POST /v1/credit-pass` at $1.00 USDC = 150 credits via `X-TxGuard-Key` for zero per-call signing latency).
-- Companion 10-chain DEX swap router with live TxGuard precheck: SwapRail (https://swaprail.aiutino-sfida.workers.dev).
+- Companion 10-chain DEX swap router with live TxGuard precheck: SwapRail (https://swaprail.txguard.app).
 
 ## v2.31.0 — Complete llms-install.md & stdio.mjs Tests
 - Updated `/llms-install.md` with all 16 MCP tools, 1-line JS/Python SDK wrappers, and `a2a-cli` AI Catalog setup; added `test/stdio.test.mjs`.
@@ -152,9 +154,9 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Install skills: npx skills add idioma/txguard (skills.sh.json, skills/, adapters/)
 - All endpoints accept `chain` (e.g. `base`, `ethereum`, `solana`), numeric `chainId` (e.g. `1`, `8453`, `42161`), or CAIP-2 (`eip155:1`, `eip155:8453`, `solana:mainnet`). Unknown chain/chainId returns HTTP 400.
 
-## v2.52.1 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
+## v2.52.2 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
 - Chains (13): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114), gnosis (100), linea (59144), unichain (130), scroll (534352), zksync (324), and solana.
-- Machine-readable x402 integration manifest: GET https://txguard.aiutino-sfida.workers.dev/v1/x402-quickstart
+- Machine-readable x402 integration manifest: GET https://txguard.app/v1/x402-quickstart
 - Paid x402 endpoints on Base USDC (eip155:8453):
   - $0.005 fast-path: POST /v1/pump-check, POST /v1/address-screen
   - $0.01 forensic: POST /v1/preflight, POST /v1/token-verdict, POST /v1/address-report, POST /v1/typed-data-report, POST /v1/guard-report, POST /v1/x402-report
@@ -166,11 +168,11 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Tested Framework Integration Packages: examples/integrations/coinbase-agentkit-txguard (Coinbase AgentKit ActionProvider + sendTransaction firewall) and examples/integrations/goat-sdk-txguard (GOAT SDK plugin + EVMWalletClient firewall; free tier by default, x402 Base USDC / Credit Pass paid tier when configured).
 
 ## Policies
-- Terms of Service: https://txguard.aiutino-sfida.workers.dev/terms
-- Privacy Policy: https://txguard.aiutino-sfida.workers.dev/privacy
+- Terms of Service: https://txguard.app/terms
+- Privacy Policy: https://txguard.app/privacy
 
 ## Simplified paid integration (v2.48.0)
-- Local stdio MCP bridge (npx -y github:idioma/txguard): set TXGUARD_API_KEY for prepaid credits, or TXGUARD_PRIVATE_KEY for budget-limited x402 payments; TXGUARD_AUTO_PREPAID=starter buys and reuses the $0.10 Starter Pass. See https://txguard.aiutino-sfida.workers.dev/llms-install.md
+- Local stdio MCP bridge (npx -y github:idioma/txguard): set TXGUARD_API_KEY for prepaid credits, or TXGUARD_PRIVATE_KEY for budget-limited x402 payments; TXGUARD_AUTO_PREPAID=starter buys and reuses the $0.10 Starter Pass. See https://txguard.app/llms-install.md
 - JS SDK: new TxGuardClient({ signer, paymentLimits: { maxPerCallUsdc: "0.10", maxTotalUsdc: "1.00" } }); prepaid: "starter" enables automatic prepaid credits.
 - MCP tool starter_pass: purchase 12 credits for 0.10 USDC.
 

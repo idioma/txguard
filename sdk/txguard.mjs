@@ -1,8 +1,8 @@
 // Zero-dependency TxGuard client SDK (ES module, Node 18+ / browsers / Workers)
 // Includes guardViemClient (1-line viem WalletClient firewall), guardX402Fetch (x402 merchant firewall),
 // and OpenAI/Anthropic/xAI function-calling tool adapters.
-// Docs: https://txguard.aiutino-sfida.workers.dev/llms.txt | Source: https://github.com/idioma/txguard
-export const DEFAULT_BASE_URL = "https://txguard.aiutino-sfida.workers.dev";
+// Docs: https://txguard.app/llms.txt | Source: https://github.com/idioma/txguard
+export const DEFAULT_BASE_URL = "https://txguard.app";
 
 export const CHAIN_ID_MAP = Object.freeze({
   1: "ethereum",
@@ -653,7 +653,8 @@ export function guardX402Fetch(innerPaidFetch, options = {}) {
 
   return async function guardedX402Fetch(input, init) {
     const url = typeof input === "string" ? input : (input instanceof URL ? input.toString() : input?.url || "");
-    if (url.startsWith(client.baseUrl)) {
+    const official = ["https://txguard.app", "https://api.txguard.app", "https://txguard.aiutino-sfida.workers.dev"];
+    if (url.startsWith(client.baseUrl) || (official.includes(client.baseUrl) && official.some((o) => url.startsWith(o + "/")))) {
       return innerPaidFetch(input, init);
     }
     const probeRes = await probeFetch(input, init);
@@ -788,7 +789,7 @@ export function createTxGuardX402({
   if (!signer) throw new TxGuardPaymentError("createTxGuardX402 requires a signer", "INVALID_PAYMENT_CONFIG");
   baseUrl = String(baseUrl).replace(/\/+$/, "");
   const base = assertSecureTxGuardUrl(baseUrl);
-  const hosted = base.origin === new URL(DEFAULT_BASE_URL).origin;
+  const hosted = ["https://txguard.app", "https://api.txguard.app", "https://txguard.aiutino-sfida.workers.dev"].includes(base.origin);
   const recipient = payTo || (hosted ? TXGUARD_HOSTED_PAY_TO : null);
   if (!recipient || !/^0x[0-9a-fA-F]{40}$/.test(recipient)) throw new TxGuardPaymentError("A self-hosted TxGuard instance requires an explicit payTo address before automatic payments", "INVALID_PAYMENT_CONFIG");
   const maxPerCall = usdcUnits(maxPerCallUsdc, "maxPerCallUsdc");

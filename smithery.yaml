@@ -1,5 +1,5 @@
 # Smithery / MCP Marketplace manifest for TxGuard
-# Remote Streamable HTTP endpoint: https://txguard.aiutino-sfida.workers.dev/mcp
+# Remote Streamable HTTP endpoint: https://txguard.app/mcp
 runtime: "container"
 build:
   dockerfile: "Dockerfile"
@@ -11,13 +11,13 @@ startCommand:
     properties:
       txguardMcpUrl:
         type: "string"
-        default: "https://txguard.aiutino-sfida.workers.dev/mcp"
+        default: "https://txguard.app/mcp"
         description: "TxGuard Streamable HTTP MCP endpoint URL"
   commandFunction: |-
     (config) => ({
       command: "node",
       args: ["stdio.mjs"],
       env: {
-        TXGUARD_MCP_URL: config.txguardMcpUrl || "https://txguard.aiutino-sfida.workers.dev/mcp"
+        TXGUARD_MCP_URL: config.txguardMcpUrl || "https://txguard.app/mcp"
       }
     })
