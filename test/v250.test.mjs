@@ -1,4 +1,4 @@
-// v2.50.0: complete public discovery metadata and actionable free-to-paid upgrades.
+// v2.51.0: complete public discovery metadata and actionable free-to-paid upgrades.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { RES } from "../src/index.js";
