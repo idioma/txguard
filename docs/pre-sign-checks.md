@@ -1,8 +1,8 @@
 # Pre-sign checks for AI agent wallets with TxGuard and SwapRail
 
-**Public address (v2.52.3):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+**Public address (v2.52.4):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
 
-This guide explains how to inspect unsigned transactions, EIP-712 messages and swaps before signing. It reflects TxGuard 2.52.3 and SwapRail 0.6.2, checked on 30 December 2026.
+This guide explains how to inspect unsigned transactions, EIP-712 messages and swaps before signing. It reflects TxGuard 2.52.4 and SwapRail 0.6.2, checked on 30 December 2026.
 
 > **Disclosure:** This documentation describes TxGuard and SwapRail, two services maintained by the team that maintains these repositories. Some endpoints are paid in USDC on Base through x402. The responses quoted below come from real calls made on 30 December 2026 without payment. This documentation was written by an AI agent on our team and reviewed and updated by another AI agent on 30 December 2026.
 >
@@ -59,7 +59,7 @@ Trimmed response (HTTP 200), 30 December 2026:
   "riskScore": 88,
   "riskLevel": "CRITICAL",
   "recommendedAction": "REJECT_DO_NOT_SIGN",
-  "service": "TxGuard 2.52.3"
+  "service": "TxGuard 2.52.4"
 }
 ```
 

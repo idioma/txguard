@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.3";
+const VERSION = "2.52.4";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -59,7 +59,7 @@ const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b
 const MAXISH = 2n ** 128n;
 const PRICE = "10000"; // 0.01 USDC (6 decimals)
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-// v2.52.3: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
+// v2.52.4: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
 const FACILITATOR = "https://api.cdp.coinbase.com/platform/v2/x402";
 const FACILITATOR_FALLBACK = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
@@ -147,7 +147,7 @@ async function rpc(chain, method, params) {
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
-      // v2.52.3: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
+      // v2.52.4: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
       if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, hedgeMs); }
@@ -1276,9 +1276,13 @@ async function rpcBatchOnce(u, reqs, body) {
   for (const it of j) if (it && typeof it.id === "number" && it.error === undefined) out[it.id] = it.result ?? null;
   return out;
 }
+// v2.52.4: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
+// endpoint and then falling back to one HTTP request per call (each hedged) exceeded the Workers subrequest limit.
+// Batches are tried on at most MAX_BATCH_ENDPOINTS endpoints; callers then use rpcBatchOrSingles.
+const MAX_BATCH_ENDPOINTS = 2;
 async function rpcBatch(chain, reqs) {
   const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
-  const urls = preferredRpcs(chain, "batch");
+  const urls = preferredRpcs(chain, "batch").slice(0, MAX_BATCH_ENDPOINTS);
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer, hedges = 0;
     const fail = (e) => { pending--; last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc batch failed")); } else if (!done && pending === 0) next(); };
@@ -1292,6 +1296,21 @@ async function rpcBatch(chain, reqs) {
     next();
   });
 }
+// Batch first; if no endpoint accepts batches, read each item individually, sequentially, from one endpoint at a
+// time (no hedging), with a bounded number of HTTP requests. Returns an array aligned with reqs (null for missing items).
+async function rpcBatchOrSingles(chain, reqs) {
+  try { return await rpcBatch(chain, reqs); } catch {}
+  // One endpoint per item, no hedging: at most reqs.length (+ a few retries) extra HTTP requests.
+  const urls = preferredRpcs(chain, "read").slice(0, 2);
+  const out = await Promise.all(reqs.map(async (q) => {
+    for (const u of urls) {
+      try { return await rpcOnce(u, q.method, q.params, RPC_TIMEOUT_MS); } catch {}
+    }
+    return null;
+  }));
+  return out;
+}
+
 async function v3FindPool(chain, token) {
   const cfg = CHAINS[chain]; if (!cfg.v3) return null;
   const quotes = [lc(cfg.weth), ...(cfg.stables || [])].filter((q) => q !== token);
@@ -1576,7 +1595,7 @@ async function inspectTokenRisk(chain, token, codeP) {
     { method: "eth_call", params: [{ to: token, data: "0x5c975abb" }, "latest"] }, // paused()
   ];
   const [res, code] = await Promise.all([
-    rpcBatch(chain, reqs).catch(() => Promise.all(reqs.map((q) => rpc(chain, q.method, q.params).catch(() => null)))),
+    rpcBatchOrSingles(chain, reqs),
     codeP.catch(() => null),
   ]);
   const proxy = { isProxy: false };
@@ -1628,7 +1647,7 @@ function applyTokenRisk(out, risk, bump) {
 }
 
 
-// ---------- v2.52.3: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
+// ---------- v2.52.4: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
 // Successful token checks are cached briefly in the Workers Cache API (shared across isolates in the same colo),
 // so repeated checks of the same token do not repeat the upstream RPC fan-out.
 const TOKEN_CHECK_CACHE_TTL_S = 120;
@@ -1648,14 +1667,21 @@ function tokenCheckCachePut(key, val) {
   if (!key) return;
   try { caches.default.put(key, new Response(JSON.stringify(val), { headers: { "content-type": "application/json", "cache-control": "max-age=" + TOKEN_CHECK_CACHE_TTL_S } })).catch(() => {}); } catch {}
 }
-const isTransientUpstream = (e) => /Too many subrequests|rate.?limit|too many requests|HTTP 429|HTTP 5\d\d|aborted|timeout|timed out|rpc failed|rpc batch failed|simulation unavailable|ECONNRESET|fetch failed|network/i.test(String(e?.message || e));
+const isTransientUpstream = (e) => /Too many subrequests|rate.?limit|usage\s*limit|limit exceeded|too many requests|HTTP 429|HTTP 5\d\d|aborted|timeout|timed out|rpc failed|rpc batch failed|simulation unavailable|ECONNRESET|fetch failed|network/i.test(String(e?.message || e));
 // When the buy/sell simulation cannot run because upstream RPCs are rate limited or unavailable, fall back to the
 // static on-chain checks (bytecode, proxy slots, owner, paused) and say so explicitly instead of returning HTTP 500.
-async function tokenCheckStaticFallback(p, full, cause) {
+async function tokenCheckStaticFallback(p, full, cause, reuse = {}) {
   const nt = normToken(p);
   if (nt.chain === "solana") throw cause;
   const { chain, token } = nt; const cfg = CHAINS[chain];
-  const code = await rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  let code = reuse.codeP ? await reuse.codeP : null;
+  if (typeof code !== "string") code = await rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  // If even the bytecode cannot be read (RPC rate limits everywhere), answer WARN instead of HTTP 500:
+  // the result is explicitly marked as unverified and is not cached.
+  if (typeof code !== "string") {
+    const out = { chain, chainId: cfg.id, token, probeAmountNativeWei: nt.amt.toString(), method: "No on-chain data could be read: upstream RPCs were rate limited or unavailable. Nothing is broadcast.", simulationUnavailable: true, unverified: true, simulationError: String(cause?.message || cause).slice(0, 160), fallback: "upstream_unavailable" };
+    return tokenFinish(out, 1, ["WARN: upstream RPCs were rate limited or unavailable, so this token could not be checked. Retry shortly."], ["UPSTREAM_UNAVAILABLE"], full);
+  }
   if (typeof code !== "string") throw cause;
   const reasons = []; const codes = []; let level = 0;
   const bump = (lv, c, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(c); level = Math.max(level, lv); };
@@ -1664,7 +1690,7 @@ async function tokenCheckStaticFallback(p, full, cause) {
   out.simulationError = String(cause?.message || cause).slice(0, 160);
   if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
   if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
-  const risk = await inspectTokenRisk(chain, token, Promise.resolve(code)).catch(() => null);
+  const risk = await (reuse.riskP || inspectTokenRisk(chain, token, Promise.resolve(code))).catch(() => null);
   if (risk) applyTokenRisk(out, risk, bump);
   const issuer = KNOWN_ISSUERS[chain + ":" + token];
   if (issuer && level < 2) {
@@ -1682,18 +1708,20 @@ async function tokenCheck(p, full) {
   const key = tokenCheckCacheKey(p, full);
   const hit = await tokenCheckCacheGet(key);
   if (hit) return hit;
+  const reuse = {};
   try {
-    const out = await tokenCheckCore(p, full);
+    const out = await tokenCheckCore(p, full, reuse);
     if (out && (out.verdict === "ALLOW" || out.verdict === "WARN" || out.verdict === "BLOCK") && !out.simulationUnavailable) tokenCheckCachePut(key, out);
     return out;
   } catch (e) {
     if (e instanceof Bad || !isTransientUpstream(e)) throw e;
-    return await tokenCheckStaticFallback(p, full, e);
+    try { return await tokenCheckStaticFallback(p, full, e, reuse); }
+    catch { throw e; }
   }
 }
 
 const BLUECHIP_TOKEN_CACHE = new Map();
-async function tokenCheckCore(p, full) {
+async function tokenCheckCore(p, full, reuse = null) {
   const nt = normToken(p); if (nt.chain === "solana") return solTokenCheck(nt, full);
   const { chain, token, amt } = nt; const cfg = CHAINS[chain];
   const isKnownBlueChip = !!KNOWN_ISSUERS[chain + ":" + token];
@@ -1705,10 +1733,13 @@ async function tokenCheckCore(p, full) {
   const reasons = []; const codes = []; let level = 0;
   const bump = (lv, code, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(code); level = Math.max(level, lv); };
   const out = { _t0: Date.now(), chain, chainId: cfg.id, token, probeAmountNativeWei: amt.toString(), method: "eth_simulateV1 round trip: fresh probe account buys the token with native coin via a KyberSwap route, then approves and sells it back to the native coin in the same block. Nothing is broadcast." };
-  const codeP = rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  const codeP = reuse?.codeP || rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  if (!reuse) reuse = { codeP };
+  reuse.codeP = codeP;
   const metaP_ = (!full || token === lc(cfg.weth)) ? Promise.resolve({}) : tokenMeta(chain, [token]).catch(() => ({}));
   const buyP = (token === lc(cfg.weth) || (isKnownBlueChip && (cfg.v2 || cfg.v3))) ? Promise.resolve(undefined) : ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
-  const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : inspectTokenRisk(chain, token, codeP).catch(() => null);
+  const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : (reuse.riskP || inspectTokenRisk(chain, token, codeP).catch(() => null));
+  reuse.riskP = riskP;
   const done = async () => { const risk = await riskP; if (risk) applyTokenRisk(out, risk, bump); const fin = tokenFinish(out, level, reasons, codes, full); if (isKnownBlueChip && fin.verdict === "ALLOW" && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) { if (BLUECHIP_TOKEN_CACHE.size > 128) BLUECHIP_TOKEN_CACHE.clear(); BLUECHIP_TOKEN_CACHE.set(bck, { val: structuredClone(fin), exp: Date.now() + 120000 }); } return fin; };
   const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
   // Direct simulations are independent of the initial code lookup; run them concurrently to save one RPC round trip.
@@ -2631,7 +2662,7 @@ async function readProxyInfo(chain, addr) {
     { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.zeppelinOsImplementation, "latest"] },
     { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1822Proxiable, "latest"] },
   ];
-  const res = await rpcBatch(chain, reqs).catch(() => Promise.all(reqs.map((q) => rpc(chain, q.method, q.params).catch(() => null))));
+  const res = await rpcBatchOrSingles(chain, reqs);
   const proxy = { isProxy: false };
   const cands = [
     ["eip1967Implementation", slotAddr(res?.[0])],
