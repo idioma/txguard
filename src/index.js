@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.2";
+const VERSION = "2.52.3";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -59,7 +59,9 @@ const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b
 const MAXISH = 2n ** 128n;
 const PRICE = "10000"; // 0.01 USDC (6 decimals)
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-const FACILITATOR = "https://facilitator.payai.network";
+// v2.52.3: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
+const FACILITATOR = "https://api.cdp.coinbase.com/platform/v2/x402";
+const FACILITATOR_FALLBACK = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
 const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const lc = (a) => String(a || "").toLowerCase();
@@ -117,6 +119,7 @@ async function rpcOnce(u, method, params, ms) {
   return j.result;
 }
 // Hedged requests with rate-limit failover: start the healthiest RPC, fail over immediately on HTTP 429/5xx or JSON-RPC rate-limit errors, hedge if slow.
+const MAX_RPC_HEDGES = 1;
 const HEDGE_MS = 500, SIM_HEDGE_MS = 600, RPC_TIMEOUT_MS = 5000;
 // If a fallback RPC wins a hedged race, prefer it briefly so every following sequential call
 // does not wait through the same slow primary. Separate categories: some providers lack simulation or batch support.
@@ -137,14 +140,17 @@ async function rpc(chain, method, params) {
   const urls = preferredRpcs(chain, kind);
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
-    let started = 0, pending = 0, done = false, last, timer;
+    let started = 0, pending = 0, done = false, last, timer, hedges = 0;
     const fail = (e) => { pending--; if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; } last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc failed")); } else if (!done && pending === 0) next(); };
     const next = () => {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
-      if (!done && started < urls.length) timer = setTimeout(next, hedgeMs);
+      // v2.52.3: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
+      // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
+      // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
+      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, hedgeMs); }
     };
     next();
   });
@@ -1274,14 +1280,14 @@ async function rpcBatch(chain, reqs) {
   const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
   const urls = preferredRpcs(chain, "batch");
   return new Promise((resolve, reject) => {
-    let started = 0, pending = 0, done = false, last, timer;
+    let started = 0, pending = 0, done = false, last, timer, hedges = 0;
     const fail = (e) => { pending--; last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc batch failed")); } else if (!done && pending === 0) next(); };
     const next = () => {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcBatchOnce(u, reqs, body).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, "batch", u, urls); resolve(v); } }, fail);
-      if (!done && started < urls.length) timer = setTimeout(next, HEDGE_MS);
+      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, HEDGE_MS); }
     };
     next();
   });
@@ -1356,14 +1362,14 @@ async function solRpcOnce(u, method, params) {
 }
 async function solRpc(method, params) {
   return new Promise((resolve, reject) => {
-    let started = 0, pending = 0, done = false, last, timer;
+    let started = 0, pending = 0, done = false, last, timer, hedges = 0;
     const fail = (e) => { pending--; last = e; if (!done && started >= SOL_RPC.length && pending === 0) { done = true; reject(new ServiceUnavailable("Solana RPC unavailable, try again")); } else if (!done && pending === 0) next(); };
     const next = () => {
       if (done || started >= SOL_RPC.length) return;
       clearTimeout(timer);
       const u = SOL_RPC[started++]; pending++;
       solRpcOnce(u, method, params).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
-      if (!done && started < SOL_RPC.length) timer = setTimeout(next, 600);
+      if (!done && started < SOL_RPC.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, 600); }
     };
     next();
   });
@@ -1621,8 +1627,73 @@ function applyTokenRisk(out, risk, bump) {
   if (risk.capabilities.includes("feeSetter")) bump(1, "TOKEN_HAS_FEE_SETTER", "token bytecode exposes fee/tax setter admin function");
 }
 
-const BLUECHIP_TOKEN_CACHE = new Map();
+
+// ---------- v2.52.3: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
+// Successful token checks are cached briefly in the Workers Cache API (shared across isolates in the same colo),
+// so repeated checks of the same token do not repeat the upstream RPC fan-out.
+const TOKEN_CHECK_CACHE_TTL_S = 120;
+function tokenCheckCacheKey(p, full) {
+  try {
+    if (typeof caches === "undefined" || !caches?.default || globalThis.__TXGUARD_NO_CACHE__) return null;
+    const nt = normToken(p);
+    return new Request("https://txguard.app/__cache/token-check/" + nt.chain + "/" + nt.token + "/" + nt.amt.toString() + "/" + (full ? "full" : "free"));
+  } catch { return null; }
+}
+async function tokenCheckCacheGet(key) {
+  if (!key) return null;
+  try { const hit = await caches.default.match(key); if (hit) return await hit.json(); } catch {}
+  return null;
+}
+function tokenCheckCachePut(key, val) {
+  if (!key) return;
+  try { caches.default.put(key, new Response(JSON.stringify(val), { headers: { "content-type": "application/json", "cache-control": "max-age=" + TOKEN_CHECK_CACHE_TTL_S } })).catch(() => {}); } catch {}
+}
+const isTransientUpstream = (e) => /Too many subrequests|rate.?limit|too many requests|HTTP 429|HTTP 5\d\d|aborted|timeout|timed out|rpc failed|rpc batch failed|simulation unavailable|ECONNRESET|fetch failed|network/i.test(String(e?.message || e));
+// When the buy/sell simulation cannot run because upstream RPCs are rate limited or unavailable, fall back to the
+// static on-chain checks (bytecode, proxy slots, owner, paused) and say so explicitly instead of returning HTTP 500.
+async function tokenCheckStaticFallback(p, full, cause) {
+  const nt = normToken(p);
+  if (nt.chain === "solana") throw cause;
+  const { chain, token } = nt; const cfg = CHAINS[chain];
+  const code = await rpc(chain, "eth_getCode", [token, "latest"]).catch(() => null);
+  if (typeof code !== "string") throw cause;
+  const reasons = []; const codes = []; let level = 0;
+  const bump = (lv, c, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); codes.push(c); level = Math.max(level, lv); };
+  const out = { chain, chainId: cfg.id, token, probeAmountNativeWei: nt.amt.toString(), method: "static on-chain checks only: the live buy/sell simulation could not run because upstream RPCs were rate limited or unavailable. Nothing is broadcast." };
+  out.simulationUnavailable = true;
+  out.simulationError = String(cause?.message || cause).slice(0, 160);
+  if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
+  if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
+  const risk = await inspectTokenRisk(chain, token, Promise.resolve(code)).catch(() => null);
+  if (risk) applyTokenRisk(out, risk, bump);
+  const issuer = KNOWN_ISSUERS[chain + ":" + token];
+  if (issuer && level < 2) {
+    out.fallback = "known_issuer_onchain_verified";
+    bump(0, "KNOWN_BLUECHIP_VERIFIED", "verified blue-chip token (" + issuer + ") with live on-chain bytecode; live buy/sell simulation temporarily unavailable");
+  } else if (level < 2) {
+    out.fallback = "static_risk_only_simulation_unavailable";
+    bump(1, "SIMULATION_UNAVAILABLE", "live buy/sell simulation temporarily unavailable (upstream RPC rate limited or unavailable); static bytecode/proxy/owner checks completed. Retry shortly for the full simulation");
+  } else {
+    out.fallback = "static_risk_only_simulation_unavailable";
+  }
+  return tokenFinish(out, level, reasons, codes, full);
+}
 async function tokenCheck(p, full) {
+  const key = tokenCheckCacheKey(p, full);
+  const hit = await tokenCheckCacheGet(key);
+  if (hit) return hit;
+  try {
+    const out = await tokenCheckCore(p, full);
+    if (out && (out.verdict === "ALLOW" || out.verdict === "WARN" || out.verdict === "BLOCK") && !out.simulationUnavailable) tokenCheckCachePut(key, out);
+    return out;
+  } catch (e) {
+    if (e instanceof Bad || !isTransientUpstream(e)) throw e;
+    return await tokenCheckStaticFallback(p, full, e);
+  }
+}
+
+const BLUECHIP_TOKEN_CACHE = new Map();
+async function tokenCheckCore(p, full) {
   const nt = normToken(p); if (nt.chain === "solana") return solTokenCheck(nt, full);
   const { chain, token, amt } = nt; const cfg = CHAINS[chain];
   const isKnownBlueChip = !!KNOWN_ISSUERS[chain + ":" + token];
@@ -3397,7 +3468,7 @@ async function statusPage(env, origin) {
   const t0 = Date.now(); const chains = {};
   await Promise.all(Object.keys(CHAINS).map(async (c) => { const s = Date.now(); try { const b = await rpc(c, "eth_blockNumber", []); chains[c] = { ok: true, block: parseInt(b, 16), latencyMs: Date.now() - s }; } catch (e) { chains[c] = { ok: false, latencyMs: Date.now() - s }; } }));
   let last = null; try { last = env.TXGUARD_KV ? JSON.parse((await env.TXGUARD_KV.get("last_selfcheck")) || "null") : null; } catch {}
-  const body = { service: "TxGuard " + VERSION, time: new Date().toISOString(), chains, rpcCheckMs: Date.now() - t0, lastSelfCheck: last, signer: SIGNER_ADDRESS, payment: { protocol: "x402", network: "eip155:8453", price: "0.01 USDC", facilitator: FACILITATOR }, links: { stats: origin + "/stats", benchmark: origin + "/benchmark", verify: origin + "/verify", repo: "https://github.com/idioma/txguard" } };
+  const body = { service: "TxGuard " + VERSION, time: new Date().toISOString(), chains, rpcCheckMs: Date.now() - t0, lastSelfCheck: last, signer: SIGNER_ADDRESS, payment: { protocol: "x402", network: "eip155:8453", price: "0.01 USDC", facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK }, links: { stats: origin + "/stats", benchmark: origin + "/benchmark", verify: origin + "/verify", repo: "https://github.com/idioma/txguard" } };
   if ((new URLSearchParams()).get("format") === "json") return body;
   return body;
 }
@@ -5537,7 +5608,7 @@ function paymentRequiredV2(env, origin, err, R = RES.preflight) {
 function paymentRequired(env, origin, err, R = RES.preflight) {
   const ex = discoveryInputExample(R, slimExample(R.example));
   const pr2 = paymentRequiredV2(env, origin, err, R);
-  const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
+  const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
   if (R === RES.creditPass) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 12 credits).";
   if (!R.noCredits) body402.prepaid = { starterPass: origin + "/v1/starter-pass", price: "0.10 USDC", credits: STARTER_PASS_CREDITS, authHeader: "X-TxGuard-Key", thisReportCredits: creditCost(R) };
@@ -6436,7 +6507,7 @@ async function a2a(env, req, origin, ctx) {
         network: "eip155:8453",
         asset: USDC_BASE,
         payTo: env.PAY_TO,
-        facilitator: FACILITATOR,
+        facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK,
         x402Guide: origin + "/x402",
         paymentRequired: {
           x402Version: 2,
@@ -6542,7 +6613,7 @@ export default {
       if (p === "/compare") { const r = await env.ASSETS.fetch(new Request(origin + "/compare.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/docs") { const r = await env.ASSETS.fetch(new Request(origin + "/docs.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/try") { const r = await env.ASSETS.fetch(new Request(origin + "/try.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
-      if (p === "/x402") { if ((req.headers.get("accept") || "").includes("application/json")) return J({ service: "TxGuard", version: VERSION, network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, facilitator: FACILITATOR, pricing: origin + "/v1/pricing", wellKnown: origin + "/.well-known/x402", endpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: (Number(R.price || PRICE) / 1e6).toFixed(Number(R.price || PRICE) % 10000 === 0 ? 2 : 3), credits: R.noCredits ? null : creditCost(R), amount: R.price || PRICE, description: R.descr, freeAlternative: R.free })) }); const r = await env.ASSETS.fetch(new Request(origin + "/x402-guide.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
+      if (p === "/x402") { if ((req.headers.get("accept") || "").includes("application/json")) return J({ service: "TxGuard", version: VERSION, network: "eip155:8453", asset: USDC_BASE, payTo: env.PAY_TO, facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK, pricing: origin + "/v1/pricing", wellKnown: origin + "/.well-known/x402", endpoints: Object.values(RES).map((R) => ({ path: R.path, url: origin + R.path, priceUsdc: (Number(R.price || PRICE) / 1e6).toFixed(Number(R.price || PRICE) % 10000 === 0 ? 2 : 3), credits: R.noCredits ? null : creditCost(R), amount: R.price || PRICE, description: R.descr, freeAlternative: R.free })) }); const r = await env.ASSETS.fetch(new Request(origin + "/x402-guide.html")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/html; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.mjs") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.mjs")); return new Response(r.body, { status: r.status, headers: { "content-type": "application/javascript; charset=utf-8", ...CORS } }); }
       if (p === "/sdk/txguard.py") { const r = await env.ASSETS.fetch(new Request(origin + "/sdk/txguard.py")); return new Response(r.body, { status: r.status, headers: { "content-type": "text/x-python; charset=utf-8", ...CORS } }); }
       if (p === "/skill.md" && (req.method === "GET" || req.method === "HEAD")) { const r = await env.ASSETS.fetch(new Request(origin + "/skill.md")); return new Response(req.method === "HEAD" ? null : r.body, { status: r.status, headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", ...CORS } }); }
@@ -6575,7 +6646,7 @@ export default {
           asset: USDC_BASE,
           assetDomain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: USDC_BASE },
           payTo: env.PAY_TO,
-          facilitator: FACILITATOR,
+          facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK,
           guarantee: "Verify -> Simulate -> Settle. If the simulation fails or errors, your payment is NEVER settled.",
           creditPass: {
             endpoint: origin + "/v1/credit-pass",
@@ -6654,7 +6725,7 @@ export default {
           asset: USDC_BASE,
           network: "base",
           networkId: "eip155:8453",
-          facilitator: FACILITATOR,
+          facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK,
           x402Guide: origin + "/x402",
           skill: origin + "/skill.md",
           pricingCatalog: origin + "/v1/pricing",
@@ -6785,7 +6856,7 @@ export default {
           network: "eip155:8453",
           asset: USDC_BASE,
           payTo: env.PAY_TO || null,
-          facilitator: FACILITATOR,
+          facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK,
           supportedChains: { evm: Object.entries(CHAINS).map(([k, v]) => ({ chain: k, chainId: v.id })), aliases: CHAIN_ALIASES, solana: true },
           guarantee: "Charged only after the report is produced; failures are not charged.",
           paidOnlyFeatures: { usdTelemetry: { field: "usdTelemetry", source: "defillama", endpoints: ["/v1/preflight", "/v1/guard-report", "/v1/batch-guard-report"], benefit: "usd_value_at_risk_telemetry", description: "Live USD prices for the native asset and every touched token, USD value of native/token outflows and approval exposure, estimatedValueAtRiskUsd and highValueAlert (>= 500 USD). Fail-open: if prices are unavailable the report is still returned." }, contractSecurity: { field: "contractSecurity", source: "goplus", endpoints: ["/v1/token-verdict", "/v1/batch-token-verdict"], benefit: "contract_security_audit", description: "GoPlus contract security audit: isOpenSource, isProxy, isMintable, hiddenOwner, canTakeBackOwnership, ownerChangeBalance, buyTaxPct, sellTaxPct, holderCount, plus deterministic forensic flags (GOPLUS_HIDDEN_OWNER, GOPLUS_OWNER_BALANCE_OVERRIDE, GOPLUS_HIGH_SELL_TAX, GOPLUS_MINTABLE_PROXY, ...). Signed inside the EIP-191 receipt. Fail-open: null if the source is unavailable; verdict unaffected." }, remediation: { field: "remediation", endpoints: ["/v1/guard-report", "/v1/batch-guard-report"], benefit: "actionable_remediation_calldata", description: "Deterministic remediation for WARN/BLOCK transactions: REVOKE_OR_CAP_APPROVAL or REVOKE_OPERATOR with ready-to-sign revokeCalldata (approve(spender, 0) / setApprovalForAll(operator, false)), SET_SLIPPAGE_PROTECTION, ABORT_TRANSACTION with verification steps; PROCEED when ALLOW. Signed inside the EIP-191 receipt." } },
@@ -6847,7 +6918,7 @@ export default {
           },
           resources: allPaid.map((R) => origin + R.path),
           payTo: env.PAY_TO,
-          facilitator: FACILITATOR,
+          facilitator: FACILITATOR, facilitatorFallback: FACILITATOR_FALLBACK,
           example_body: EXAMPLE,
         });
       }

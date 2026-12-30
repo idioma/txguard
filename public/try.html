@@ -205,7 +205,7 @@ async function inspect402() {
     const amount = a.amount || a.maxAmountRequired || "0";
     const price = (Number(amount) / 1e6).toFixed(2);
     const bz = d.extensions && d.extensions.bazaar;
-    const fac = (bodyJson && bodyJson.facilitator) || (d.resource && d.resource.facilitator) || "https://facilitator.payai.network";
+    const fac = (bodyJson && bodyJson.facilitator) || (d.resource && d.resource.facilitator) || "https://api.cdp.coinbase.com/platform/v2/x402";
     const row = (k, v) => '<tr><td style="padding:3px 10px 3px 0;color:var(--mut);white-space:nowrap">' + k + '</td><td style="padding:3px 0"><code>' + esc(v == null ? "n/a" : v) + '</code></td></tr>';
     const sn = x402Snippets(ep);
     out.innerHTML = '<div style="margin-bottom:8px"><span class="badge WARN">HTTP 402 Payment Required</span><span class="meta">POST ' + ep.path + ' · PAYMENT-REQUIRED header ' + hdr.length + ' bytes</span></div>'

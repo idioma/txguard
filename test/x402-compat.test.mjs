@@ -146,7 +146,7 @@ describe("v2.22.0 /.well-known/x402 manifest v2 compatibility", () => {
       assert.equal(j.asset, USDC_BASE);
       assert.equal(j.network, "base");
       assert.equal(j.networkId, "eip155:8453");
-      assert.equal(j.facilitator, "https://facilitator.payai.network");
+      assert.equal(j.facilitator, "https://api.cdp.coinbase.com/platform/v2/x402");
       assert.equal(j.resources.filter((x) => typeof x === "string").length, 14);
       assert.ok(j.verifiedDirectories?.x402scan && j.verifiedDirectories?.handora);
       assert.equal(j.endpoints[0].outputSchema.input.type, "http");

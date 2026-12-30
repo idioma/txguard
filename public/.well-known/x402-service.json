@@ -1,0 +1,31 @@
+{
+ "x402": "1.0",
+ "name": "TxGuard",
+ "description": "Pre-sign firewall for AI agent wallets: simulates the exact unsigned EVM/Solana transaction or EIP-712 signature on live chain state before signing and answers ALLOW / WARN / BLOCK with reasons. 12 EVM chains + Solana. Free verdicts plus paid x402 reports from 0.005 USDC.",
+ "capabilities": [
+  "security",
+  "transaction-simulation",
+  "pre-sign",
+  "honeypot",
+  "token-risk",
+  "approval-check",
+  "wallet-security",
+  "x402"
+ ],
+ "endpoint": "https://txguard.app/v1/preflight",
+ "pricing": {
+  "currency": "USDC",
+  "base": "0.01",
+  "unit": "request"
+ },
+ "payment": {
+  "address": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+  "chain": "base",
+  "networks": [
+   "eip155:8453"
+  ],
+  "facilitator": "https://api.cdp.coinbase.com/platform/v2/x402"
+ },
+ "website": "https://txguard.app",
+ "documentation": "https://txguard.app/docs"
+}

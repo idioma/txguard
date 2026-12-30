@@ -100,7 +100,7 @@ footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(
       <tr><td><code>POST /v1/x402-report</code></td><td><code>x402_report</code></td><td>$0.01</td><td>x402 merchant forensic audit: live payTo inspection, official USDC verification, Bazaar discovery compliance</td></tr>
     </tbody>
   </table>
-  <p><strong>Payment details:</strong> Network <code>eip155:8453</code> (Base) · Asset <code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code> (USDC) · Recipient <code>0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60</code> · Facilitator <code>https://facilitator.payai.network</code> · Supports x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) and v1 (<code>X-PAYMENT</code>).</p>
+  <p><strong>Payment details:</strong> Network <code>eip155:8453</code> (Base) · Asset <code>0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</code> (USDC) · Recipient <code>0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60</code> · Facilitator <code>https://api.cdp.coinbase.com/platform/v2/x402</code> (Coinbase CDP, primary; PayAI <code>https://facilitator.payai.network</code> as fallback) · Supports x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) and v1 (<code>X-PAYMENT</code>).</p>
 
   <h2 id="x402-snippets">Pay with x402 in 5 lines (copy &amp; paste)</h2>
 <p>Paid reports settle in USDC on Base (<code>eip155:8453</code>) via x402 v2 (v1 clients also work). <code>POST /v1/token-verdict</code> costs <b>$0.01</b> and <code>POST /v1/guard-report</code> costs <b>$0.01</b>. Discovery: <a href="/.well-known/x402"><code>/.well-known/x402</code></a> (<code>x402Version: 2</code>, <code>accepts[]</code> for all 8 paid endpoints). Full guide: <a href="/x402">/x402</a>.</p>

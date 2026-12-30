@@ -1,8 +1,8 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-**Public address (v2.52.2):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+**Public address (v2.52.3):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
 
-[![TxGuard 2.52.2](https://txguard.app/badge.svg)](https://txguard.app/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.52.3](https://txguard.app/badge.svg)](https://txguard.app/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -446,11 +446,11 @@ Drop-in TypeScript adapters in `adapters/`:
 - `adapters/elizaos-plugin-txguard.ts` (ElizaOS)
 - `adapters/vercel-ai-tools.ts` (Vercel AI SDK)
 
-## Native LangChain, CrewAI and ElizaOS tools (v2.52.2)
+## Native LangChain, CrewAI and ElizaOS tools (v2.52.3)
 
 Use the [framework integration guide](examples/FRAMEWORKS.md) for native LangChain/LangGraph `StructuredTool`s, CrewAI tools and an ElizaOS plugin. Free checks show available paid reports; paid reports require operator-configured prepaid credits or x402 payments and enforce call limits.
 
-## Wallet audit reliability (v2.52.2)
+## Wallet audit reliability (v2.52.3)
 
 Wallet audits use bounded batched RPC requests and a Multicall3 fallback, reserving capacity for payment settlement. If required on-chain data cannot be read, the audit fails without charging instead of returning an incomplete report.
 
