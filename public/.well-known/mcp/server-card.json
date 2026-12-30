@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "txguard",
-    "version": "2.51.0",
+    "version": "2.52.0",
     "title": "TxGuard Pre-Sign Security Firewall",
     "websiteUrl": "https://txguard.aiutino-sfida.workers.dev"
   },

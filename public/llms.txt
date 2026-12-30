@@ -38,6 +38,8 @@
 - Zero-dep JS SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.mjs
 - TypeScript types: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.d.ts
 - Zero-dep Python SDK: https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+- Python built-in x402 payments: TxGuardClient(signer=Account.from_key(...), max_per_call_usdc="0.10", max_total_usdc="0.30"), with eth-account. Supports x402 v2 and x402_version=1. Add prepaid="starter" to buy and reuse a 0.10 USDC Starter Pass; persist purchased credits with on_credit_pass. CLI: https://github.com/idioma/txguard/blob/main/examples/python-budget-client.py
+- MCP prepaid credits: all 12 credit-payable report tools declare txguard_key; the X-TxGuard-Key connection header is preferred because it keeps the key outside model context.
 - Examples (viem, Python/LangChain, x402): https://github.com/idioma/txguard/tree/main/examples
 - Address & Contract Inspector (free, signed, 12 EVM + Solana): POST https://txguard.aiutino-sfida.workers.dev/v1/address-check {"chain":"base","address":"0x..."}
 - EIP-712 Forensic Report (0.01 USDC x402): POST https://txguard.aiutino-sfida.workers.dev/v1/typed-data-report
@@ -150,7 +152,7 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Install skills: npx skills add idioma/txguard (skills.sh.json, skills/, adapters/)
 - All endpoints accept `chain` (e.g. `base`, `ethereum`, `solana`), numeric `chainId` (e.g. `1`, `8453`, `42161`), or CAIP-2 (`eip155:1`, `eip155:8453`, `solana:mainnet`). Unknown chain/chainId returns HTTP 400.
 
-## v2.51.0 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
+## v2.52.0 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
 - Chains (13): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114), gnosis (100), linea (59144), unichain (130), scroll (534352), zksync (324), and solana.
 - Machine-readable x402 integration manifest: GET https://txguard.aiutino-sfida.workers.dev/v1/x402-quickstart
 - Paid x402 endpoints on Base USDC (eip155:8453):

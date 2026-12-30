@@ -1,6 +1,6 @@
 # TxGuard — pre-sign transaction firewall for AI agents
 
-[![TxGuard 2.51.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
+[![TxGuard 2.52.0](https://txguard.aiutino-sfida.workers.dev/badge.svg)](https://txguard.aiutino-sfida.workers.dev/benchmark) [![TxGuard MCP server](https://glama.ai/mcp/servers/idioma/txguard/badges/score.svg)](https://glama.ai/mcp/servers/idioma/txguard)
 
 Agents now hold wallets and sign calldata they did not write: from dApps, aggregators, other agents, or a prompt. **TxGuard simulates the exact unsigned EVM transaction on the live chain state before it is signed** and answers **ALLOW / WARN / BLOCK** with reasons.
 
@@ -90,6 +90,40 @@ const result = await credits.guardAndEscalate(
   { kind: "token" },
 );
 ```
+
+### Python: built-in x402 payments (v2.52.0)
+
+Download `/sdk/txguard.py` into your project. Free checks still use only the Python standard library; paid reports need only `eth-account`.
+
+```python
+import os
+from eth_account import Account
+from txguard import TxGuardClient
+
+# pip install eth-account; download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+tg = TxGuardClient(
+    signer=Account.from_key(os.environ["EVM_PRIVATE_KEY"]),
+    max_per_call_usdc="0.10",
+    max_total_usdc="0.30",
+)
+report = tg.token_verdict("0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain="base")
+print(report["verdict"], report.get("billing"), tg.get_spending())
+
+# For repeated checks, also pass prepaid="starter" and on_credit_pass=save_callback.
+# This buys a 0.10 USDC Starter Pass (12 credits) on the first paid report.
+# save_callback receives the purchase response; store its apiKey securely.
+```
+
+Supports x402 v2 by default and legacy v1 with `x402_version=1`. Payments are restricted to Base USDC and the configured recipient. Every signed authorization counts against the budget, and failed or uncertain payments are not retried automatically.
+
+```bash
+python3 examples/python-budget-client.py --token 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
+# Free preview above. Add --pay --prepaid to buy a Starter Pass and save its key for later runs.
+```
+
+Paid LangChain and CrewAI tools can use the same payer: pass `paid_post=tg.x402` to `create_txguard_tools(include_paid=True, ...)` where `tg` is configured as above. For prepaid use across LangChain/CrewAI tools, save the purchased key and set `TXGUARD_API_KEY`.
+
+Remote MCP clients can supply a prepaid key through the `X-TxGuard-Key` connection header (preferred) or the `txguard_key` argument, which is now declared by all 12 credit-payable report tools.
 
 ### Python: prepaid credits
 
@@ -408,7 +442,7 @@ Drop-in TypeScript adapters in `adapters/`:
 - `adapters/elizaos-plugin-txguard.ts` (ElizaOS)
 - `adapters/vercel-ai-tools.ts` (Vercel AI SDK)
 
-## Native LangChain, CrewAI and ElizaOS tools (v2.51.0)
+## Native LangChain, CrewAI and ElizaOS tools (v2.52.0)
 
 Use the [framework integration guide](examples/FRAMEWORKS.md) for native LangChain/LangGraph `StructuredTool`s, CrewAI tools and an ElizaOS plugin. Free checks show available paid reports; paid reports require operator-configured prepaid credits or x402 payments and enforce call limits.
 

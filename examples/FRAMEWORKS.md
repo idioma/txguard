@@ -85,6 +85,23 @@ To enable `TXGUARD_PAID_REPORT`, configure these runtime settings or environment
 `createTxGuardElizaPlugin({ baseUrl, apiKey, allowPaid, maxPaidCalls })` creates
 an independent instance with separate configuration.
 
+## Direct Base USDC payments from LangChain and CrewAI
+
+```python
+import os
+from eth_account import Account
+from txguard import TxGuardX402
+
+pay = TxGuardX402(
+    Account.from_key(os.environ["EVM_PRIVATE_KEY"]),
+    max_per_call_usdc="0.03",
+    max_total_usdc="0.10",
+)
+# tools = create_txguard_tools(include_paid=True, paid_post=pay, max_paid_calls=3)
+```
+
+Download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py and install eth-account. The same callable works with paid CrewAI tools.
+
 ## Tests
 
 ```bash

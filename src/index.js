@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.51.0";
+const VERSION = "2.52.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -5571,7 +5571,18 @@ const TOOLS = [
   { name: "starter_pass", description: "0.10 USDC (x402, Base). Purchase or top up a Starter TxGuard Credit Pass API key: 12 credits, 90-day TTL, 17% cheaper than per-call reports. Pass x402_payment or send PAYMENT-SIGNATURE header; pass existingKey to top up. The local txguard-mcp bridge can purchase and reuse this pass automatically.", inputSchema: { type: "object", properties: { label: { type: "string", description: "Optional label for this API key (max 64 chars)" }, existingKey: { type: "string", description: "Optional existing txg_... key to top up with +12 credits and refresh 90-day TTL" }, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" } } } },
   { name: "credit_pass", description: "1.00 USDC (x402, Base). Purchase or top up a Prepaid TxGuard Credit Pass API key (150 credits, 90-day TTL, 33% cheaper than per-call x402). Pass x402_payment or send PAYMENT-SIGNATURE header.", inputSchema: { ...CREDIT_PASS_INPUT, properties: { ...CREDIT_PASS_INPUT.properties, x402_payment: { type: "string", description: "base64 PAYMENT-SIGNATURE (x402 v2)" } } } },
   { name: "credit_balance", description: "Free. Check remaining credits and expiration for a prepaid TxGuard Credit Pass key (txg_...).", inputSchema: { type: "object", properties: { key: { type: "string", description: "Prepaid TxGuard Credit Pass key (txg_...)" }, txguard_key: { type: "string", description: "Alias for key (txg_...)" } } } },
-].map((t) => ({ ...t, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } }));
+].map((t) => {
+  const reportTools = ["tx_preflight", "token_verdict", "batch_token_verdict", "address_report", "typed_data_report", "guard_report", "batch_guard_report", "x402_report", "pump_check", "address_screen", "safe_swap", "wallet_audit"];
+  const passTool = t.name === "starter_pass" || t.name === "credit_pass";
+  let tool = { ...t };
+  if (reportTools.includes(t.name)) {
+    const props = { ...(t.inputSchema?.properties || {}) };
+    props.txguard_key = { ...(props.txguard_key || {}), type: "string", description: "Optional prepaid TxGuard credit key (txg_...) returned by starter_pass or credit_pass. Use credits instead of signing a new x402 payment. Prefer the X-TxGuard-Key connection header when your MCP client supports custom headers." };
+    if (props.x402_payment) props.x402_payment = { ...props.x402_payment, description: "Optional base64-encoded x402 payment payload. Standard @x402/mcp clients should send _meta['x402/payment'] instead." };
+    tool.inputSchema = { ...t.inputSchema, properties: props };
+  }
+  return { ...tool, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } };
+});
 async function mcp(env, req, origin, ctx) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);

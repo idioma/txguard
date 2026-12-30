@@ -192,6 +192,26 @@ export EVM_PRIVATE_KEY=0x... # Base wallet with USDC
 python3 examples/x402-paid-client.py        # Live $0.01 paid call
 python3 examples/x402-paid-client.py --dry-run  # Free 402 challenge inspection</pre>
 
+  <h3>Python with built-in spending limits (only <code>eth-account</code> required)</h3>
+<pre>import os
+from eth_account import Account
+from txguard import TxGuardClient
+
+# pip install eth-account; download txguard.py from https://txguard.aiutino-sfida.workers.dev/sdk/txguard.py
+tg = TxGuardClient(
+    signer=Account.from_key(os.environ[&quot;EVM_PRIVATE_KEY&quot;]),
+    max_per_call_usdc=&quot;0.10&quot;,
+    max_total_usdc=&quot;0.30&quot;,
+)
+report = tg.token_verdict(&quot;0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913&quot;, chain=&quot;base&quot;)
+print(report[&quot;verdict&quot;], report.get(&quot;billing&quot;), tg.get_spending())
+
+# For repeated checks, also pass prepaid=&quot;starter&quot; and on_credit_pass=save_callback.
+# This buys a 0.10 USDC Starter Pass (12 credits) on the first paid report.
+# save_callback receives the purchase response; store its apiKey securely.
+</pre>
+<p>Run <a href="https://github.com/idioma/txguard/blob/main/examples/python-budget-client.py"><code>examples/python-budget-client.py</code></a> for a free preview. Add <code>--pay</code> for per-report payments or <code>--pay --prepaid</code> to buy and reuse a saved Starter Pass.</p>
+
   <h3>3. MCP over x402 (<code>@x402/mcp</code> Streamable HTTP)</h3>
 <pre># Connect any MCP client to https://txguard.aiutino-sfida.workers.dev/mcp
 # See runnable client: https://github.com/idioma/txguard/blob/main/examples/x402-mcp-client.mjs</pre>
