@@ -24,8 +24,8 @@ test("x402 discovery examples contain complete, valid calldata for preflight and
         const tx = example.tx || example;
         assert.match(tx.data, /^0x095ea7b3[0-9a-f]{128}$/i, path + " must advertise complete approve calldata");
         assert.equal(tx.data.slice(-64), "f".repeat(64));
-        assert.ok(hdr.length < 2500, path + " header " + hdr.length);
-        assert.ok(txt.length < 4000, path + " body " + txt.length);
+        assert.ok(hdr.length < 3500, path + " header " + hdr.length);
+        assert.ok(txt.length < 6000, path + " body " + txt.length);
         const free = await worker.fetch(new Request(ORIGIN + freePath, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(example) }), ENV, ctx);
         const freeBody = await free.text();
         assert.notEqual(free.status, 400, freePath + " rejected discovery example: " + freeBody.slice(0, 300));

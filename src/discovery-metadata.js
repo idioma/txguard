@@ -1,4 +1,4 @@
-// Discovery metadata for x402 Bazaar. Public 402 responses stay compact; v2 payments carry the full declaration to the facilitator.
+// Discovery metadata for x402 Bazaar. Public 402 responses stay below proxy header limits; v2 payments carry the full declaration to the facilitator.
 const SERVICE = "TxGuard";
 export const DISCOVERY = {
   "/v1/preflight": {
@@ -355,14 +355,15 @@ export function withCanonicalDiscovery(payload, R, prFactory, fallback) {
  }
 }
 
-// Add as much descriptive metadata as fits into the size-limited public 402 response.
+// CDP catalogs the public 402 response. Publish as much discovery metadata as fits while keeping
+// PAYMENT-REQUIRED below 3500 bytes: larger headers were previously truncated by 4096-byte proxies.
 export function enrichCompactDiscovery(R, pr2, body402) {
  const m = DISCOVERY[R.path];
  if (!m) return;
  const fits = () => {
    const json = JSON.stringify(pr2);
    const header = Math.ceil(new TextEncoder().encode(json).length / 3) * 4;
-   return header < 2490 && new TextEncoder().encode(JSON.stringify(body402)).length < 3980;
+   return header < 3490 && new TextEncoder().encode(JSON.stringify(body402)).length < 5990;
  };
  const attempt = (fn) => {
    const before = clone(pr2);
@@ -375,6 +376,8 @@ export function enrichCompactDiscovery(R, pr2, body402) {
    }
    return true;
  };
+ const complete = fullDiscovery(R, pr2);
+ if (attempt(() => { pr2.resource = complete.resource; pr2.extensions = complete.extensions; })) return;
  const bz = () => pr2.extensions.bazaar;
  const fullInput = fullDiscovery(R, pr2).extensions.bazaar.schema.properties.input.properties.body;
 
@@ -447,6 +450,22 @@ export function enrichCompactDiscovery(R, pr2, body402) {
    label: "Optional API key label.",
    existingKey: "Existing API key to top up."
  };
+ // Nested input fields let a buyer construct a valid request directly from the catalog.
+ for (const [k, p] of entries) {
+   if (p.type === "object" && p.properties && bodyProps()[k]) {
+     const nested = Object.fromEntries(Object.entries(p.properties).map(([n, v]) => [n, v && v.type ? { type: v.type } : {}]));
+     attempt(() => { bodyProps()[k].properties = nested; });
+   } else if (p.type === "array" && p.items && bodyProps()[k]) {
+     const it = clone(p.items);
+     if (it.properties) it.properties = Object.fromEntries(Object.entries(it.properties).map(([n, v]) => [n, v && v.type ? { type: v.type } : {}]));
+     delete it.description;
+     attempt(() => { bodyProps()[k].items = it; });
+   }
+   if (bodyProps()[k] && !bodyProps()[k].description && compactDescriptions[k]) {
+     attempt(() => { bodyProps()[k].description = compactDescriptions[k]; });
+   }
+ }
+
  // Some names have endpoint-specific meanings; use concise overrides only for compatible fields.
  for (const [k, p] of entries) {
    if (!p.description || !bodyProps()[k]) continue;

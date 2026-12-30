@@ -52,8 +52,8 @@ test("all paid endpoints publish consistent compact and full Bazaar discovery me
       const text = await r.text();
       const pr = JSON.parse(Buffer.from(hdr, "base64").toString());
       const body = JSON.parse(text);
-      assert.ok(hdr.length < 2500, R.path + " header " + hdr.length);
-      assert.ok(Buffer.byteLength(text) < 4000, R.path + " body " + Buffer.byteLength(text));
+      assert.ok(hdr.length < 3500, R.path + " header " + hdr.length);
+      assert.ok(Buffer.byteLength(text) < 6000, R.path + " body " + Buffer.byteLength(text));
       assert.deepEqual(body.paymentRequired, pr);
       assert.deepEqual(body.example_body, pr.extensions.bazaar.info.input.body);
       check(pr.extensions.bazaar.info, pr.extensions.bazaar.schema, R.path + " compact");

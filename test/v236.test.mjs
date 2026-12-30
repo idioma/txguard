@@ -36,7 +36,7 @@ function jsonResp(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
 }
 
-describe("v2.36.0: Slim HTTP 402 headers (<2.5KB) & bodies (<4KB) across all 13 paid endpoints", () => {
+describe("v2.36.0: Bounded HTTP 402 headers (<3.5KB) & bodies (<6KB) across all 13 paid endpoints", () => {
   const ALL_13 = [
     ["/v1/preflight", "10000"],
     ["/v1/token-verdict", "10000"],
@@ -53,13 +53,13 @@ describe("v2.36.0: Slim HTTP 402 headers (<2.5KB) & bodies (<4KB) across all 13 
     ["/v1/credit-pass", "1000000"],
   ];
   for (const [path, amt] of ALL_13) {
-    it(`${path} returns 402 with PAYMENT-REQUIRED < 2500B and JSON body < 4000B`, async () => {
+    it(`${path} returns 402 with PAYMENT-REQUIRED < 3500B and JSON body < 6000B`, async () => {
       const r = await worker.fetch(new Request(ORIGIN + path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), makeEnv(), ctx);
       assert.equal(r.status, 402);
       const hdr = r.headers.get("payment-required") || "";
       const txt = await r.text();
-      assert.ok(hdr.length > 100 && hdr.length < 2500, `${path} hdr=${hdr.length}B`);
-      assert.ok(txt.length > 100 && txt.length < 4000, `${path} body=${txt.length}B`);
+      assert.ok(hdr.length > 100 && hdr.length < 3500, `${path} hdr=${hdr.length}B`);
+      assert.ok(txt.length > 100 && txt.length < 6000, `${path} body=${txt.length}B`);
       const body = JSON.parse(txt);
       assert.equal(body.paymentRequired.accepts[0].amount, amt);
     });
@@ -234,7 +234,7 @@ describe("v2.36.0: Zero-credential packaging, SEP-1649 server card & JS SDK meth
     assert.ok(existsSync(new URL("../pyproject.toml", import.meta.url)));
     assert.ok(existsSync(new URL("../smithery.yaml", import.meta.url)));
     const card = JSON.parse(readFileSync(new URL("../public/.well-known/mcp/server-card.json", import.meta.url), "utf8"));
-    assert.equal(card.serverInfo.version, "2.49.1");
+    assert.equal(card.serverInfo.version, "2.50.0");
     assert.equal(card.tools.length, 22);
     for (const name of ["pump_check", "address_screen", "safe_swap"]) {
       assert.ok(card.tools.some((t) => t.name === name), "server-card has " + name);

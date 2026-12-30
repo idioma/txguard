@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.49.1";
+const VERSION = "2.50.0";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -3104,7 +3104,7 @@ function buildDeepReportTeaser(origin, kind, report, u) {
   }
   return teaser;
 }
-function attachUpgradeHint(origin, kind, report) {
+function attachUpgradeHint(origin, kind, report, input) {
   if (!report || typeof report !== "object" || report.upgrade) return report;
   const u = X402_UPGRADES[kind];
   if (!u) return report;
@@ -3136,9 +3136,55 @@ function attachUpgradeHint(origin, kind, report) {
       authHeader: "X-TxGuard-Key",
       note: "Pay once via x402; skip per-call EIP-3009 signing.",
     },
+    starterPass: {
+      endpoint: origin + "/v1/starter-pass",
+      mcpTool: "starter_pass",
+      priceUsdc: "0.10",
+      credits: STARTER_PASS_CREDITS,
+      ttlDays: 90,
+      body: {},
+      authHeader: "X-TxGuard-Key",
+      mcpArgument: "txguard_key",
+      note: "Lowest-cost prepaid option: one payment, then reuse the returned API key for subsequent reports. Fits the default spending limit of legacy x402-fetch v1.",
+    },
+    howToUpgrade: "POST upgrade.body to upgrade.endpoint with PAYMENT-SIGNATURE (x402 v2), X-PAYMENT (x402 v1), or X-TxGuard-Key. For MCP, call upgrade.mcpTool with upgrade.body as arguments plus the payment or credit key.",
     guideUrl: origin + "/x402-guide",
     quickstartUrl: origin + "/v1/x402-quickstart",
   };
+  try {
+    const target = Object.values(RES).find((R) => R.path === u.path);
+    if (target) {
+      report.upgrade.credits = creditCost(target);
+      report.upgrade.amountAtomic = String(target.price || PRICE);
+      if (input && typeof input === "object" && !Array.isArray(input)) {
+        const serialized = JSON.stringify(input);
+        // Bound response size; larger inputs can still be resubmitted unchanged.
+        if (serialized.length <= 4096) {
+          const copy = JSON.parse(serialized);
+          for (const k of ["x402_payment", "txguard_key", "apiKey", "existingKey"]) delete copy[k];
+          try {
+            target.validate(JSON.parse(JSON.stringify(copy)));
+            report.upgrade.body = copy;
+          } catch { report.upgrade.bodyCompatible = false; }
+        }
+      }
+    }
+    const economy = kind === "token-check" ? { R: RES.pumpCheck, mcpTool: "pump_check", description: "Faster, lower-cost token safety check: honeypot, liquidity and memecoin risk signals." }
+      : kind === "address-check" ? { R: RES.addressScreen, mcpTool: "address_screen", description: "Lower-cost screening for sanctions, phishing, drainers and known malicious addresses." } : null;
+    if (economy && input && typeof input === "object" && !Array.isArray(input)) {
+      const candidate = Object.fromEntries(Object.entries(input).filter(([k]) => ["chain", "chainId", "token", "tokenAddress", "mint", "address"].includes(k)));
+      if (kind === "token-check" && candidate.token === undefined) {
+        const t = candidate.tokenAddress || candidate.address || candidate.mint;
+        if (t !== undefined) candidate.token = t;
+      }
+      try {
+        economy.R.validate(JSON.parse(JSON.stringify(candidate)));
+        report.upgrade.lowerCostAlternative = { method: "POST", endpoint: origin + economy.R.path, mcpTool: economy.mcpTool, priceUsdc: (Number(economy.R.price) / 1e6).toFixed(3), credits: creditCost(economy.R), body: candidate, description: economy.description };
+      } catch {}
+    }
+  } catch {
+    // Upgrade details are optional; never fail a free or paid report because of them.
+  }
   return report;
 }
 // v2.40.0: optional strict policy escalation. Default policy keeps these WARN (zero false positives);
@@ -3164,7 +3210,7 @@ function applyStrictPolicyEscalation(b, report) {
 
 async function signReport(env, origin, kind, input, report) {
   attachRiskScore(report);
-  attachUpgradeHint(origin, kind, report);
+  attachUpgradeHint(origin, kind, report, input);
   try { report.verdictHash = "sha256:" + (await sha256hex(canon({ version: VERSION, kind, chain: report.chain ?? null, verdict: report.verdict, score: report.riskScore ?? null, reasonCodes: report.reasonCodes || [] }))).slice(2); } catch {}
   if (!env.TXGUARD_SIGNER_KEY) return report;
   try {
@@ -5298,7 +5344,7 @@ function bazaarSchema(body) {
     input: { type: "object", required: ["type", "method"], properties: { type: { const: "http" }, method: { enum: ["POST"] }, bodyType: { enum: ["json"] }, body } },
     output: { type: "object" } } };
 }
-// x402 Bazaar discovery metadata (slimmed in v2.36.0 so 402 bodies stay <4KB and PAYMENT-REQUIRED headers <2.5KB).
+// x402 Bazaar discovery metadata. Since v2.50.0 public 402 responses carry richer declarations (bounded to <6KB body, <3.5KB PAYMENT-REQUIRED header to stay below 4096-byte proxy limits).
 function bazaarAccept(a, R) {
   return { ...a, discoverable: true, outputSchema: { ...a.outputSchema,
     input: { ...a.outputSchema.input, schema: { type: "object", properties: { method: { const: "POST" }, bodyFields: { type: "object" } } } },
@@ -5330,6 +5376,7 @@ function paymentRequired(env, origin, err, R = RES.preflight) {
   const body402 = { x402Version: 1, error: err, accepts: [bazaarAccept(reqs(env, origin, 1, R), R)], price: R.priceLabel || "0.01 USDC on Base", free: R.free, facilitator: FACILITATOR, x402Guide: origin + "/x402", pricingCatalog: origin + "/v1/pricing", docs: origin + "/docs", sdk: { js: origin + "/sdk/txguard.mjs", python: origin + "/sdk/txguard.py" }, guarantee: "Charged only after result; failures not charged.", example_body: ex };
   if (R === RES.preflight) body402.agentToolsVerify = "atc_LcvQGJ9X0K_R9PyD-nqPbCX-w0xbK_Tv";
   if (R === RES.creditPass) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 12 credits).";
+  if (!R.noCredits) body402.prepaid = { starterPass: origin + "/v1/starter-pass", price: "0.10 USDC", credits: STARTER_PASS_CREDITS, authHeader: "X-TxGuard-Key", thisReportCredits: creditCost(R) };
   body402.paymentRequired = pr2; // v2.22.0: full x402 v2 PaymentRequired mirrored in the JSON body
   enrichCompactDiscovery(R, pr2, body402);
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", "PAYMENT-REQUIRED": b64(pr2), ...CORS } });
