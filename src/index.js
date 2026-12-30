@@ -8,7 +8,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.0";
+const VERSION = "2.52.1";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -4542,7 +4542,166 @@ function normWalletAudit(b) {
   return { address: lc(address), chains, tokens, spenders, nftCollections };
 }
 
-async function auditWalletOnChain(chain, address, extraTokens, extraSpenders, nftCollections) {
+// Wallet audits must reserve Cloudflare subrequests for payment settlement.
+// Never fall back to one HTTP request per token/allowance pair.
+const WALLET_MC3 = "0xca11bde05977b3631167028862be2a173976ca11";
+const WALLET_MC3_ABI = parseAbi([
+  "function aggregate3((address target, bool allowFailure, bytes callData)[] calls) returns ((bool success, bytes returnData)[] returnData)",
+]);
+function walletTake(budget, n = 1) {
+  if (budget.used + n > budget.max) throw new ServiceUnavailable("Wallet audit RPC request budget exhausted. Try fewer chains or retry later; no payment was settled.");
+  budget.used += n;
+}
+function walletResultsComplete(calls, results) {
+  if (!Array.isArray(results) || results.length !== calls.length) return false;
+  for (let i = 0; i < calls.length; i++) {
+    const v = results[i];
+    if (calls[i][2] === "optional") continue;
+    if (typeof v !== "string" || !v.startsWith("0x")) return false;
+    if ((calls[i][0] === "eth_getBalance" || calls[i][0] === "eth_getTransactionCount") && !/^0x[0-9a-fA-F]+$/.test(v)) return false;
+  }
+  return true;
+}
+async function walletJsonBatch(chain, calls, budget, limit = 2, offset = 0) {
+  let all = preferredRpcs(chain, "batch");
+  if (chain === "base" && calls.length > 0 && calls.every(c => c[0] === "eth_getCode")) {
+    all = [...new Set(["https://base.gateway.tenderly.co", "https://base.meowrpc.com", ...all])];
+  }
+  const urls = [...all.slice(offset), ...all.slice(0, offset)].slice(0, chain === "base" && calls.every(c => c[0] === "eth_getCode") ? Math.max(limit, 4) : limit);
+  const reqs = calls.map(([method, params]) => ({ method, params }));
+  const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
+  let partial = null;
+  for (const u of urls) {
+    walletTake(budget);
+    try {
+      const out = await rpcBatchOnce(u, reqs, body);
+      if (walletResultsComplete(calls, out)) { rememberRpc(chain, "batch", u, orderedRpcs(chain)); return out; }
+      if (Array.isArray(out)) partial = partial ? partial.map((v, i) => v ?? out[i] ?? null) : out;
+    } catch (e) {
+      console.log(JSON.stringify({ evt: "wallet_audit_rpc", chain, provider: new URL(u).host, error: String(e.message || e).slice(0, 160) }));
+    }
+  }
+  return partial;
+}
+async function walletMulticall(chain, calls, budget) {
+  const all = preferredRpcs(chain, "read");
+  // Prefer a different provider from the first two batch attempts when possible.
+  const urls = [...all.slice(2), ...all.slice(0, 2)].slice(0, 2);
+  const hasWallet = calls[0]?.[0] === "eth_getCode" && calls[1]?.[0] === "eth_getBalance" && calls[2]?.[0] === "eth_getTransactionCount";
+  const grouped = [], indices = [];
+  calls.forEach(([method, params], i) => {
+    if (method === "eth_call") {
+      grouped.push({ target: params[0].to, allowFailure: true, callData: params[0].data });
+      indices.push(i);
+    } else if (hasWallet && i === 1) {
+      grouped.push({ target: WALLET_MC3, allowFailure: true, callData: "0x4d2301cc" + String(params[0]).slice(2).padStart(64, "0") });
+      indices.push(i);
+    }
+  });
+  let data;
+  try {
+    data = encodeFunctionData({ abi: WALLET_MC3_ABI, functionName: "aggregate3", args: [grouped.map(c => ({ ...c, target: c.target.toLowerCase() }))] });
+  } catch { return null; }
+  for (const u of urls) {
+    walletTake(budget, hasWallet ? 3 : 1);
+    try {
+      const tasks = [rpcOnce(u, "eth_call", [{ to: WALLET_MC3, data }, "latest"], RPC_TIMEOUT_MS)];
+      if (hasWallet) {
+        tasks.push(rpcOnce(u, "eth_getCode", calls[0][1], RPC_TIMEOUT_MS));
+        tasks.push(rpcOnce(u, "eth_getTransactionCount", calls[2][1], RPC_TIMEOUT_MS));
+      }
+      const [encoded, code, nonce] = await Promise.all(tasks);
+      const [decoded] = decodeAbiParameters([{ type: "tuple[]", components: [{ name: "success", type: "bool" }, { name: "returnData", type: "bytes" }] }], encoded);
+      if (decoded.length !== grouped.length) throw new Error("Multicall result length mismatch");
+      const result = new Array(calls.length).fill(null);
+      decoded.forEach((d, j) => { result[indices[j]] = d.success ? d.returnData : "0x"; });
+      if (hasWallet) {
+        result[0] = code; result[2] = nonce;
+        const native = decoded[indices.indexOf(1)];
+        result[1] = native?.success && native.returnData !== "0x" ? "0x" + BigInt(native.returnData).toString(16) : null;
+      }
+      if (walletResultsComplete(calls, result)) return result;
+    } catch (e) {
+      console.log(JSON.stringify({ evt: "wallet_audit_multicall", chain, provider: new URL(u).host, error: String(e.message || e).slice(0, 160) }));
+    }
+  }
+  return null;
+}
+const walletRecentProvider = new Map();
+// A compact three-item batch avoids providers' limits on large JSON-RPC batches.
+async function walletCompactBatch(chain, calls, budget) {
+  if (!(calls[0]?.[0] === "eth_getCode" && calls[1]?.[0] === "eth_getBalance" && calls[2]?.[0] === "eth_getTransactionCount")) return null;
+  const grouped = [], indices = [];
+  calls.forEach(([method, params], i) => {
+    if (method === "eth_call") {
+      grouped.push({ target: params[0].to.toLowerCase(), allowFailure: true, callData: params[0].data });
+      indices.push(i);
+    } else if (i === 1) {
+      grouped.push({ target: WALLET_MC3, allowFailure: true, callData: "0x4d2301cc" + String(params[0]).slice(2).padStart(64, "0") });
+      indices.push(i);
+    }
+  });
+  let data;
+  try { data = encodeFunctionData({ abi: WALLET_MC3_ABI, functionName: "aggregate3", args: [grouped] }); }
+  catch { return null; }
+  const reqs = [
+    { method: "eth_getCode", params: calls[0][1] },
+    { method: "eth_getTransactionCount", params: calls[2][1] },
+    { method: "eth_call", params: [{ to: WALLET_MC3, data }, "latest"] },
+  ];
+  const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
+  const preferred = preferredRpcs(chain, "batch");
+  // Several public Base providers rate-limit Cloudflare Workers. Start with the
+  // providers observed to answer compact wallet-audit requests from the live Worker.
+  let candidates = preferred;
+  if (chain === "base") {
+    const baseFirst = ["https://base.gateway.tenderly.co", "https://base.meowrpc.com", ...preferred];
+    const recent = walletRecentProvider.get(chain);
+    const all = [...new Set([recent, ...baseFirst])].filter(Boolean);
+    const now = Date.now();
+    candidates = [
+      ...all.filter(u => (RPC_COOLDOWN.get(u) || 0) <= now),
+      ...all.filter(u => (RPC_COOLDOWN.get(u) || 0) > now),
+    ];
+  }
+  const urls = [...new Set(candidates)].filter(Boolean).slice(0, 3);
+  for (const u of urls) {
+    walletTake(budget);
+    try {
+      const [code, nonce, encoded] = await rpcBatchOnce(u, reqs, body);
+      if (typeof code !== "string" || typeof nonce !== "string" || typeof encoded !== "string") throw new Error("compact batch incomplete");
+      const [decoded] = decodeAbiParameters([{ type: "tuple[]", components: [{ name: "success", type: "bool" }, { name: "returnData", type: "bytes" }] }], encoded);
+      if (decoded.length !== grouped.length) throw new Error("Multicall result length mismatch");
+      const result = new Array(calls.length).fill(null);
+      decoded.forEach((d, j) => { result[indices[j]] = d.success ? d.returnData : "0x"; });
+      result[0] = code; result[2] = nonce;
+      const native = decoded[indices.indexOf(1)];
+      result[1] = native?.success && native.returnData !== "0x" ? "0x" + BigInt(native.returnData).toString(16) : null;
+      if (walletResultsComplete(calls, result)) {
+        if (chain === "base") walletRecentProvider.set(chain, u);
+        return result;
+      }
+    } catch (e) {
+      console.log(JSON.stringify({ evt: "wallet_audit_compact", chain, provider: new URL(u).host, error: String(e.message || e).slice(0, 160) }));
+    }
+  }
+  return null;
+}
+
+async function readWalletRpc(chain, calls, budget) {
+  const compact = await walletCompactBatch(chain, calls, budget);
+  if (walletResultsComplete(calls, compact)) return compact;
+  let results = await walletJsonBatch(chain, calls, budget, 2, 0);
+  if (walletResultsComplete(calls, results)) return results;
+  const fallback = await walletMulticall(chain, calls, budget);
+  if (walletResultsComplete(calls, fallback)) return fallback;
+  const merged = calls.map((_, i) => results?.[i] ?? fallback?.[i] ?? null);
+  if (walletResultsComplete(calls, merged)) return merged;
+  console.log(JSON.stringify({ evt: "wallet_audit_incomplete", chain, missing: merged.filter(v => v === null).length, total: calls.length, requests: budget.used }));
+  throw new ServiceUnavailable("Wallet audit could not read complete on-chain data on " + chain + ". Retry later; no payment was settled.");
+}
+
+async function auditWalletOnChain(chain, address, extraTokens, extraSpenders, nftCollections, budget = { used: 0, max: 30 }) {
   const cfg = CHAINS[chain];
   const padOwner = lc(address).slice(2).padStart(64, "0");
   const tokenMap = new Map();
@@ -4576,16 +4735,18 @@ async function auditWalletOnChain(chain, address, extraTokens, extraSpenders, nf
     }
   }
 
-  const [batchRes, usdRes, goplusRes] = await Promise.all([
-    rpcBatch(chain, rpcCalls.map(([method, params]) => ({ method, params }))).catch(() => null),
+  // User-supplied contracts may not implement ERC-20 or ERC-721.
+  const customTargets = new Set([...extraTokens, ...nftCollections].map(lc));
+  for (const token of WALLET_AUDIT_TOKENS[chain] || []) customTargets.delete(lc(token.address));
+  for (let i = balStart; i < rpcCalls.length; i++) {
+    if (customTargets.has(lc(rpcCalls[i][1][0].to))) rpcCalls[i][2] = "optional";
+  }
+
+  const [results, usdRes, goplusRes] = await Promise.all([
+    readWalletRpc(chain, rpcCalls, budget),
     fetchUsdPrices(chain, tokenList.map((t) => t.address)),
     fetchGoPlusAddressSecurity(cfg.id, address),
   ]);
-
-  let results = Array.isArray(batchRes) ? batchRes : null;
-  if (!results) {
-    results = await Promise.all(rpcCalls.map(([m, p]) => rpc(chain, m, p).catch(() => null)));
-  }
 
   const code = typeof results[0] === "string" ? results[0] : "0x";
   const nativeBalWei = typeof results[1] === "string" && /^0x[0-9a-fA-F]+$/.test(results[1]) ? BigInt(results[1]) : 0n;
@@ -4647,8 +4808,10 @@ async function auditWalletOnChain(chain, address, extraTokens, extraSpenders, nf
   const spenderCodeMap = new Map();
   if (unknownSpenders.size > 0) {
     const spArr = [...unknownSpenders];
-    const codes = await Promise.all(spArr.map((s) => rpc(chain, "eth_getCode", [s, "latest"]).catch(() => "0x")));
-    spArr.forEach((s, i) => spenderCodeMap.set(s, typeof codes[i] === "string" ? codes[i] : "0x"));
+    const calls = spArr.map((s) => ["eth_getCode", [s, "latest"]]);
+    const codes = await walletJsonBatch(chain, calls, budget, 2, 0);
+    if (!walletResultsComplete(calls, codes)) throw new ServiceUnavailable("Wallet audit could not read approval spender contracts on " + chain + ". Retry later; no payment was settled.");
+    spArr.forEach((s, i) => spenderCodeMap.set(s, codes[i]));
   }
 
   const activeApprovals = [];
@@ -4758,7 +4921,8 @@ async function auditWalletOnChain(chain, address, extraTokens, extraSpenders, nf
 
 async function walletAudit(b) {
   const { address, chains, tokens, spenders, nftCollections } = normWalletAudit(b);
-  const perChain = await Promise.all(chains.map((c) => auditWalletOnChain(c, address, tokens, spenders, nftCollections)));
+  const budget = { used: 0, max: 30 };
+  const perChain = await Promise.all(chains.map((c) => auditWalletOnChain(c, address, tokens, spenders, nftCollections, budget)));
   const reasonCodes = [...new Set(perChain.flatMap((c) => c.reasonCodes))];
   const reasons = perChain.flatMap((c) => c.reasons);
   const remediationActions = perChain.flatMap((c) => c.remediationActions).sort((a, z) => a.priority - z.priority);

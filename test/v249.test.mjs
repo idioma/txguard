@@ -104,7 +104,7 @@ test("v2.49.0 v2 payment without echoed bazaar extension gets the server declara
 
 test("v2.49.0 /health reports facilitator order", async () => {
   const h = await (await worker.fetch(new Request(ORIGIN + "/health"), ENV)).json();
-  assert.equal(h.version, "2.52.0");
+  assert.equal(h.version, "2.52.1");
   assert.deepEqual(h.facilitators.order, ["cdp", "payai"]);
   const h2 = await (await worker.fetch(new Request(ORIGIN + "/health"), { ...ENV, CDP_ENABLED: "0" })).json();
   assert.deepEqual(h2.facilitators.order, ["payai"]);
