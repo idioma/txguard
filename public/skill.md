@@ -163,7 +163,7 @@ After `message/send` / `SendMessage`, call `tasks/get` or `GetTask` with `{"id":
 **MCP (POST /mcp, official @x402/mcp transport)** for the 8 paid tools (tx_preflight, token_verdict, batch_token_verdict, address_report, typed_data_report, guard_report, batch_guard_report, x402_report):
 
 1. Unpaid tools/call -> isError: true, structuredContent and content[0].text carry the x402 v2 PaymentRequired (x402Version: 2, accepts[]), plus _meta["x402/payment-required"].
-2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the PayAI facilitator only after the report is produced.
+2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the Coinbase Developer Platform (CDP) facilitator (primary), with PayAI as fallback, only after the report is produced.
 3. Success -> report in structuredContent and _meta["x402/payment-response"] = { success, transaction, network, payer }. Invalid payment or failed settlement -> isError: true with a fresh PaymentRequired and the reason; nothing is charged.
 
 **A2A (POST /a2a, A2A x402 Payments Extension v0.1)**:

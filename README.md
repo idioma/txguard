@@ -11,6 +11,8 @@ Agents now hold wallets and sign calldata they did not write: from dApps, aggreg
 
 Chains: Base, Ethereum, Arbitrum, Optimism, Polygon, BNB Chain, Avalanche, Gnosis, Linea, Unichain (transaction + token checks) and Solana (transaction preflight + v0 ALT warning + token checks). No account, no API key.
 
+**Guide:** [Pre-sign checks for AI agent wallets with TxGuard and SwapRail](docs/pre-sign-checks.md).
+
 **Solana token check** (`{"chain":"solana","token":"<mint>"}` on /v1/token-check or /v1/token-verdict): mint and freeze authority, Token-2022 extensions (permanent delegate, transfer hook, transfer fee and its authority, non-transferable, default-frozen accounts, pausable), plus a Jupiter buy (SOL -> token) and sell-back quote to measure round-trip loss and exit liquidity. Quote-based on Solana; nothing is signed.
 
 ## Paid reports from desktop MCP clients and SDKs (v2.48.0)
@@ -152,7 +154,7 @@ Hosted at https://txguard.aiutino-sfida.workers.dev
 | `POST /v1/address-screen` | **0.005 USDC** (or 1 credit) fast-path sanctions, phishing, drainer, mixer & protocol counterparty screen (12 EVM chains & Solana) |
 | `POST /v1/safe-swap` | **0.015 USDC** (or 2 credits + 0.15% SwapRail fee) atomic tokenOut honeypot screen + SwapRail best-price calldata + `eth_simulateV1` preflight (omits `unsignedTx` on `BLOCK`) |
 | `POST /v1/wallet-audit` | **0.05 USDC** (or 5 credits) multi-chain EVM wallet hygiene & exposure audit: EIP-7702 delegation, native & ERC-20 USD exposure, active/unlimited token & NFT approvals, GoPlus address risk signals, and ready-to-sign revoke calldata (`approve(0)` / `setApprovalForAll(false)`), EIP-191 signed. |
-| `POST /v1/credit-pass ($1.00 = 150 credits; legacy `x402-fetch` v1: pass `BigInt(1_000_000)` as 3rd arg `maxValue`) or `POST /v1/starter-pass` ($0.10 = 12 credits, works with default `x402-fetch` v1)` | **1.00 USDC** (x402, Base) Prepaid Credit Pass API key (`txg_...`) loaded with **150 credits** (90-day TTL, 33% bulk discount). Pass `X-TxGuard-Key: txg_...` or `Authorization: Bearer txg_...` on any paid `/v1/*` endpoint for zero per-call x402 signing latency. Free balance check: `GET /v1/credit-balance`. |
+| `POST /v1/credit-pass` ($1.00 = 150 credits; legacy `x402-fetch` v1: pass `BigInt(1_000_000)` as 3rd arg `maxValue`) or `POST /v1/starter-pass` ($0.10 = 12 credits, works with default `x402-fetch` v1) | **1.00 USDC** (x402, Base) Prepaid Credit Pass API key (`txg_...`) loaded with **150 credits** (90-day TTL, 33% bulk discount). Pass `X-TxGuard-Key: txg_...` or `Authorization: Bearer txg_...` on any paid `/v1/*` endpoint for zero per-call x402 signing latency. Free balance check: `GET /v1/credit-balance`. |
 | `POST /v1/x402-report` | **0.01 USDC** (x402, Base) paid x402 merchant forensic report: audits a merchant `PaymentRequired` challenge (provided as `paymentRequired` / `challenge` / `accepts` / base64 `paymentRequiredHeader`, or captured live from an SSRF-protected HTTPS `url`): on-chain `payTo` inspection (EOA/contract/proxy, balance, txCount), official USDC asset verification, Bazaar discovery compliance, optional EIP-3009 authorization check, EIP-191 receipt. MCP `x402_report`, A2A `x402_report`. Free `/v1/x402-check` advertises it via `upgrade` + `X-TxGuard-Upgrade-x402` |
 | `POST /v1/x402-check` | **free**, signed check of an x402 payment authorization (EIP-3009 or Permit2) against the expected quote (recipient, amount, asset, network, window, nonce, signature) |
 | `POST /v1/typed-data-check` | **free**, EIP-712 Signature Firewall (Permit, Permit2, PermitBatch, Seaport, EIP-3009, Gnosis Safe `SafeTx`, ERC-7683 intents, Hyperliquid, Polymarket) |
@@ -390,7 +392,7 @@ const safeFetch = guardX402Fetch(fetchWithPayment, { txguardPaidFetch: fetchWith
 **MCP (POST /mcp, official @x402/mcp transport)** for the 8 paid tools (tx_preflight, token_verdict, batch_token_verdict, address_report, typed_data_report, guard_report, batch_guard_report, x402_report):
 
 1. Unpaid tools/call -> isError: true, structuredContent and content[0].text carry the x402 v2 PaymentRequired (x402Version: 2, accepts[]), plus _meta["x402/payment-required"].
-2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the PayAI facilitator only after the report is produced.
+2. Retry with params._meta["x402/payment"] = signed x402 PaymentPayload (object or base64 string), or arguments.x402_payment (object, JSON string or base64). TxGuard verifies and settles through the Coinbase Developer Platform (CDP) facilitator (primary), with PayAI as fallback, only after the report is produced.
 3. Success -> report in structuredContent and _meta["x402/payment-response"] = { success, transaction, network, payer }. Invalid payment or failed settlement -> isError: true with a fresh PaymentRequired and the reason; nothing is charged.
 
 **A2A (POST /a2a, A2A x402 Payments Extension v0.1)**:
