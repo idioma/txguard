@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.5";
+const VERSION = "2.52.6";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -61,7 +61,7 @@ const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b
 const MAXISH = 2n ** 128n;
 const PRICE = "10000"; // 0.01 USDC (6 decimals)
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-// v2.52.5: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
+// v2.52.6: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
 const FACILITATOR = "https://api.cdp.coinbase.com/platform/v2/x402";
 const FACILITATOR_FALLBACK = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
@@ -125,7 +125,7 @@ const MAX_RPC_HEDGES = 1;
 // Keep up to MAX_RPC_PARALLEL attempts in flight: when one attempt fails (e.g. a fast 429) while another is still
 // pending (publicnode can take ~3 s to answer HTTP 429), start the next endpoint immediately instead of waiting for it.
 const MAX_RPC_PARALLEL = 2;
-const HEDGE_MS = 500, SIM_HEDGE_MS = 600, RPC_TIMEOUT_MS = 5000;
+const HEDGE_MS = 180, SIM_HEDGE_MS = 200, RPC_TIMEOUT_MS = 5000;
 // Some public RPCs take ~2.5-3 s to answer HTTP 429. While another endpoint is still untried, give up on a slow
 // attempt after RPC_ATTEMPT_TIMEOUT_MS and fail over; the last endpoint keeps the full RPC_TIMEOUT_MS.
 const RPC_ATTEMPT_TIMEOUT_MS = 1500;
@@ -155,7 +155,7 @@ async function rpc(chain, method, params) {
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
-      // v2.52.5: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
+      // v2.52.6: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
       if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, hedgeMs); }
@@ -1284,7 +1284,7 @@ async function rpcBatchOnce(u, reqs, body, timeoutMs = RPC_TIMEOUT_MS) {
   for (const it of j) if (it && typeof it.id === "number" && it.error === undefined) out[it.id] = it.result ?? null;
   return out;
 }
-// v2.52.5: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
+// v2.52.6: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
 // endpoint and then falling back to one HTTP request per call (each hedged) exceeded the Workers subrequest limit.
 // Batches are tried on at most MAX_BATCH_ENDPOINTS endpoints; callers then use rpcBatchOrSingles.
 const MAX_BATCH_ENDPOINTS = 2;
@@ -1657,7 +1657,7 @@ function applyTokenRisk(out, risk, bump) {
 }
 
 
-// ---------- v2.52.5: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
+// ---------- v2.52.6: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
 // Successful token checks are cached briefly in the Workers Cache API (shared across isolates in the same colo),
 // so repeated checks of the same token do not repeat the upstream RPC fan-out.
 const TOKEN_CHECK_CACHE_TTL_S = 120;
