@@ -5150,6 +5150,7 @@ async function pumpCheck(b, env = null) {
   let marketTelemetry = null;
   let contractSecurity = null;
   const flags = {};
+  let chainDataAvailable = false;
 
   if (chain === "solana") {
     const known = SOL_KNOWN[token] || null;
@@ -5160,6 +5161,7 @@ async function pumpCheck(b, env = null) {
     marketTelemetry = mktRes.status === "fulfilled" ? mktRes.value : null;
     const acc = accRes.status === "fulfilled" ? accRes.value : null;
     const v = acc?.value;
+    chainDataAvailable = Boolean(acc);
     if (acc && !v) {
       bump(2, "NOT_A_CONTRACT", "no account exists at this Solana mint address");
     } else if (v && v.owner !== SPL_PROG && v.owner !== T22_PROG) {
@@ -5198,6 +5200,7 @@ async function pumpCheck(b, env = null) {
     marketTelemetry = mktRes.status === "fulfilled" ? mktRes.value : null;
     contractSecurity = gpRes.status === "fulfilled" ? gpRes.value : null;
     const code = codeRes.status === "fulfilled" ? codeRes.value : null;
+    chainDataAvailable = typeof code === "string";
     if (typeof code === "string") {
       if (code === "0x") {
         bump(2, "NOT_A_CONTRACT", "no contract bytecode deployed at " + token + " on " + chain);
@@ -5232,7 +5235,13 @@ async function pumpCheck(b, env = null) {
     const lv = s.level === "BLOCK" ? 2 : s.level === "WARN" ? 1 : 0;
     bump(lv, s.code, s.message.replace(/^(BLOCK|WARN|INFO):\s*/, ""));
   }
-  if (!reasons.some((r) => !r.startsWith("INFO:"))) bump(0, "PUMP_CHECK_CLEAN", "no honeypot, high-tax, or critical liquidity rug signals detected");
+  const coverage = chain === "solana"
+    ? { onChain: chainDataAvailable, market: Boolean(marketTelemetry) }
+    : { onChain: chainDataAvailable, contractSecurity: Boolean(contractSecurity), market: Boolean(marketTelemetry) };
+  const missingData = Object.keys(coverage).filter((k) => !coverage[k]);
+  if (!reasons.some((r) => !r.startsWith("INFO:"))) bump(0, "PUMP_CHECK_CLEAN", missingData.length
+    ? "no honeypot, high-tax, or critical liquidity rug signals detected in the available data; some checks were unavailable"
+    : "no honeypot, high-tax, or critical liquidity rug signals detected");
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   const pumpVerdict = verdict === "BLOCK" ? "AVOID" : verdict === "WARN" ? "CAUTION" : "SAFE";
   const riskScore = verdict === "BLOCK" ? 90 : verdict === "WARN" ? 45 : 8;
@@ -5259,6 +5268,7 @@ async function pumpCheck(b, env = null) {
     flags,
     marketTelemetry,
     contractSecurity,
+    dataCoverage: { complete: missingData.length === 0, checked: coverage, unavailable: missingData, ...(missingData.length ? { note: "Missing data is not evidence of safety. Retry or request a full token verdict before relying on this result." } : {}) },
     elapsedMs: Date.now() - t0,
     service: "TxGuard " + VERSION,
   };
@@ -5338,6 +5348,22 @@ async function addressScreen(b, env = null) {
     if (!reasons.length) bump(0, "ADDRESS_SCREEN_CLEAN", "no sanctions, phishing, drainer, or mixer flags detected");
   }
 
+  const screenCoverage = chain === "solana"
+    ? { reputation: false }
+    : { reputation: Boolean(goplusSecurity), onChain: isContract !== null };
+  const screenMissing = Object.keys(screenCoverage).filter((k) => !screenCoverage[k]);
+  if (screenMissing.length) {
+    const cleanIndex = codes.indexOf("ADDRESS_SCREEN_CLEAN");
+    if (cleanIndex >= 0) {
+      const ri = reasons.indexOf(chain === "solana"
+        ? "INFO: no sanctions or drainer flags found for Solana address"
+        : "INFO: no sanctions, phishing, drainer, or mixer flags detected");
+      if (ri >= 0) reasons[ri] = chain === "solana"
+        ? "INFO: no local risk flags found; external sanctions and drainer screening is not available for Solana"
+        : "INFO: no local risk flags found; some screening data was unavailable";
+    }
+  }
+
   const f = goplusSecurity?.flags || {};
   const sanctioned = !!f.sanctioned;
   const phishing = !!f.phishing_activities;
@@ -5371,6 +5397,7 @@ async function addressScreen(b, env = null) {
     mixer,
     malicious,
     goplusSecurity,
+    dataCoverage: { complete: screenMissing.length === 0, checked: screenCoverage, unavailable: screenMissing, ...(screenMissing.length ? { note: "Missing data is not evidence of safety. A false risk flag only means that no flag was returned by the available checks." } : {}) },
     elapsedMs: Date.now() - t0,
     service: "TxGuard " + VERSION,
   };
@@ -5659,6 +5686,29 @@ function payStr(v) {
   if (typeof v === "object") { try { return JSON.stringify(v); } catch { return null; } }
   return String(v);
 }
+function attachRepeatUsage(origin, R, rep, body) {
+  if (!rep || typeof rep !== "object" || R.noCredits) return rep;
+  const tokens = ["/v1/pump-check", "/v1/token-verdict", "/v1/batch-token-verdict"].includes(R.path);
+  const transactions = ["/v1/preflight", "/v1/guard-report", "/v1/batch-guard-report", "/v1/safe-swap", "/v1/typed-data-report", "/v1/x402-report"].includes(R.path);
+  const tokenBatch = { method: "POST", url: origin + "/v1/batch-token-verdict", priceUsdc: "0.03", credits: 3, body: { items: "1–5 { chain, token } objects" }, description: "Full buy/sell reports for up to 5 tokens in one payment." };
+  const txBatch = { method: "POST", url: origin + "/v1/batch-guard-report", priceUsdc: "0.03", credits: 3, body: { chain: "chain name", txs: "1–5 unsigned transactions" }, description: "Policy and simulation reports for up to 5 transactions in one payment." };
+  const batch = tokens ? [tokenBatch] : transactions ? [txBatch] : ["/v1/batch-guard-report", "/v1/batch-token-verdict"].map(p => p === "/v1/batch-guard-report" ? txBatch : tokenBatch);
+  const hint = {
+    description: "Optional: for repeated reports, prepay credits and avoid a separate x402 payment for each call.",
+    starterPass: { method: "POST", url: origin + "/v1/starter-pass", priceUsdc: "0.10", credits: STARTER_PASS_CREDITS, ttlDays: 90 },
+    creditPass: { method: "POST", url: origin + "/v1/credit-pass", priceUsdc: "1.00", credits: CREDIT_PASS_CREDITS, ttlDays: 90 },
+    creditHeader: "X-TxGuard-Key",
+    batch
+  };
+  if (R.path === "/v1/pump-check" && rep.token) {
+    hint.deeperReport = { method: "POST", url: origin + "/v1/token-verdict", priceUsdc: "0.01", credits: 1, body: { chain: rep.chain, token: rep.token }, description: "Simulates buying and selling this token." };
+  } else if (R.path === "/v1/address-screen" && rep.address) {
+    hint.deeperReport = { method: "POST", url: origin + "/v1/address-report", priceUsdc: "0.01", credits: 1, body: { chain: rep.chain, address: rep.address }, description: "Full proxy, contract and governance report for this address." };
+  }
+  rep.repeatUsage = hint;
+  return rep;
+}
+
 async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null, explicitCreditKey = null, ctx = null) {
   let origPayload, diagV, diagRq;
   const diag = (stage, extra = {}) => {
@@ -5681,6 +5731,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
     R.validate(body);
     let rep;
     try { rep = await R.run(body, env); } catch (e) { return J({ error: String(e.message || e), charged: false, note: "The check failed, so no credits were deducted." }, e instanceof Bad ? 400 : 500); }
+    attachRepeatUsage(origin, R, rep, body);
     await signReport(env, origin, R.kind, body, rep);
     rec.credits -= cost;
     rec.totalSpent = (rec.totalSpent || 0) + cost;
@@ -5709,6 +5760,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   const ver = verEarly;
   let rep;
   try { rep = await R.run(body, env); } catch (e) { diag("compute", { reason: e instanceof Bad ? "invalid_input_after_verify" : "compute_failed", detail: String(e?.message || e) }); if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
+  attachRepeatUsage(origin, R, rep, body);
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
   const st = await fac(env, "settle", v, payload, rq, verifiedBy);
   if (st._extResponses || st._tried) console.log(JSON.stringify({ evt: "x402_settle", path: R.path, facilitator: facilitatorName(st._facilitator), success: !!st.success, bazaar: st._extResponses?.bazaar || null, tried: st._tried || null }));
@@ -5759,6 +5811,7 @@ function openapi(origin) {
       reasonCodes: { type: "array", items: { type: "string" } },
       simulation: { type: "object", description: "Full live state simulation, asset diffs, approvals, and sell-back honeypot telemetry" },
       billing: { type: "object", description: "x402 settlement receipt" },
+      repeatUsage: { type: "object", description: "Optional prepaid credit passes and batch endpoints for subsequent reports." },
       attestation: { type: "object", description: "EIP-191 signed receipt" }
     },
     required: ["verdict", "riskScore", "riskLevel", "recommendedAction", "attestation"]
