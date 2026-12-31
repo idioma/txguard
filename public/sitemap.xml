@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://txguard.app/</loc></url>
+  <url><loc>https://txguard.app/docs</loc></url>
+  <url><loc>https://txguard.app/x402-guide</loc></url>
+  <url><loc>https://txguard.app/llms.txt</loc></url>
+  <url><loc>https://txguard.app/openapi.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/402index-verify.txt</loc></url>
+  <url><loc>https://txguard.app/.well-known/a2a-marketplace-claim.txt</loc></url>
+  <url><loc>https://txguard.app/.well-known/agent-card.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/agent-registration.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/agent.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/ai-catalog.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/apis.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/mcp-registry-auth</loc></url>
+  <url><loc>https://txguard.app/.well-known/mcp.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/mcp/server-card.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/x402</loc></url>
+  <url><loc>https://txguard.app/.well-known/x402-service.json</loc></url>
+  <url><loc>https://txguard.app/.well-known/x402-trust.txt</loc></url>
+  <url><loc>https://txguard.app/.well-known/x402.json</loc></url>
+</urlset>

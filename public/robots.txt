@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://txguard.app/sitemap.xml

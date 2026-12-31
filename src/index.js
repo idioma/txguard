@@ -1,3 +1,4 @@
+import { crawlerDocument } from "./crawler.js";
 import { domainVerification } from "./domain-verification.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress, decodeFunctionData, decodeAbiParameters, toFunctionSelector } from "viem";
@@ -6647,6 +6648,7 @@ export default {
     const url = new URL(req.url); const origin = url.origin; const p = url.pathname;
     const verification = domainVerification(req); if (verification) return verification;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    const crawler = crawlerDocument(req, CORS); if (crawler) return crawler;
     try {
       if (p === "/mcp" && req.method === "POST") { recordTelemetry(env, ctx, req, { bucket: "protocol", path: "/mcp" }); return await mcp(env, req, origin, ctx); }
       if (p === "/mcp" && req.method === "GET") return J({ error: "Method Not Allowed: this Streamable HTTP MCP server does not offer an SSE stream on GET /mcp; send JSON-RPC 2.0 requests via POST /mcp.", endpoint: origin + "/mcp", version: VERSION, tools: TOOLS.length, docs: origin + "/docs" }, 405, { Allow: "POST, OPTIONS" });
