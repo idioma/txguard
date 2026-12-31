@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.4";
+const VERSION = "2.52.5";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -61,7 +61,7 @@ const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b
 const MAXISH = 2n ** 128n;
 const PRICE = "10000"; // 0.01 USDC (6 decimals)
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-// v2.52.4: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
+// v2.52.5: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
 const FACILITATOR = "https://api.cdp.coinbase.com/platform/v2/x402";
 const FACILITATOR_FALLBACK = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
@@ -122,7 +122,13 @@ async function rpcOnce(u, method, params, ms) {
 }
 // Hedged requests with rate-limit failover: start the healthiest RPC, fail over immediately on HTTP 429/5xx or JSON-RPC rate-limit errors, hedge if slow.
 const MAX_RPC_HEDGES = 1;
+// Keep up to MAX_RPC_PARALLEL attempts in flight: when one attempt fails (e.g. a fast 429) while another is still
+// pending (publicnode can take ~3 s to answer HTTP 429), start the next endpoint immediately instead of waiting for it.
+const MAX_RPC_PARALLEL = 2;
 const HEDGE_MS = 500, SIM_HEDGE_MS = 600, RPC_TIMEOUT_MS = 5000;
+// Some public RPCs take ~2.5-3 s to answer HTTP 429. While another endpoint is still untried, give up on a slow
+// attempt after RPC_ATTEMPT_TIMEOUT_MS and fail over; the last endpoint keeps the full RPC_TIMEOUT_MS.
+const RPC_ATTEMPT_TIMEOUT_MS = 1500;
 // If a fallback RPC wins a hedged race, prefer it briefly so every following sequential call
 // does not wait through the same slow primary. Separate categories: some providers lack simulation or batch support.
 const RPC_PREFERRED = new Map();
@@ -143,16 +149,16 @@ async function rpc(chain, method, params) {
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer, hedges = 0;
-    const fail = (e) => { pending--; if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; } last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc failed")); } else if (!done && pending === 0) next(); };
+    const fail = (e) => { pending--; if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; } last = e; if (done) return; if (started >= urls.length) { if (pending === 0) { done = true; reject(last || new Error("rpc failed")); } return; } if (pending < MAX_RPC_PARALLEL) next(); };
     const next = () => {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcOnce(u, method, params, RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
-      // v2.52.4: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
+      rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
+      // v2.52.5: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
-      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, hedgeMs); }
+      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, hedgeMs); }
     };
     next();
   });
@@ -1258,8 +1264,8 @@ const ercApprove = (spender, amt) => "0x095ea7b3" + pad(spender) + amt.toString(
 const ercBal = (who) => "0x70a08231" + pad(who);
 const big = (h) => { try { return BigInt(h && h !== "0x" ? h : "0x0"); } catch { return 0n; } };
 // One JSON-RPC batch request = one subrequest (Workers limit subrequests per invocation). Returns array of results (null on error item).
-async function rpcBatchOnce(u, reqs, body) {
-  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+async function rpcBatchOnce(u, reqs, body, timeoutMs = RPC_TIMEOUT_MS) {
+  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
     if (isRateLimit(r.status, txt, null)) markCooldown(u);
@@ -1278,22 +1284,22 @@ async function rpcBatchOnce(u, reqs, body) {
   for (const it of j) if (it && typeof it.id === "number" && it.error === undefined) out[it.id] = it.result ?? null;
   return out;
 }
-// v2.52.4: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
+// v2.52.5: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
 // endpoint and then falling back to one HTTP request per call (each hedged) exceeded the Workers subrequest limit.
 // Batches are tried on at most MAX_BATCH_ENDPOINTS endpoints; callers then use rpcBatchOrSingles.
 const MAX_BATCH_ENDPOINTS = 2;
 async function rpcBatch(chain, reqs) {
   const body = reqs.map((q, i) => ({ jsonrpc: "2.0", id: i, method: q.method, params: q.params }));
-  const urls = preferredRpcs(chain, "batch").slice(0, MAX_BATCH_ENDPOINTS);
+  const urls = preferredRpcs(chain, "batch");
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer, hedges = 0;
-    const fail = (e) => { pending--; last = e; if (!done && started >= urls.length && pending === 0) { done = true; reject(last || new Error("rpc batch failed")); } else if (!done && pending === 0) next(); };
+    const fail = (e) => { pending--; last = e; if (done) return; if (started >= urls.length) { if (pending === 0) { done = true; reject(last || new Error("rpc batch failed")); } return; } if (pending < MAX_RPC_PARALLEL) next(); };
     const next = () => {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcBatchOnce(u, reqs, body).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, "batch", u, urls); resolve(v); } }, fail);
-      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, HEDGE_MS); }
+      rpcBatchOnce(u, reqs, body, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, "batch", u, urls); resolve(v); } }, fail);
+      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, HEDGE_MS); }
     };
     next();
   });
@@ -1301,16 +1307,18 @@ async function rpcBatch(chain, reqs) {
 // Batch first; if no endpoint accepts batches, read each item individually, sequentially, from one endpoint at a
 // time (no hedging), with a bounded number of HTTP requests. Returns an array aligned with reqs (null for missing items).
 async function rpcBatchOrSingles(chain, reqs) {
-  try { return await rpcBatch(chain, reqs); } catch {}
-  // One endpoint per item, no hedging: at most reqs.length (+ a few retries) extra HTTP requests.
-  const urls = preferredRpcs(chain, "read").slice(0, 2);
-  const out = await Promise.all(reqs.map(async (q) => {
-    for (const u of urls) {
-      try { return await rpcOnce(u, q.method, q.params, RPC_TIMEOUT_MS); } catch {}
-    }
-    return null;
-  }));
-  return out;
+  // A batch endpoint that is rate limited can take ~3 s to answer (publicnode HTTP 429). Do not hold the
+  // response for it: after BATCH_WAIT_MS continue with hedged single reads; a late batch success still wins.
+  const batchP = rpcBatch(chain, reqs).then((v) => v, () => null);
+  const bv = await Promise.race([batchP, new Promise((r) => setTimeout(() => r(undefined), BATCH_WAIT_MS))]);
+  if (bv) return bv;
+  const singlesP = rpcSinglesHedged(chain, reqs);
+  if (bv === undefined) { const late = await Promise.race([batchP, singlesP.then(() => undefined)]); if (late) return late; }
+  return singlesP;
+}
+const BATCH_WAIT_MS = 900;
+async function rpcSinglesHedged(chain, reqs) {
+  return Promise.all(reqs.map((q) => rpc(chain, q.method, q.params).catch(() => null)));
 }
 
 async function v3FindPool(chain, token) {
@@ -1390,7 +1398,7 @@ async function solRpc(method, params) {
       clearTimeout(timer);
       const u = SOL_RPC[started++]; pending++;
       solRpcOnce(u, method, params).then((v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } }, fail);
-      if (!done && started < SOL_RPC.length && hedges < MAX_RPC_HEDGES) { hedges++; timer = setTimeout(next, 600); }
+      if (!done && started < SOL_RPC.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, 600); }
     };
     next();
   });
@@ -1649,7 +1657,7 @@ function applyTokenRisk(out, risk, bump) {
 }
 
 
-// ---------- v2.52.4: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
+// ---------- v2.52.5: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
 // Successful token checks are cached briefly in the Workers Cache API (shared across isolates in the same colo),
 // so repeated checks of the same token do not repeat the upstream RPC fan-out.
 const TOKEN_CHECK_CACHE_TTL_S = 120;
