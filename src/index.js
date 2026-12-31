@@ -6819,7 +6819,7 @@ export default {
           verifiedDirectories: {
             x402Trust: "https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev",
         a2aRegistry: "https://www.a2a-registry.org/agent/dev.workers.txguard",
-            x402scan: "https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac",
+            x402scan: "https://www.x402scan.com/server/bc35f3a8-d163-45e8-aa37-cc8e6fc7aacb",
             handora: "https://www.gethandora.com/directory.json?q=txguard",
             agent402: "https://agent402.tools/api/index?seller=txguard.aiutino-sfida.workers.dev",
             index402: "https://402index.io",

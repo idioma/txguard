@@ -98,7 +98,7 @@ describe("v2.43.0: strict-policy escalation for Blur opaque Root & unverified EI
   });
   it("homepage shows verified trust badges incl. x402-trust provider, PayAI Bazaar, A2A Registry, Glama and SwapRail", () => {
     const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-    for (const u of ["https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev", "https://www.x402scan.com/server/398b5332-38cd-4f05-ba20-63a2c55083ac", "https://402index.io", "https://registry.modelcontextprotocol.io", "https://www.a2a-registry.org/agent/dev.workers.txguard", "https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard", "https://swaprail.aiutino-sfida.workers.dev"]) assert.ok(html.includes(u), "missing " + u);
+    for (const u of ["https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev", "https://www.x402scan.com/server/bc35f3a8-d163-45e8-aa37-cc8e6fc7aacb", "https://402index.io", "https://registry.modelcontextprotocol.io", "https://www.a2a-registry.org/agent/dev.workers.txguard", "https://glama.ai/mcp/connectors/dev.workers.aiutino-sfida.txguard/txguard", "https://swaprail.aiutino-sfida.workers.dev"]) assert.ok(html.includes(u), "missing " + u);
     assert.match(html, /PayAI Bazaar/);
     assert.match(html, /12 EVM chains \+ Solana/);
   });
