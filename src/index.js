@@ -1,3 +1,4 @@
+import { domainVerification } from "./domain-verification.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTypedDataAddress, decodeFunctionData, decodeAbiParameters, toFunctionSelector } from "viem";
 // TxGuard: pre-sign transaction firewall for AI agents.
@@ -6591,6 +6592,7 @@ async function a2a(env, req, origin, ctx) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url); const origin = url.origin; const p = url.pathname;
+    const verification = domainVerification(req); if (verification) return verification;
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     try {
       if (p === "/mcp" && req.method === "POST") { recordTelemetry(env, ctx, req, { bucket: "protocol", path: "/mcp" }); return await mcp(env, req, origin, ctx); }
