@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.7";
+const VERSION = "2.52.8";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -149,12 +149,39 @@ async function rpc(chain, method, params) {
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer, hedges = 0;
-    const fail = (e) => { pending--; if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; } last = e; if (done) return; if (started >= urls.length) { if (pending === 0) { done = true; reject(last || new Error("rpc failed")); } return; } if (pending < MAX_RPC_PARALLEL) next(); };
+    const failures = [];
+    const fail = (e, u) => {
+      pending--;
+      if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; }
+      last = e;
+      if (done) return;
+      failures.push({ u, e });
+      if (started >= urls.length) {
+        if (pending === 0) {
+          done = true;
+          // The last endpoint may simply not support eth_simulateV1. Keep that from hiding
+          // earlier rate limits or outages, whose outcome would otherwise depend on endpoint order.
+          let err = last || new Error("rpc failed");
+          if (method === "eth_simulateV1") {
+            const transient = failures.filter(f => isTransientSimulationError(f.e) && !isSimUnsupported(f.e));
+            const candidates = transient.length ? transient : failures.filter(f => f.e && !isSimUnsupported(f.e));
+            if (candidates.length) err = candidates[candidates.length - 1].e;
+            if (err && typeof err === "object") {
+              err.simTransient = transient.length > 0;
+              err.retryUrls = [...new Set(transient.map(f => f.u))];
+            }
+          }
+          reject(err);
+        }
+        return;
+      }
+      if (pending < MAX_RPC_PARALLEL) next();
+    };
     const next = () => {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
+      rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, (e) => fail(e, u));
       // v2.52.7: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
@@ -184,6 +211,12 @@ function norm(p) {
 }
 const call = (t) => ({ from: t.from, to: t.to, data: t.data, value: "0x" + BigInt(t.value || 0).toString(16) });
 
+function isTransientSimulationError(e) {
+  const msg = String(e?.message || e || "");
+  if (!e || e.fatal || /Too many subrequests/i.test(msg)) return false;
+  return !!(e.rateLimited || e.name === "TimeoutError" || e.name === "AbortError" || e instanceof TypeError || e instanceof SyntaxError ||
+    /HTTP (?:408|429|5\d\d)|empty result|aborted|timeout|timed out|fetch failed|network|internal error|temporar|try again/i.test(msg));
+}
 const isSimUnsupported = (e) => /does not exist|not available|not whitelisted|method not found|not supported|unsupported method/i.test(String(e?.message || e || ""));
 async function simulate(chain, calls, overrides) {
   if (CHAINS[chain]?.noSimV1) throw new Error("eth_simulateV1: method not available on " + chain);
@@ -194,6 +227,40 @@ async function simulate(chain, calls, overrides) {
     await new Promise((ok) => setTimeout(ok, 400 * (i + 1)));
   }
   throw new Error("simulation unavailable, try again");
+}
+
+// v2.52.8: after every provider failed transiently, wait briefly and retry sequentially on at most two
+// providers that can simulate. The successful path makes no additional RPC requests.
+async function simulateTransaction(chain, calls) {
+  const startedAt = Date.now();
+  try { return await simulate(chain, calls); }
+  catch (e) {
+    if (CHAINS[chain]?.noSimV1) throw e;
+    if (!e?.simTransient) throw e;
+    if (Date.now() - startedAt < 3000) {
+      await new Promise(ok => setTimeout(ok, 350 + Math.floor(Math.random() * 150)));
+      const params = [{ blockStateCalls: [{ calls }], traceTransfers: true, validation: false }, "latest"];
+      // Prefer the chain's primary providers, excluding providers that reported no simulation support.
+      const urls = [...new Set(e.retryUrls || [])].sort((a, b) => CHAINS[chain].rpc.indexOf(a) - CHAINS[chain].rpc.indexOf(b)).slice(0, 2);
+      for (const u of urls) {
+        try {
+          const r = await rpcOnce(u, "eth_simulateV1", params, RPC_ATTEMPT_TIMEOUT_MS);
+          if (Array.isArray(r) && r[0] && Array.isArray(r[0].calls) && r[0].calls.length === calls.length) {
+            r[0].calls.blockNumber = parseInt(r[0].number, 16);
+            RPC_COOLDOWN.delete(u);
+            RPC_PREFERRED.set(chain + ":sim", { u, exp: Date.now() + RPC_PREFERRED_MS });
+            return r[0].calls;
+          }
+        } catch (retryError) {
+          if (retryError?.fatal) throw retryError;
+        }
+      }
+    }
+    const unavailable = new ServiceUnavailable("Transaction simulation is temporarily unavailable because upstream RPCs are rate limited or unavailable. No verdict was issued; retry shortly.");
+    unavailable.incomplete = true;
+    unavailable.retryAfter = "2";
+    throw unavailable;
+  }
 }
 
 async function tokenMeta(chain, addrs) {
@@ -656,17 +723,17 @@ async function inspectDrainerAndAdminSelectors(chain, tx) {
 
 async function preflight(p, full) {
   const tx = norm(p); if (tx.chain === "solana") return solPreflight(tx.transaction, full); const chain = tx.chain;
-  const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).catch(() => null);
-  const inspectP = codeP.then((cd) => inspectCall(chain, tx, !!cd && cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
+  const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).then(cd => isValidCode(cd) ? cd : null).catch(() => null);
+  const inspectP = codeP.then((cd) => inspectCall(chain, tx, cd === null ? null : cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
   const selP = inspectDrainerAndAdminSelectors(chain, tx).catch(() => ({ findings: [], knownProtocol: lookupKnownProtocol(tx.to) }));
   let simUnsupportedErr = null;
-  const simP = simulate(chain, [call(tx)]).catch((e) => {
+  const simP = simulateTransaction(chain, [call(tx)]).catch((e) => {
     if (isSimUnsupported(e)) { simUnsupportedErr = String(e.message || e).slice(0, 160); return null; }
     throw e;
   });
   const [res, code, selInfo] = await Promise.all([simP, codeP, selP]);
   const c = res ? res[0] : null; const reasons = []; let level = 0; const bump = (lv, msg) => { reasons.push((lv === 2 ? "BLOCK: " : lv === 1 ? "WARN: " : "INFO: ") + msg); level = Math.max(level, lv); };
-  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: code ? code !== "0x" : null, simulatedAtBlock: res?.blockNumber ?? "latest", ...(simUnsupportedErr ? { simulationFallback: "static_analysis_no_simulateV1" } : {}), ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
+  const out = { chain, chainId: CHAINS[chain].id, from: tx.from, to: tx.to, toIsContract: isValidCode(code) ? code !== "0x" : null, simulatedAtBlock: res?.blockNumber ?? "latest", ...(simUnsupportedErr ? { simulationFallback: "static_analysis_no_simulateV1" } : {}), ...(selInfo.knownProtocol ? { knownProtocol: selInfo.knownProtocol } : {}) };
   const extraCodes = [];
   for (const f of selInfo.findings) { bump(f.lv, f.msg); extraCodes.push(f.code); }
   const applyStaticChecks = async () => {
@@ -1083,6 +1150,17 @@ async function preflight(p, full) {
     }
     out.eip7702Authorizations = auths;
   }
+  const proxyUnknown = !out.proxy || out.proxy.isProxy === null || out.proxy.incomplete === true;
+  if (!isValidCode(code) || proxyUnknown) {
+    const missing = [];
+    if (!isValidCode(code)) missing.push("target_code");
+    if (proxyUnknown) missing.push("proxy");
+    out.incomplete = true;
+    out.missingData = missing;
+    if (!out.proxy) out.proxy = { isProxy: null, note: "proxy status could not be verified" };
+    bump(1, "target contract code or proxy data could not be fully verified because chain data was unavailable; incomplete result, retry the check");
+    extraCodes.push("CHAIN_DATA_INCOMPLETE");
+  }
   };
   if (!c) {
     await applyStaticChecks();
@@ -1173,10 +1251,14 @@ function codeOf(r) {
   return "OTHER";
 }
 function finish(out, level, reasons, full, extra, extraCodes = []) {
+  if (extraCodes.includes("APPROVAL_SPENDER_UNVERIFIED")) {
+    out.incomplete = true;
+    out.missingData = [...new Set([...(out.missingData || []), "approval_spender"])];
+  }
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   const mapped = reasons.flatMap((r) => { const c = codeOf(r); return (c === "UNLIMITED_APPROVAL_TO_EOA" || c === "NFT_APPROVAL_FOR_ALL_TO_EOA") ? [c, "APPROVAL_TO_EOA"] : [c]; });
   const codes = [...new Set([...mapped.filter((c) => c !== "OTHER" || !extraCodes.length), ...extraCodes])];
-  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.knownProtocol ? { knownProtocol: out.knownProtocol } : {}), ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
+  if (!full) return { verdict, findings: reasons.length, reasonCodes: codes, ...(out.incomplete ? { incomplete: true, missingData: out.missingData } : {}), chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock, ...(out.knownProtocol ? { knownProtocol: out.knownProtocol } : {}), ...(out.decodedCall ? { decodedCall: out.decodedCall, proxy: out.proxy } : {}), note: "Free verdict only. The full report (asset changes, approvals, sell-back honeypot test, reasons) costs 0.01 USDC on Base via x402 at POST /v1/preflight.", service: "TxGuard " + VERSION };
   return { verdict, reasons, reasonCodes: codes, ...out, ...extra, limits: "Simulation of the current state; state can change before inclusion. Off-chain signatures (permit/Permit2 typed data) are not covered: submit the tx that would use them. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
@@ -1608,30 +1690,18 @@ async function inspectTokenRisk(chain, token, codeP) {
     rpcBatchOrSingles(chain, reqs),
     codeP.catch(() => null),
   ]);
-  const proxy = { isProxy: false };
-  const implCandidates = [
-    ["eip1967Implementation", slotAddr(res?.[0])],
-    ["zeppelinOsImplementation", slotAddr(res?.[3])],
-    ["eip1822Proxiable", slotAddr(res?.[4])],
-  ];
-  for (const [via, addr] of implCandidates) {
-    if (addr && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = addr; proxy.detectedVia = via; }
-  }
-  const admin = slotAddr(res?.[1]);
+  const ordered = [res?.[0], res?.[2], res?.[3], res?.[4]];
+  const proxy = await completeProxy(chain, ordered, Object.keys(PROXY_SLOTS));
+  const admin = isValidStorage(res?.[1]) ? slotAddr(res[1]) : null;
   if (admin) proxy.admin = admin;
-  const beacon = slotAddr(res?.[2]);
-  if (beacon && !proxy.implementation) {
-    const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
-    const a = slotAddr(impl);
-    if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
-  }
-  const owner = parseAbiAddr(res?.[5]);
+  const owner = parseAbiAddr(typeof res?.[5] === "string" ? res[5] : null);
   const ownerRenounced = owner === null ? null : (owner === "0x0000000000000000000000000000000000000000" || owner === "0x000000000000000000000000000000000000dead");
   const paused = parseAbiBool(res?.[6]);
   const scan = scanBytecode(code);
   const knownIssuer = KNOWN_ISSUERS[chain + ":" + token] || null;
   const outRisk = { knownIssuer, proxy, owner, ownerRenounced, paused, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities };
-  if (isBlueChip && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) {
+  if (!isValidCode(code)) outRisk.codeUnavailable = true;
+  if (!outRisk.codeUnavailable && !outRisk.proxy.incomplete && outRisk.proxy.isProxy !== null && isBlueChip && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) {
     if (BLUECHIP_RISK_CACHE.size > 128) BLUECHIP_RISK_CACHE.clear();
     BLUECHIP_RISK_CACHE.set(rk, { val: outRisk, exp: Date.now() + 180000 });
   }
@@ -1639,6 +1709,12 @@ async function inspectTokenRisk(chain, token, codeP) {
 }
 function applyTokenRisk(out, risk, bump) {
   out.contractRisk = risk;
+  if (!risk || risk.codeUnavailable || !risk.proxy || risk.proxy.isProxy === null || risk.proxy.incomplete) {
+    out.incomplete = true;
+    out.missingData = [...(!risk || risk.codeUnavailable ? ["target_code"] : []), ...(!risk || !risk.proxy || risk.proxy.isProxy === null || risk.proxy.incomplete ? ["proxy"] : [])];
+    bump(1, (!risk || !risk.proxy || risk.proxy.isProxy === null || risk.proxy.incomplete) ? "PROXY_UNVERIFIED" : "CHAIN_DATA_INCOMPLETE", "token contract or proxy data could not be fully read; incomplete result, retry the check");
+  }
+  if (!risk) return;
   if (risk.paused === true) bump(2, "TOKEN_PAUSED", "token contract reports paused() == true; transfers may be halted");
   if (risk.knownIssuer) {
     if (risk.proxy.isProxy) bump(0, "TOKEN_PROXY_KNOWN_ISSUER", "upgradeable proxy operated by known issuer (" + risk.knownIssuer + ")");
@@ -1701,7 +1777,7 @@ async function tokenCheckStaticFallback(p, full, cause, reuse = {}) {
   if (code === "0x") { bump(2, "NOT_A_CONTRACT", "there is no contract at this address on " + chain); return tokenFinish(out, level, reasons, codes, full); }
   if (token === lc(cfg.weth)) { bump(0, "WRAPPED_NATIVE", "wrapped native coin: trivially sellable"); return tokenFinish(out, level, reasons, codes, full); }
   const risk = await (reuse.riskP || inspectTokenRisk(chain, token, Promise.resolve(code))).catch(() => null);
-  if (risk) applyTokenRisk(out, risk, bump);
+  applyTokenRisk(out, risk, bump);
   const issuer = KNOWN_ISSUERS[chain + ":" + token];
   if (issuer && level < 2) {
     out.fallback = "known_issuer_onchain_verified";
@@ -1721,7 +1797,7 @@ async function tokenCheck(p, full) {
   const reuse = {};
   try {
     const out = await tokenCheckCore(p, full, reuse);
-    if (out && (out.verdict === "ALLOW" || out.verdict === "WARN" || out.verdict === "BLOCK") && !out.simulationUnavailable) tokenCheckCachePut(key, out);
+    if (out && (out.verdict === "ALLOW" || out.verdict === "WARN" || out.verdict === "BLOCK") && !out.simulationUnavailable && !out.incomplete) tokenCheckCachePut(key, out);
     return out;
   } catch (e) {
     if (e instanceof Bad || !isTransientUpstream(e)) throw e;
@@ -1750,7 +1826,7 @@ async function tokenCheckCore(p, full, reuse = null) {
   const buyP = (token === lc(cfg.weth) || (isKnownBlueChip && (cfg.v2 || cfg.v3))) ? Promise.resolve(undefined) : ksRoute(chain, NATIVE, token, amt, PROBE).catch(() => undefined);
   const riskP = token === lc(cfg.weth) ? Promise.resolve(null) : (reuse.riskP || inspectTokenRisk(chain, token, codeP).catch(() => null));
   reuse.riskP = riskP;
-  const done = async () => { const risk = await riskP; if (risk) applyTokenRisk(out, risk, bump); const fin = tokenFinish(out, level, reasons, codes, full); if (isKnownBlueChip && fin.verdict === "ALLOW" && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) { if (BLUECHIP_TOKEN_CACHE.size > 128) BLUECHIP_TOKEN_CACHE.clear(); BLUECHIP_TOKEN_CACHE.set(bck, { val: structuredClone(fin), exp: Date.now() + 120000 }); } return fin; };
+  const done = async () => { const risk = await riskP; if (token !== lc(cfg.weth)) applyTokenRisk(out, risk, bump); const fin = tokenFinish(out, level, reasons, codes, full); if (isKnownBlueChip && fin.verdict === "ALLOW" && (!globalThis.__TXGUARD_NO_CACHE__ && typeof globalThis.fetch === "function" && globalThis.fetch.name === "fetch")) { if (BLUECHIP_TOKEN_CACHE.size > 128) BLUECHIP_TOKEN_CACHE.clear(); BLUECHIP_TOKEN_CACHE.set(bck, { val: structuredClone(fin), exp: Date.now() + 120000 }); } return fin; };
   const ov = { [PROBE]: { balance: "0x" + (amt * 10n + 10n ** 17n).toString(16) } };
   // Direct simulations are independent of the initial code lookup; run them concurrently to save one RPC round trip.
   const simulateDirect = token !== lc(cfg.weth);
@@ -1993,7 +2069,7 @@ async function tokenCheckCore(p, full, reuse = null) {
 function tokenFinish(out, level, reasons, codes, full) {
   const verdict = ["ALLOW", "WARN", "BLOCK"][level];
   if (out._t0) { out.latencyMs = Date.now() - out._t0; delete out._t0; }
-  if (!full) return { verdict, findings: reasons.filter((r) => !r.startsWith("INFO")).length, reasonCodes: codes, chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock ?? null, note: "Free verdict only. The full signed token report costs 0.01 USDC on Base via x402 at POST /v1/token-verdict (same body).", service: "TxGuard " + VERSION };
+  if (!full) return { verdict, findings: reasons.filter((r) => !r.startsWith("INFO")).length, reasonCodes: codes, ...(out.incomplete ? { incomplete: true, missingData: out.missingData } : {}), chain: out.chain, chainId: out.chainId, simulatedAtBlock: out.simulatedAtBlock ?? null, note: "Free verdict only. The full signed token report costs 0.01 USDC on Base via x402 at POST /v1/token-verdict (same body).", service: "TxGuard " + VERSION };
   return { verdict, reasons, reasonCodes: codes, ...out, limits: "Simulation of the current state from a fresh probe account; tokens that restrict specific addresses (blacklists) or change taxes over time can behave differently for your wallet. Tokens on venues the router does not index return NO_BUY_ROUTE. Not financial advice.", service: "TxGuard " + VERSION };
 }
 
@@ -2666,27 +2742,10 @@ const KNOWN_GLOBAL_CONTRACTS = {
   "0x1b81d678ffb9c0263b24a97847620c99d213eb14": "PancakeSwap V3 Router (BSC)",
 };
 async function readProxyInfo(chain, addr) {
-  const reqs = [
-    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1967Implementation, "latest"] },
-    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1967Beacon, "latest"] },
-    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.zeppelinOsImplementation, "latest"] },
-    { method: "eth_getStorageAt", params: [addr, PROXY_SLOTS.eip1822Proxiable, "latest"] },
-  ];
+  const names = Object.keys(PROXY_SLOTS);
+  const reqs = names.map(n => ({ method: "eth_getStorageAt", params: [addr, PROXY_SLOTS[n], "latest"] }));
   const res = await rpcBatchOrSingles(chain, reqs);
-  const proxy = { isProxy: false };
-  const cands = [
-    ["eip1967Implementation", slotAddr(res?.[0])],
-    ["zeppelinOsImplementation", slotAddr(res?.[2])],
-    ["eip1822Proxiable", slotAddr(res?.[3])],
-  ];
-  for (const [via, a] of cands) { if (a && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = a; proxy.detectedVia = via; } }
-  const beacon = slotAddr(res?.[1]);
-  if (beacon && !proxy.implementation) {
-    const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
-    const a = slotAddr(impl);
-    if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
-  }
-  return proxy;
+  return completeProxy(chain, res, names);
 }
 async function addressCheck(b) {
   if (!b || typeof b !== "object") throw new Bad("body must be JSON object");
@@ -2715,6 +2774,11 @@ async function addressCheck(b) {
   if (!isAddr(addrRaw)) throw new Bad("'address' must be a 0x EVM address");
   const addr = lc(addrRaw);
   const code = await rpc(chain, "eth_getCode", [addr, "latest"]);
+  if (!isValidCode(code)) {
+    const e = new ServiceUnavailable("Address bytecode could not be read from upstream RPCs. No verdict was issued; retry shortly.");
+    e.incomplete = true; e.retryAfter = "2";
+    throw e;
+  }
   const isContract = !!code && code !== "0x";
   const bytecodeSize = isContract ? Math.floor((code.length - 2) / 2) : 0;
   const knownProto = lookupKnownProtocol(addr);
@@ -2750,8 +2814,10 @@ async function addressCheck(b) {
     }
     return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, ...cloneBase };
   }
-  const proxy = await readProxyInfo(chain, addr).catch(() => ({ isProxy: false }));
+  const proxy = await readProxyInfo(chain, addr).catch(() => ({ isProxy: null, incomplete: true, note: "proxy slots could not be read" }));
   const scan = scanBytecode(code);
+  const proxyIncomplete = proxy.isProxy === null || proxy.incomplete === true;
+  if (proxyIncomplete) bump(1, "PROXY_UNVERIFIED", "proxy data could not be fully read; incomplete result, retry the check");
   if (known) {
     bump(0, "KNOWN_PROTOCOL_OR_TOKEN", "known protocol or canonical token (" + known + ")");
   } else {
@@ -2759,7 +2825,7 @@ async function addressCheck(b) {
     if (proxy.isProxy) bump(1, "UNKNOWN_UPGRADEABLE_PROXY", "unknown upgradeable proxy contract" + (proxy.implementation ? " (implementation " + proxy.implementation + ")" : ""));
     if (level === 0 && !codes.length) bump(0, "ADDRESS_CONTRACT_OK", "deployed contract with no SELFDESTRUCT or unknown upgradeable proxy signals");
   }
-  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, ...(knownProto ? { knownProtocol: knownProto } : {}), proxy, hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities, service: "TxGuard " + VERSION };
+  return { verdict: ["ALLOW", "WARN", "BLOCK"][level], findings: reasons.filter((r) => !r.startsWith("INFO:")).length, reasons, reasonCodes: codes, chain, chainId: CHAINS[chain].id, address: addr, isContract: true, bytecodeSize, knownLabel: known, ...(knownProto ? { knownProtocol: knownProto } : {}), proxy, ...(proxyIncomplete ? { incomplete: true, missingData: ["proxy"] } : {}), hasSelfdestruct: scan.hasSelfdestruct, capabilities: scan.capabilities, service: "TxGuard " + VERSION };
 }
 
 // ---------- Paid EIP-712 Forensic Report (0.01 USDC x402 on Base) ----------
@@ -2851,18 +2917,34 @@ async function typedDataReport(b) {
     const sp = base.summary?.spender || base.summary?.recipient;
     const [vcInfo, spInfo] = await Promise.all([
       isAddr(vc) ? Promise.all([
-        readProxyInfo(chain, lc(vc)).catch(() => ({ isProxy: false })),
+        readProxyInfo(chain, lc(vc)).catch(() => ({ isProxy: null, incomplete: true, note: "proxy slots could not be read" })),
         tokenMeta(chain, [lc(vc)]).catch(() => ({})),
       ]).then(([proxy, meta]) => ({ address: lc(vc), knownLabel: KNOWN_ISSUERS[chain + ":" + lc(vc)] || KNOWN_GLOBAL_CONTRACTS[lc(vc)] || null, proxy, tokenMeta: meta[lc(vc)] || null })) : Promise.resolve(null),
       isAddr(sp) ? Promise.all([
         rpc(chain, "eth_getCode", [lc(sp), "latest"]).catch(() => null),
-        readProxyInfo(chain, lc(sp)).catch(() => ({ isProxy: false })),
+        readProxyInfo(chain, lc(sp)).catch(() => ({ isProxy: null, incomplete: true, note: "proxy slots could not be read" })),
       ]).then(([code, proxy]) => ({ address: lc(sp), isContract: code ? code !== "0x" : null, bytecodeSize: code && code !== "0x" ? Math.floor((code.length - 2) / 2) : 0, knownLabel: KNOWN_ISSUERS[chain + ":" + lc(sp)] || KNOWN_GLOBAL_CONTRACTS[lc(sp)] || null, proxy })) : Promise.resolve(null),
     ]);
     forensics.verifyingContract = vcInfo;
     forensics.spender = spInfo;
   }
-  return { ...base, forensics };
+  const missing = [];
+  if (forensics.verifyingContract && (forensics.verifyingContract.proxy.isProxy === null || forensics.verifyingContract.proxy.incomplete)) missing.push("verifying_contract_proxy");
+  if (forensics.spender) {
+    if (forensics.spender.isContract === null) missing.push("spender_code");
+    // An EOA can still be a delegated account; preserve unknown proxy data unless its storage was read.
+    if (forensics.spender.proxy.isProxy === null || forensics.spender.proxy.incomplete) missing.push("spender_proxy");
+  }
+  if (!missing.length) return { ...base, forensics };
+  const report = { ...base, forensics, incomplete: true, missingData: missing };
+  report.reasonCodes = [...new Set([...(base.reasonCodes || []), "CHAIN_DATA_INCOMPLETE"])];
+  if (Array.isArray(base.reasons)) report.reasons = [...base.reasons, "WARN: contract or proxy data could not be fully read; incomplete result, retry the check"];
+  if (report.verdict === "ALLOW") {
+    report.verdict = "WARN";
+    delete report.riskScore; delete report.riskLevel; delete report.recommendedAction;
+    attachRiskScore(report);
+  }
+  return report;
 }
 
 // ---------- calldata decoding (informational, never changes the verdict) + proxy implementation lookup ----------
@@ -3077,24 +3159,54 @@ const PROXY_SLOTS = {
   zeppelinOsImplementation: "0x7050c9e0f4ca769c69bd3a8ef740bc37934f8e2c036e5a723fd8ee048ed3f8c3",
   eip1822Proxiable: "0xc5f16f0fcc639fa48a6947836d9850f504798523bf8c9a3a87d5876cf622bcf7",
 };
+const isValidCode = (h) => typeof h === "string" && /^0x(?:[0-9a-fA-F]{2})*$/.test(h);
+const isValidStorage = (h) => typeof h === "string" && /^0x(?:[0-9a-fA-F]{64})?$/.test(h);
 const slotAddr = (h) => { if (!h || h === "0x" || /^0x0*$/.test(h)) return null; const a = "0x" + h.slice(-40); return /^0x0{40}$/.test(a) ? null : a; };
+function resolveProxySlots(res, names) {
+  const proxy = { isProxy: false };
+  let missing = false;
+  for (let i = 0; i < names.length; i++) {
+    const h = res?.[i];
+    if (!isValidStorage(h)) { missing = true; continue; }
+    if (names[i] === "eip1967Beacon") continue;
+    const a = slotAddr(h);
+    if (a && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = a; proxy.detectedVia = names[i]; }
+  }
+  return { proxy, missing };
+}
+
+// Beacon implementation is read only when no implementation slot identified a proxy.
+async function completeProxy(chain, res, names) {
+  const { proxy } = resolveProxySlots(res, names);
+  let missing = names.some((_, i) => !isValidStorage(res?.[i]));
+  const bi = names.indexOf("eip1967Beacon");
+  const beacon = isValidStorage(res?.[bi]) ? slotAddr(res[bi]) : null;
+  if (beacon && !proxy.implementation) {
+    const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
+    const a = isValidStorage(impl) ? slotAddr(impl) : null;
+    proxy.isProxy = true;
+    proxy.beacon = beacon;
+    proxy.detectedVia = "eip1967Beacon";
+    if (a) proxy.implementation = a;
+    else { proxy.incomplete = true; proxy.note = "beacon proxy implementation could not be read"; }
+  }
+  if (missing) {
+    if (!proxy.isProxy) proxy.isProxy = null;
+    proxy.incomplete = true;
+    proxy.note = names.every((_, i) => !isValidStorage(res?.[i])) ? "proxy slots could not be read" : "some proxy slots could not be read";
+  }
+  return proxy;
+}
+
 async function inspectCall(chain, tx, hasCode) {
   const decoded = decodeOne(tx.to, tx.data, 0, { n: 40 });
-  const proxy = { isProxy: false };
-  if (hasCode) {
-    const names = Object.keys(PROXY_SLOTS);
+  const names = Object.keys(PROXY_SLOTS);
+  if (hasCode || hasCode === null) {
+    // If the bytecode is unavailable, proxy slots can still establish that the target is a proxy.
     const res = await Promise.all(names.map((n) => rpc(chain, "eth_getStorageAt", [tx.to, PROXY_SLOTS[n], "latest"]).catch(() => undefined)));
-    if (res.every((x) => x === undefined)) { proxy.isProxy = null; proxy.note = "proxy slots could not be read"; return { decodedCall: decoded, proxy }; }
-    if (res) {
-      names.forEach((n, i) => { const a = slotAddr(res[i]); if (a && !proxy.implementation) { proxy.isProxy = true; proxy.implementation = a; proxy.detectedVia = n; } });
-      const beacon = slotAddr(res[names.indexOf("eip1967Beacon")]);
-      if (beacon && !proxy.implementation) {
-        const impl = await rpc(chain, "eth_call", [{ to: beacon, data: "0x5c60da1b" }, "latest"]).catch(() => null);
-        const a = slotAddr(impl); if (a) { proxy.isProxy = true; proxy.beacon = beacon; proxy.implementation = a; proxy.detectedVia = "eip1967Beacon"; }
-      }
-    } else proxy.note = "proxy slots could not be read";
+    return { decodedCall: decoded, proxy: await completeProxy(chain, res, names) };
   }
-  return { decodedCall: decoded, proxy };
+  return { decodedCall: decoded, proxy: { isProxy: false } };
 }
 
 // ---------- signing (EIP-191 personal_sign by the dedicated TxGuard signer, NOT the payment wallet) ----------
@@ -5768,7 +5880,7 @@ async function paid(env, origin, body, sig2, sig1, R = RES.preflight, req = null
   const rq = rqEarly;
   const ver = verEarly;
   let rep;
-  try { rep = await R.run(body, env); } catch (e) { diag("compute", { reason: e instanceof Bad ? "invalid_input_after_verify" : "compute_failed", detail: String(e?.message || e) }); if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, note: "The payment was NOT settled." }, 503, { "retry-after": "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
+  try { rep = await R.run(body, env); } catch (e) { diag("compute", { reason: e instanceof Bad ? "invalid_input_after_verify" : "compute_failed", detail: String(e?.message || e) }); if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, ...(e.incomplete ? { incomplete: true } : {}), note: "The payment was NOT settled." }, 503, { "retry-after": e.retryAfter || "3600" }); return J({ error: String(e.message || e), charged: false, note: "The check failed, so the payment was NOT settled." }, e instanceof Bad ? 400 : 500); }
   attachRepeatUsage(origin, R, rep, body);
   if (!R.afterSettle) await signReport(env, origin, R.kind, body, rep);
   const st = await fac(env, "settle", v, payload, rq, verifiedBy);
@@ -7021,7 +7133,7 @@ export default {
           example_body: EXAMPLE,
         });
       }
-    } catch (e) { if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false }, 503, { "retry-after": "2" }); return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
+    } catch (e) { if (e instanceof ServiceUnavailable) return J({ error: String(e.message || e), charged: false, ...(e.incomplete ? { incomplete: true } : {}) }, 503, { "retry-after": "2" }); return J({ error: String(e.message || e), charged: false }, e instanceof Bad ? 400 : 500); }
     return env.ASSETS.fetch(req);
   },
 };

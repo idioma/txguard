@@ -1,6 +1,6 @@
 # Install TxGuard (MCP + A2A + HTTP + x402)
 
-**Public address (v2.52.7):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+**Public address (v2.52.8):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
 
 TxGuard is a free-to-verdict, EIP-191 signed pre-sign transaction, token honeypot, address, and EIP-712 signature firewall for AI agents across 10 EVM chains (Base, Ethereum, Arbitrum, Optimism, Polygon, BSC, Avalanche, Gnosis, Linea, Unichain) + Solana.
 

@@ -17,7 +17,7 @@ describe("v2.43.0 x402 conversion, zero-truncation 402s, upgrade UX & quickstart
     const r = await req("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.52.7");
+    assert.equal(j.version, "2.52.8");
   });
 
   it("all 13 paid x402 endpoints have complete, non-truncated descriptions (no mid-word ...) and stay within slim-402 size budgets", async () => {
@@ -48,7 +48,7 @@ describe("v2.43.0 x402 conversion, zero-truncation 402s, upgrade UX & quickstart
     const r = await req("/v1/x402-quickstart");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.service, "TxGuard 2.52.7");
+    assert.equal(j.service, "TxGuard 2.52.8");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.assetDomain.verifyingContract, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913");
     assert.equal(j.endpoints.length, 14);

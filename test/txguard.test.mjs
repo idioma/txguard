@@ -1349,7 +1349,7 @@ describe("Brand SVG Badges (1.0.1)", () => {
     assert.ok((r.headers.get("content-type") || "").includes("image/svg+xml"));
     const body = await r.text();
     assert.ok(body.startsWith("<svg"));
-    assert.ok(body.includes("TxGuard 2.52.7"));
+    assert.ok(body.includes("TxGuard 2.52.8"));
     assert.ok(body.includes("14/14 benchmark"));
     assert.ok(body.includes("#107850"));
   });
@@ -1976,7 +1976,7 @@ describe("Paid Bundle Report & Full x402 Bazaar Discovery (1.5.0)", () => {
     const r = await callWorker("/health");
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.52.7");
+    assert.equal(j.version, "2.52.8");
   });
 });
 
@@ -1985,7 +1985,7 @@ describe("A2A JSON-RPC 2.0 endpoint (POST /a2a) & Agent Card (1.6.0)", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
     assert.equal(card.url, "https://txguard.app/a2a");
-    assert.equal(card.version, "2.52.7");
+    assert.equal(card.version, "2.52.8");
     assert.ok(Array.isArray(card.supportedInterfaces) && card.supportedInterfaces.length >= 1);
     assert.equal(card.supportedInterfaces[0].url, "https://txguard.app/a2a");
     assert.equal(card.supportedInterfaces[0].protocolBinding, "JSONRPC");
@@ -2242,7 +2242,7 @@ describe("v1.6.3 x402 & MCP well-known discovery and complete /v1/info", () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.equal(j.serverInfo.name, "txguard");
-    assert.equal(j.serverInfo.version, "2.52.7");
+    assert.equal(j.serverInfo.version, "2.52.8");
     assert.equal(j.tools.length, 22);
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
   });
@@ -2597,9 +2597,9 @@ describe("v1.7.2 SDK parity (JS, TS, Python) & public/sdk sync", () => {
     });
     const h = await client.getHealth();
     assert.equal(h.ok, true);
-    assert.equal(h.version, "2.52.7");
+    assert.equal(h.version, "2.52.8");
     const info = await client.getInfo();
-    assert.equal(info.version, "2.52.7");
+    assert.equal(info.version, "2.52.8");
     const addr = await client.checkAddress({ chain: "base", address: "0x000000000000000000000000000000000000dEaD" });
     assert.equal(addr.verdict, "WARN");
     assert.ok(addr.reasonCodes.includes("BURN_ADDRESS"));
@@ -3522,7 +3522,7 @@ describe("v1.9.9 DeFi lending/vault/transfer drainer defenses, verdictHash & SDK
     try {
       const a = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n]))); const b = await post("/v1/verdict", tx(enc("transfer", [DEAD, 5n])));
       assert.match(a.verdictHash, /^sha256:[0-9a-f]{64}$/); assert.equal(a.verdictHash, b.verdictHash);
-      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.52.7", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
+      const exp = "sha256:" + createHash("sha256").update(canon({ version: "2.52.8", kind: "tx-verdict", chain: a.chain, verdict: a.verdict, score: a.riskScore, reasonCodes: a.reasonCodes })).digest("hex");
       assert.equal(a.verdictHash, exp);
       const c = await post("/v1/address-check", { chain: "base", address: DEAD }); assert.match(c.verdictHash, /^sha256:[0-9a-f]{64}$/);
     } finally { u(); }
@@ -3580,7 +3580,7 @@ describe("v2.0.1 unified walletGuard with optional typedData", () => {
   });
   it("POST /v1/guard ALLOWS clean tx + clean bounded Permit typedData in one call", async () => {
     const origFetch = globalThis.fetch;
-    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x6000" })); };
+    globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); if (b.method === "eth_simulateV1") return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: [{ number: "0x1", calls: [{ status: "0x1", gasUsed: "0x5208", logs: [] }] }] })); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: b.method === "eth_getStorageAt" ? "0x" + "0".repeat(64) : "0x6000" })); };
     try {
       const r = await worker.fetch(new Request("https://txguard.test/v1/guard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chain: "base", preset: "balanced", tx: { from: "0x1111111111111111111111111111111111111111", to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", data: "0x", value: "0" }, expectedSpender: "0x2626664c2603336E57B271c5C0b26F421741e481", expectedAmount: "1000000", typedData: { domain: { name: "USD Coin", version: "2", chainId: 8453, verifyingContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }, primaryType: "Permit", message: { owner: "0x1111111111111111111111111111111111111111", spender: "0x2626664c2603336E57B271c5C0b26F421741e481", value: "1000000", nonce: "0", deadline: String(Math.floor(Date.now()/1000) + 3600) } } }) }), { TXGUARD_SIGNER_KEY: TEST_SIGNER_KEY, PAY_TO });
       assert.equal(r.status, 200); const j = await r.json(); assert.equal(j.verdict, "ALLOW"); assert.equal(j.policyPassed, true); assert.equal(j.typedData.verdict, "ALLOW");
@@ -4890,7 +4890,7 @@ describe("v2.11.0 x402scan OpenAPI discovery & MCP x402 challenge parity", () =>
     assert.equal(r.status, 200);
     const spec = await r.json();
     assert.equal(spec.openapi, "3.1.0");
-    assert.equal(spec.info.version, "2.52.7");
+    assert.equal(spec.info.version, "2.52.8");
     assert.ok(typeof spec.info["x-guidance"] === "string" && spec.info["x-guidance"].length > 40);
     assert.ok(spec.info.contact?.email);
 
@@ -5023,7 +5023,7 @@ describe("v2.12.0 /x402 conversion landing & JSON catalog", () => {
     const r = await callWorker("/x402", { method: "GET", headers: { accept: "application/json" } });
     assert.equal(r.status, 200);
     const j = await r.json();
-    assert.equal(j.version, "2.52.7");
+    assert.equal(j.version, "2.52.8");
     assert.equal(j.network, "eip155:8453");
     assert.equal(j.facilitator, "https://api.cdp.coinbase.com/platform/v2/x402");
     assert.equal(j.endpoints.length, 14);
@@ -5121,7 +5121,7 @@ describe("v2.18.0 Google A2A x402 Extension v0.1 & hybrid x402 v1/v2 interoperab
   it("declares Google A2A x402 extension v0.1 and all 14 skills in public/.well-known/agent-card.json", () => {
     const raw = readFileSync(new URL("../public/.well-known/agent-card.json", import.meta.url), "utf8");
     const card = JSON.parse(raw);
-    assert.equal(card.version, "2.52.7");
+    assert.equal(card.version, "2.52.8");
     assert.ok(card.capabilities?.extensions?.some((e) => e.uri === "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1"));
     const ids = new Set(card.skills.map((s) => s.id));
     assert.equal(card.skills.length, 21);
@@ -5836,7 +5836,7 @@ describe("v2.22.0 paid contract security audit, remediation & MCP server card", 
     assert.ok((r.headers.get("content-type") || "").includes("application/json"));
     assert.equal(r.headers.get("access-control-allow-origin"), "*");
     const j = await r.json();
-    assert.equal(j.serverInfo.version, "2.52.7");
+    assert.equal(j.serverInfo.version, "2.52.8");
     assert.equal(j.transport.type, "streamable-http");
     assert.ok(j.transport.endpoint.endsWith("/mcp"));
     assert.ok(j.capabilities.tools && j.capabilities.resources && j.capabilities.prompts);

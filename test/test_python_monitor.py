@@ -108,7 +108,7 @@ class MonitorTest(unittest.TestCase):
         self.assertLess(len(profiles), 100)
 
     def test_health_disagreement_and_missing_hosts(self):
-        self.health_versions[m.HOSTS[1]] = "2.52.7"
+        self.health_versions[m.HOSTS[1]] = "2.52.8"
         self.down_hosts = {m.HOSTS[3], m.HOSTS[4], m.HOSTS[2]}
         st = self.run_monitor()
         self.assertIn("mixed:", st["live"]["txguard"])
