@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.6";
+const VERSION = "2.52.7";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -61,7 +61,7 @@ const T_APPROVAL_ALL = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b
 const MAXISH = 2n ** 128n;
 const PRICE = "10000"; // 0.01 USDC (6 decimals)
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-// v2.52.6: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
+// v2.52.7: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
 const FACILITATOR = "https://api.cdp.coinbase.com/platform/v2/x402";
 const FACILITATOR_FALLBACK = "https://facilitator.payai.network";
 const KS = "https://aggregator-api.kyberswap.com";
@@ -155,7 +155,7 @@ async function rpc(chain, method, params) {
       clearTimeout(timer);
       const u = urls[started++]; pending++;
       rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, fail);
-      // v2.52.6: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
+      // v2.52.7: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
       if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, hedgeMs); }
@@ -1284,7 +1284,7 @@ async function rpcBatchOnce(u, reqs, body, timeoutMs = RPC_TIMEOUT_MS) {
   for (const it of j) if (it && typeof it.id === "number" && it.error === undefined) out[it.id] = it.result ?? null;
   return out;
 }
-// v2.52.6: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
+// v2.52.7: JSON-RPC batches are rejected by several public RPCs used from Workers. Trying the batch on every
 // endpoint and then falling back to one HTTP request per call (each hedged) exceeded the Workers subrequest limit.
 // Batches are tried on at most MAX_BATCH_ENDPOINTS endpoints; callers then use rpcBatchOrSingles.
 const MAX_BATCH_ENDPOINTS = 2;
@@ -1657,7 +1657,7 @@ function applyTokenRisk(out, risk, bump) {
 }
 
 
-// ---------- v2.52.6: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
+// ---------- v2.52.7: free/paid token checks survive RPC rate limits and never exceed the subrequest limit ----------
 // Successful token checks are cached briefly in the Workers Cache API (shared across isolates in the same colo),
 // so repeated checks of the same token do not repeat the upstream RPC fan-out.
 const TOKEN_CHECK_CACHE_TTL_S = 120;
@@ -5870,8 +5870,8 @@ function openapi(origin) {
         get: { operationId: "a2aDiscovery", summary: "A2A JSON-RPC 2.0 endpoint discovery metadata (Agent Card at /.well-known/agent-card.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("A2A discovery descriptor", ANY_OBJ) } },
         post: { operationId: "a2aJsonRpc", summary: "A2A JSON-RPC 2.0 endpoint (message/send, SendMessage, agent/authenticatedExtendedCard) returning signed EIP-191 A2A Tasks", tags: ["A2A"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 A2A Task or error", ANY_OBJ) } }
       },
-      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (22 tools: 7 free verdicts + 13 paid x402 endpoints + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
-      "/v1/x402-quickstart": { get: { operationId: "x402Quickstart", summary: "Machine-readable x402 integration manifest, all 13 paid endpoints, EIP-3009 Base USDC params, Credit Pass info and code snippets", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("x402 quickstart manifest", ANY_OBJ) } } }, "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
+      "/mcp": { post: { operationId: "mcpJsonRpc", summary: "Streamable HTTP MCP JSON-RPC 2.0 server (22 tools: 7 free verdicts + 12 paid x402 reports + 2 prepaid passes + credit_balance)", tags: ["MCP"], security: [], requestBody: { required: true, content: { "application/json": { schema: { type: "object", properties: { jsonrpc: { type: "string", enum: ["2.0"] }, id: {}, method: { type: "string" }, params: { type: "object" } }, required: ["jsonrpc", "method"] } } } }, responses: { "200": JSON_OUT("JSON-RPC 2.0 MCP response", ANY_OBJ), "202": { description: "Notification accepted" } } } },
+      "/v1/x402-quickstart": { get: { operationId: "x402Quickstart", summary: "Machine-readable x402 integration manifest, all 14 paid endpoints, EIP-3009 Base USDC params, Credit Pass info and code snippets", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("x402 quickstart manifest", ANY_OBJ) } } }, "/benchmark": { get: { operationId: "benchmark", summary: "Public reproducible benchmark (JSON at /benchmark.json)", tags: ["Discovery"], security: [], responses: { "200": JSON_OUT("Public benchmark report", ANY_OBJ) } } }
     }
   };
 }
@@ -6826,6 +6826,9 @@ export default {
           skill: origin + "/skill.md",
           pricingCatalog: origin + "/v1/pricing",
           mcpServerCard: origin + "/.well-known/mcp/server-card.json",
+          canonicalUrl: "https://txguard.app",
+          agentCard: "https://txguard.app/.well-known/agent-card.json",
+          securityTxt: "https://txguard.app/.well-known/security.txt",
           verifiedDirectories: {
             x402Trust: "https://x402-trust.com/provider/txguard.aiutino-sfida.workers.dev",
         a2aRegistry: "https://www.a2a-registry.org/agent/dev.workers.txguard",

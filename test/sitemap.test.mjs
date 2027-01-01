@@ -34,7 +34,7 @@ test("each host serves its own sitemap and advertises it in robots.txt", async (
     assert.ok(xml.endsWith("</urlset>\n"));
     const urls = [...xml.matchAll(/<url><loc>([^<]+)<\/loc><\/url>/g)].map(m => m[1]);
     assert.equal(new Set(urls).size, urls.length);
-    assert.deepEqual(urls, ["/", "/docs", "/x402-guide", "/llms.txt", "/openapi.json", "/.well-known/402index-verify.txt", "/.well-known/a2a-marketplace-claim.txt", "/.well-known/agent-card.json", "/.well-known/agent-registration.json", "/.well-known/agent.json", "/.well-known/ai-catalog.json", "/.well-known/apis.json", "/.well-known/mcp-registry-auth", "/.well-known/mcp.json", "/.well-known/mcp/server-card.json", "/.well-known/x402", "/.well-known/x402-service.json", "/.well-known/x402-trust.txt", "/.well-known/x402.json"].map(path => "https://" + host + path));
+    assert.deepEqual(urls, ["/", "/docs", "/x402-guide", "/llms.txt", "/openapi.json", "/.well-known/402index-verify.txt", "/.well-known/a2a-marketplace-claim.txt", "/.well-known/agent-card.json", "/.well-known/agent-registration.json", "/.well-known/agent.json", "/.well-known/ai-catalog.json", "/.well-known/apis.json", "/.well-known/mcp-registry-auth", "/.well-known/mcp.json", "/.well-known/mcp/server-card.json", "/.well-known/security.txt", "/.well-known/x402", "/.well-known/x402-service.json", "/.well-known/x402-trust.txt", "/.well-known/x402.json"].map(path => "https://" + host + path));
     const published = (dir, prefix) => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? published(new URL(e.name + "/", dir), prefix + e.name + "/") : [prefix + e.name]);
     for (const file of published(new URL("../public/.well-known/", import.meta.url), "/.well-known/")) {

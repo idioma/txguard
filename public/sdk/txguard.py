@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from typing import Any, Callable, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.app"
-USER_AGENT = "txguard-py/2.52.6"
+USER_AGENT = "txguard-py/2.52.7"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",
@@ -827,8 +827,8 @@ class TxGuardClient:
             "required": ["typedData"],
         }
         free = [
-            {"type": "function", "function": {"name": "txguard_guard", "description": "Free signed pre-sign Agent Wallet Policy Guard (10 EVM chains + Solana).", "parameters": guard_params}},
-            {"type": "function", "function": {"name": "txguard_token_check", "description": "Free signed token honeypot & sell-tax check (10 EVM chains + Solana).", "parameters": token_params}},
+            {"type": "function", "function": {"name": "txguard_guard", "description": "Free signed pre-sign Agent Wallet Policy Guard (12 EVM chains + Solana).", "parameters": guard_params}},
+            {"type": "function", "function": {"name": "txguard_token_check", "description": "Free signed token honeypot & sell-tax check (12 EVM chains + Solana).", "parameters": token_params}},
             {"type": "function", "function": {"name": "txguard_typed_data_check", "description": "Free signed EIP-712 typed-data firewall (Permit, Permit2, Seaport, EIP-3009).", "parameters": typed_params}},
             {"type": "function", "function": {"name": "txguard_x402_check", "description": "Free signed x402 payment challenge & merchant firewall.", "parameters": {"type": "object", "properties": {"paymentRequired": {"type": "object"}, "paymentRequiredHeader": {"type": "string"}, "authorization": {"type": "object"}}}}},
         ]
