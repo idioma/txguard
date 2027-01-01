@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.8";
+const VERSION = "2.52.9";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -229,7 +229,7 @@ async function simulate(chain, calls, overrides) {
   throw new Error("simulation unavailable, try again");
 }
 
-// v2.52.8: after every provider failed transiently, wait briefly and retry sequentially on at most two
+// v2.52.9: after every provider failed transiently, wait briefly and retry sequentially on at most two
 // providers that can simulate. The successful path makes no additional RPC requests.
 async function simulateTransaction(chain, calls) {
   const startedAt = Date.now();
