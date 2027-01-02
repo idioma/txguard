@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TxGuard 2.52.9 — Architecture Comparison</title>
-<meta name="description" content="Factual comparison: raw RPC simulation, single-chain token APIs and AX1 Token Verdict vs the TxGuard 2.52.9 pre-sign firewall for AI agents.">
+<title>TxGuard 2.52.10 — Architecture Comparison</title>
+<meta name="description" content="Factual comparison: raw RPC simulation, single-chain token APIs and AX1 Token Verdict vs the TxGuard 2.52.10 pre-sign firewall for AI agents.">
 <meta name="theme-color" content="#107850"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 :root{--g:#107850;--gd:#0b5a3c;--bg:#f8faf9;--fg:#111827;--muted:#4b5563;--bd:#e5e7eb;--card:#fff}
@@ -24,21 +24,21 @@ td.hi,th.hi{background:#f0fdf4}
 footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-size:13px}
 </style></head><body>
 <header><div class="wrap"><nav>
-  <a class="brand" href="/">TxGuard 2.52.9</a>
+  <a class="brand" href="/">TxGuard 2.52.10</a>
   <div style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/">Home</a><a href="/docs">Docs</a><a href="/compare"><b>Compare</b></a><a href="/try">Playground</a><a href="/benchmark">Benchmark</a><a href="/status">Status</a><a href="/verify">Verify</a><a href="https://github.com/idioma/txguard">GitHub</a>
   </div>
 </nav></div></header>
 <main><div class="wrap">
   <h1>How TxGuard Compares</h1>
-  <p class="sub">A factual comparison between raw RPC simulation, single-chain token APIs, and <b>TxGuard 2.52.9</b>, followed by a sourced comparison with AX1 Token Verdict. Every TxGuard claim links to a public page you can check.</p>
+  <p class="sub">A factual comparison between raw RPC simulation, single-chain token APIs, and <b>TxGuard 2.52.10</b>, followed by a sourced comparison with AX1 Token Verdict. Every TxGuard claim links to a public page you can check.</p>
 
   <table>
     <tr>
       <th>Capability</th>
       <th>Raw RPC Simulation<br><small>(e.g. bare <code>eth_call</code> / <code>eth_simulateV1</code>)</small></th>
       <th>Single-Chain Token APIs<br><small>(static score / heuristic wrappers)</small></th>
-      <th class="hi">TxGuard 2.52.9<br><small>(Pre-sign AI Agent Firewall)</small></th>
+      <th class="hi">TxGuard 2.52.10<br><small>(Pre-sign AI Agent Firewall)</small></th>
     </tr>
     <tr>
       <td><b>Chain coverage</b></td>
@@ -93,7 +93,7 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
   <h2 id="ax1">TxGuard vs AX1 Token Verdict</h2>
   <p class="sub">AX1 Token Verdict (<a href="https://console.ax1.vc/agents.md">console.ax1.vc</a>) is the most-used paid token service in the Coinbase x402 Bazaar. The two services have different goals: AX1 describes its verdict as <i>"Entertainment, not trading advice"</i> and says <i>"Do not use it for trading decisions"</i>. TxGuard is a security check meant to be used before signing. The comparison below uses AX1's own public documentation and three paid AX1 responses we bought on 16 Dec 2026 and stored unchanged in the repository (<a href="https://github.com/idioma/txguard/tree/main/benchmark">benchmark/</a>). It is not a claim that AX1 is broken.</p>
   <table>
-    <tr><th>Question</th><th>AX1 Token Verdict</th><th class="hi">TxGuard 2.52.9</th></tr>
+    <tr><th>Question</th><th>AX1 Token Verdict</th><th class="hi">TxGuard 2.52.10</th></tr>
     <tr><td><b>Purpose</b></td><td>AI grade (BASED, MID, COOKED, RADIOACTIVE), a one-line roast, live market metrics, shareable card. Entertainment, per its docs.</td><td class="hi">Security verdict <code>ALLOW</code> / <code>WARN</code> / <code>BLOCK</code> with <code>riskScore</code> and machine-readable <code>reasonCodes</code>, before a transaction, approval, swap or signature.</td></tr>
     <tr><td><b>Price</b></td><td>$0.02 USDC per call (x402, Base or Solana)</td><td class="hi">Free verdicts (<code>/v1/token-check</code>, <code>/v1/verdict</code> and 5 more). Full reports $0.01 USDC; quick screens from $0.005.</td></tr>
     <tr><td><b>Honeypot / sell restriction test</b></td><td>Not in the documented output or in the 3 paid responses we bought</td><td class="hi"><span class="yes">Yes</span>: same-block buy + sell-back simulation, with direct pool swaps as confirmation</td></tr>
@@ -115,5 +115,5 @@ footer{border-top:1px solid var(--bd);padding:18px 20px;color:var(--muted);font-
     <a class="btn sec" href="https://github.com/idioma/txguard">Source on GitHub (MIT)</a>
   </div>
 </div></main>
-<footer><div class="wrap">TxGuard 2.52.9 (MIT) · All claims above are verifiable via <a href="/benchmark">/benchmark</a>, <a href="/status">/status</a>, <a href="/verify">/verify</a>, and the MIT repository.</div></footer>
+<footer><div class="wrap">TxGuard 2.52.10 (MIT) · All claims above are verifiable via <a href="/benchmark">/benchmark</a>, <a href="/status">/status</a>, <a href="/verify">/verify</a>, and the MIT repository.</div></footer>
 </body></html>

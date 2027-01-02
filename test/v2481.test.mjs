@@ -67,10 +67,13 @@ test("spender lookup retry recovers a transient RPC failure", async () => {
   assert.ok(r.reasonCodes.includes("UNLIMITED_APPROVAL_TO_EOA"));
 });
 
-test("verified contract and bounded approval behavior is unchanged", async () => {
+test("verified contract approvals remain unchanged", async () => {
   const contract = await run({ mode: "contract" });
   assert.equal(contract.verdict, "WARN");
   assert.ok(contract.reasonCodes.includes("UNLIMITED_APPROVAL"));
-  const bounded = await run({ mode: "fail", bounded: true });
+  const bounded = await run({ mode: "contract", bounded: true });
+  assert.equal(bounded.verdict, "ALLOW");
+  assert.equal(bounded.approvals[0].spenderIsContract, true);
+  assert.ok(!bounded.incomplete);
   assert.ok(!bounded.reasonCodes.includes("APPROVAL_SPENDER_UNVERIFIED"));
 });

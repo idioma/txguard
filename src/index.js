@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.9";
+const VERSION = "2.52.10";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -229,7 +229,7 @@ async function simulate(chain, calls, overrides) {
   throw new Error("simulation unavailable, try again");
 }
 
-// v2.52.9: after every provider failed transiently, wait briefly and retry sequentially on at most two
+// v2.52.8: after every provider failed transiently, wait briefly and retry sequentially on at most two
 // providers that can simulate. The successful path makes no additional RPC requests.
 async function simulateTransaction(chain, calls) {
   const startedAt = Date.now();
@@ -1180,15 +1180,15 @@ async function preflight(p, full) {
   const riskySpenders = new Set(a.approvals.filter((x) => (x.kind === "erc20" && x.unlimited) || (x.kind === "nft-all" && x.approved)).map((x) => x.spender));
   const codesP = Promise.all(spenders.map(async (s) => {
     let code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
-    if (typeof code !== "string" && riskySpenders.has(s) && !lookupKnownProtocol(s)) code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
-    return [s, typeof code === "string" ? code : null];
+    if (!isValidCode(code) && riskySpenders.has(s) && !lookupKnownProtocol(s)) code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
+    return [s, isValidCode(code) ? code : null];
   }));
   const [meta, codeEntries] = await Promise.all([tokenMeta(chain, [...new Set(toks)]), codesP]);
   out.assetChanges = Object.entries(a.deltas).filter(([, v]) => v !== 0n).map(([t, v]) => ({ token: t === NATIVE ? "native" : t, symbol: meta[t]?.symbol, change: fmt(v, meta[t]?.decimals), raw: v.toString() }));
   out.nftChanges = a.nfts;
   // approvals: check spender type
   const codes = Object.fromEntries(codeEntries);
-  out.approvals = a.approvals.map((x) => ({ ...x, amount: x.amount != null ? x.amount.toString() : undefined, symbol: x.token ? meta[x.token]?.symbol : undefined, spenderIsContract: codes[x.spender] ? codes[x.spender] !== "0x" : null }));
+  out.approvals = a.approvals.map((x) => ({ ...x, amount: x.amount != null ? x.amount.toString() : undefined, symbol: x.token ? meta[x.token]?.symbol : undefined, spenderIsContract: isValidCode(codes[x.spender]) ? codes[x.spender] !== "0x" : null }));
   for (const x of out.approvals) {
     const isEoa = x.spenderIsContract === false;
     const spProto = lookupKnownProtocol(x.spender);
@@ -1203,6 +1203,10 @@ async function preflight(p, full) {
       bump(2, "could not verify whether spender " + x.spender + " is a contract; broad spending permission blocked for safety, retry the check");
       extraCodes.push("APPROVAL_SPENDER_UNVERIFIED");
       continue;
+    }
+    if (x.spenderIsContract === null && !spProto && ((x.kind === "erc20" && !x.unlimited && x.amount !== "0") || x.kind === "nft-single")) {
+      bump(1, "could not verify whether spender " + x.spender + " is a contract; approval is incomplete, review the spender or retry the check");
+      extraCodes.push("APPROVAL_SPENDER_UNVERIFIED");
     }
     if (x.kind === "nft-all" && x.approved) bump(isEoa ? 2 : (spProto ? 0 : 1), "grants control of ALL NFTs in " + x.collection + " to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : "")));
     else if (x.kind === "erc20" && x.unlimited) bump(isEoa ? 2 : (spProto ? 0 : 1), "UNLIMITED " + (x.symbol || "token") + " approval to " + x.spender + (isEoa ? " (a plain wallet, typical of drainers)" : (spProto ? " (" + spProto.name + ")" : " (consider approving only the amount needed)")));
@@ -2386,7 +2390,10 @@ async function typedDataCheck(b) {
       rpc(chainName, "eth_getCode", [sp, "latest"]).catch(() => null),
       new Promise((r) => setTimeout(() => r(null), 800)),
     ]);
-    summary.spenderIsContract = sc ? sc !== "0x" : null;
+    summary.spenderIsContract = isValidCode(sc) ? sc !== "0x" : null;
+    if (!isValidCode(sc)) {
+      bump(1, "APPROVAL_SPENDER_UNVERIFIED", "could not verify whether spender " + sp + " is a contract; typed-data approval is incomplete, review the spender or retry the check");
+    }
     if (sc === "0x") {
       if (isUnlimited) bump(2, "PERMIT_TO_EOA", pt + " grants unlimited token allowance to a non-contract EOA wallet (" + sp + "), typical of phishing/drainer signatures");
       else bump(1, "PERMIT_TO_EOA_BOUNDED", pt + " grants bounded token allowance to a non-contract EOA wallet (" + sp + ")");
@@ -2715,6 +2722,7 @@ async function typedDataCheck(b) {
     reasonCodes: [...new Set(codes)],
     chain: chainName,
     chainId: domChainId ?? reqChainId,
+    ...(codes.includes("APPROVAL_SPENDER_UNVERIFIED") ? { incomplete: true, missingData: ["approval_spender"] } : {}),
     primaryType: pt,
     summary,
     service: "TxGuard " + VERSION,
@@ -2936,7 +2944,7 @@ async function typedDataReport(b) {
     if (forensics.spender.proxy.isProxy === null || forensics.spender.proxy.incomplete) missing.push("spender_proxy");
   }
   if (!missing.length) return { ...base, forensics };
-  const report = { ...base, forensics, incomplete: true, missingData: missing };
+  const report = { ...base, forensics, incomplete: true, missingData: [...new Set([...(base.missingData || []), ...missing])] };
   report.reasonCodes = [...new Set([...(base.reasonCodes || []), "CHAIN_DATA_INCOMPLETE"])];
   if (Array.isArray(base.reasons)) report.reasons = [...base.reasons, "WARN: contract or proxy data could not be fully read; incomplete result, retry the check"];
   if (report.verdict === "ALLOW") {
@@ -3833,6 +3841,11 @@ async function walletGuard(b, full = false) {
   attachRiskScore(txRes);
   if (tokenRes) { attachRiskScore(tokenRes); out.token = tokenRes; }
   if (typedDataRes) { attachRiskScore(typedDataRes); out.typedData = typedDataRes; }
+  const incompleteParts = [txRes, tokenRes, typedDataRes].filter((r) => r?.incomplete);
+  if (incompleteParts.length) {
+    out.incomplete = true;
+    out.missingData = [...new Set(incompleteParts.flatMap((r) => r.missingData || []))];
+  }
   return attachRiskScore(out);
 }
 

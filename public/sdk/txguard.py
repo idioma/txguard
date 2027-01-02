@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from typing import Any, Callable, Dict, List, Optional, Union
 
 DEFAULT_BASE_URL = "https://txguard.app"
-USER_AGENT = "txguard-py/2.52.9"
+USER_AGENT = "txguard-py/2.52.10"
 
 CHAIN_ID_MAP: Dict[int, str] = {
     1: "ethereum",
