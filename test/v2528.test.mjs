@@ -115,7 +115,7 @@ test("persistent simulation HTTP 429 returns retryable 503 without a clean verdi
   assert.equal(r.body.incomplete, true);
   assert.equal(r.body.charged, false);
   assert.notEqual(r.body.verdict, "ALLOW");
-  assert.ok(count(r, "eth_simulateV1") <= 8, "simulation calls: " + count(r, "eth_simulateV1"));
+  assert.ok(count(r, "eth_simulateV1") <= 9, "simulation calls: " + count(r, "eth_simulateV1")); // seven simulation providers + at most two retries
 });
 
 test("simulation retry skips providers that do not support eth_simulateV1", async () => {
@@ -139,7 +139,7 @@ test("unsupported simulation on every provider keeps static fallback", async () 
   const r = await run(q => q.method === "eth_simulateV1"
     ? Response.json({ id: 1, error: { code: -32601, message: "method not found" } }) : undefined);
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(count(r, "eth_simulateV1"), 6);
+  assert.equal(count(r, "eth_simulateV1"), 7);
 });
 
 test("failed or invalid target code is unknown, not a non-contract", async () => {

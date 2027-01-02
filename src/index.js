@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.10";
+const VERSION = "2.52.11";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -24,7 +24,7 @@ const UV_LISTED_META = {
 const fmtUsdc = (amt) => (Number(amt || PRICE) / 1e6).toFixed(Number(amt || PRICE) % 10000 === 0 ? 2 : 3);
 const BURN_ADDRS = new Set(["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dead", "0x0000000000000000000000000000000000000001"]);
 const CHAINS = {
-  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://base.drpc.org", "https://base.public.blockpi.network/v1/rpc/public", "https://base.meowrpc.com", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
+  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://base.drpc.org", "https://base-mainnet.public.blastapi.io", "https://base.rpc.blxrbdn.com", "https://mainnet.base.org", "https://base.meowrpc.com", "https://base.public.blockpi.network/v1/rpc/public", "https://1rpc.io/base"], weth: "0x4200000000000000000000000000000000000006", v2: "0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24", v3: { factory: "0x33128a8fC17869897dcE68Ed026d694621f6FDfD", router: "0x2626664c2603336E57B271c5C0b26F421741e481", deadline: false }, stables: ["0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"] },
   ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"], weth: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", v2: "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xdAC17F958D2ee523a2206206994597C13D831ec7", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"] },
   arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arbitrum.drpc.org"], weth: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", v2: "0x1b02dA8Cb0d097eB8D57A175b88c7D8b47997506", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0xaf88d065e77c8cC2239327C5EDb3A432268e5831", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9"] },
   optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://optimism.drpc.org"], weth: "0x4200000000000000000000000000000000000006", v3: { factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984", router: "0xE592427A0AEce92De3Edee1F18E0157C05861564", deadline: true }, stables: ["0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58"] },
@@ -101,15 +101,48 @@ function orderedRpcs(chain) {
   cooled.sort((a, b) => a.exp - b.exp);
   return [...healthy, ...cooled.map((x) => x.u)];
 }
-async function rpcOnce(u, method, params, ms) {
-  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(ms) });
+const PROXY_GROUP = "__txguard_proxy_group", META_GROUP = "__txguard_meta_group";
+async function rpcOnce(u, method, params, ms, cancelSignal = null) {
+  const grouped = method === PROXY_GROUP || method === META_GROUP;
+  const timeout = AbortSignal.timeout(ms);
+  const signal = cancelSignal ? AbortSignal.any([timeout, cancelSignal]) : timeout;
+  const payload = grouped
+    ? params.map((p, id) => ({ jsonrpc: "2.0", id, method: p.method, params: p.params }))
+    : { jsonrpc: "2.0", id: 1, method, params };
+  const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), signal });
   if (!r.ok) {
     const txt = await r.text().catch(() => "");
-    const e = new Error(method + ": HTTP " + r.status + (txt ? " " + txt.slice(0, 120) : ""));
+    const e = new Error((grouped ? params[0].method : method) + ": HTTP " + r.status + (txt ? " " + txt.slice(0, 120) : ""));
     if (isRateLimit(r.status, txt, null)) { e.rateLimited = true; markCooldown(u); }
+    else if (grouped && (r.status === 400 || r.status === 405)) e.batchUnsupported = true;
     throw e;
   }
   const j = await r.json();
+  if (grouped) {
+    if (!Array.isArray(j)) {
+      const msg = j?.error?.message || "batch unsupported";
+      const e = new Error("RPC batch: " + msg);
+      if (isRateLimit(r.status, msg, j?.error?.code)) { e.rateLimited = true; markCooldown(u); }
+      else e.batchUnsupported = true;
+      throw e;
+    }
+    const items = params.map((_, id) => j.find(it => it && it.id === id));
+    const limited = j.find(it => it?.error && isRateLimit(r.status, it.error.message || "", it.error.code));
+    if (limited) {
+      markCooldown(u);
+      const e = new Error("RPC batch: " + (limited.error.message || "rate limited"));
+      e.rateLimited = true;
+      throw e;
+    }
+    const out = items.map(it => it && it.error === undefined && typeof it.result === "string" ? it.result : null);
+    if (method === PROXY_GROUP && !out.every(isValidStorage)) throw new Error("RPC batch: missing proxy storage");
+    if (method === META_GROUP && out.every(v => v === null)) {
+      const e = new Error("RPC batch: missing token metadata");
+      if (j.some(it => it?.error && /batch/i.test(String(it.error.message || "")))) e.batchUnsupported = true;
+      throw e;
+    }
+    return out;
+  }
   if (j.error) {
     const msg = j.error.message || JSON.stringify(j.error);
     const e = new Error(method + ": " + msg);
@@ -143,16 +176,69 @@ function preferredRpcs(chain, kind) {
 function rememberRpc(chain, kind, u, urls) {
   if (u !== urls[0]) RPC_PREFERRED.set(chain + ":" + kind, { u, exp: Date.now() + RPC_PREFERRED_MS });
 }
+// A stalled provider is shared by simulations and reads. Remember it briefly so later
+// sequential stages do not send another burst to the same provider.
+const RPC_SLOW = new Map();
+const RPC_FAST = new Map();
+const RPC_SLOW_MS = 10000;
+function adaptiveRpcs(chain, kind) {
+  const urls = preferredRpcs(chain, kind);
+  const now = Date.now();
+  const cooled = u => (RPC_COOLDOWN.get(u) || 0) > now;
+  const slow = u => {
+    const exp = RPC_SLOW.get(u) || 0;
+    if (exp && exp <= now) RPC_SLOW.delete(u);
+    return exp > now;
+  };
+  if (!slow(urls[0]) && !cooled(urls[0])) {
+    // Avoid slow providers for the first hedge as well, without removing any failover endpoint.
+    return [
+      urls[0],
+      ...urls.slice(1).filter(u => !cooled(u) && !slow(u)),
+      ...urls.slice(1).filter(u => !cooled(u) && slow(u)),
+      ...urls.slice(1).filter(u => cooled(u))
+    ];
+  }
+  const fast = urls.filter(u => !cooled(u) && !slow(u));
+  const recent = fast.filter(u => now - (RPC_FAST.get(u) || 0) < 30000)
+    .sort((a, b) => (RPC_FAST.get(b) || 0) - (RPC_FAST.get(a) || 0));
+  let healthy = fast;
+  if (recent.length) {
+    // Prefer a provider whose latest successful response was fast.
+    healthy = [recent[0], ...fast.filter(u => u !== recent[0])];
+  }
+  return [...healthy, ...urls.filter(u => !cooled(u) && slow(u)), ...urls.filter(cooled)];
+}
+
+async function groupedVerdictReads(chain, method, reqs) {
+  try {
+    return await rpc(chain, method, reqs);
+  } catch (e) {
+    // Only compatibility failures should expand a group into individual requests.
+    if (e?.batchUnsupported) {
+      return Promise.all(reqs.map(q => rpc(chain, q.method, q.params).catch(() => null)));
+    }
+    return reqs.map(() => null);
+  }
+}
+
 async function rpc(chain, method, params) {
   const kind = method === "eth_simulateV1" ? "sim" : "read";
-  const urls = preferredRpcs(chain, kind);
+  // BlastAPI public reads work, but its public endpoint can reject eth_simulateV1 with HTTP 401.
+  const urls = adaptiveRpcs(chain, kind).filter(u => kind !== "sim" || u !== "https://base-mainnet.public.blastapi.io");
   const hedgeMs = method === "eth_simulateV1" ? SIM_HEDGE_MS : HEDGE_MS;
   return new Promise((resolve, reject) => {
     let started = 0, pending = 0, done = false, last, timer, hedges = 0;
     const failures = [];
+    const controllers = [];
+    const pendingAttempts = new Set();
+    const cancelRemaining = () => { for (const c of controllers) c.abort(); };
+    const noteSlow = () => {
+      for (const a of pendingAttempts) if (Date.now() - a.begun >= HEDGE_MS) RPC_SLOW.set(a.u, Date.now() + RPC_SLOW_MS);
+    };
     const fail = (e, u) => {
       pending--;
-      if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); return; }
+      if (e && e.fatal) { done = true; clearTimeout(timer); reject(e); cancelRemaining(); return; }
       last = e;
       if (done) return;
       failures.push({ u, e });
@@ -171,6 +257,9 @@ async function rpc(chain, method, params) {
               err.retryUrls = [...new Set(transient.map(f => f.u))];
             }
           }
+          if ((method === PROXY_GROUP || method === META_GROUP) && failures.some(f => f.e?.batchUnsupported)) {
+            if (err && typeof err === "object") err.batchUnsupported = true;
+          }
           reject(err);
         }
         return;
@@ -181,11 +270,30 @@ async function rpc(chain, method, params) {
       if (done || started >= urls.length) return;
       clearTimeout(timer);
       const u = urls[started++]; pending++;
-      rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS).then((v) => { if (!done) { done = true; clearTimeout(timer); rememberRpc(chain, kind, u, urls); resolve(v); } }, (e) => fail(e, u));
+      const controller = new AbortController();
+      controllers.push(controller);
+      const attempt = { u, begun: Date.now() };
+      const begun = Date.now();
+      pendingAttempts.add(attempt);
+      rpcOnce(u, method, params, started < urls.length ? RPC_ATTEMPT_TIMEOUT_MS : RPC_TIMEOUT_MS, controller.signal).then((v) => {
+        pendingAttempts.delete(attempt);
+        if (!done) {
+          done = true; clearTimeout(timer);
+          const elapsed = Date.now() - begun;
+          noteSlow();
+          if (elapsed < 500) RPC_FAST.set(u, Date.now());
+          rememberRpc(chain, kind, u, urls);
+          resolve(v); cancelRemaining();
+        }
+      }, (e) => {
+        pendingAttempts.delete(attempt);
+        if (!done && (e?.name === "TimeoutError" || e?.name === "AbortError")) RPC_SLOW.set(u, Date.now() + RPC_SLOW_MS);
+        fail(e, u);
+      });
       // v2.52.7: at most MAX_RPC_HEDGES speculative duplicate(s) per call. Previously every slow RPC started
       // another duplicate every hedgeMs, so one token check could fan out to every endpoint and exceed the
       // Workers subrequest limit ("Too many subrequests by single Worker invocation"). Failures still fail over.
-      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; next(); }, hedgeMs); }
+      if (!done && started < urls.length && hedges < MAX_RPC_HEDGES) { timer = setTimeout(() => { hedges++; noteSlow(); next(); }, hedgeMs); }
     };
     next();
   });
@@ -263,12 +371,18 @@ async function simulateTransaction(chain, calls) {
   }
 }
 
-async function tokenMeta(chain, addrs) {
+async function tokenMeta(chain, addrs, groupedReads = false) {
   const out = {};
   await Promise.all(addrs.map(async (a) => {
     if (a === NATIVE) { out[a] = { symbol: chain === "bsc" ? "BNB" : chain === "polygon" ? "POL" : "ETH", decimals: 18 }; return; }
     const m = { symbol: "?", decimals: null };
-    const [d, s] = await Promise.all([rpc(chain, "eth_call", [{ to: a, data: "0x313ce567" }, "latest"]).catch(() => null), rpc(chain, "eth_call", [{ to: a, data: "0x95d89b41" }, "latest"]).catch(() => null)]);
+    const reqs = [
+      { method: "eth_call", params: [{ to: a, data: "0x313ce567" }, "latest"] },
+      { method: "eth_call", params: [{ to: a, data: "0x95d89b41" }, "latest"] }
+    ];
+    const [d, s] = groupedReads && chain === "base"
+      ? await groupedVerdictReads(chain, META_GROUP, reqs)
+      : await Promise.all(reqs.map(q => rpc(chain, q.method, q.params).catch(() => null)));
     try { if (d && d.length >= 66) m.decimals = Number(BigInt(d.slice(0, 66))); } catch {}
     if (s) m.symbol = decodeStr(s);
     out[a] = m;
@@ -724,7 +838,7 @@ async function inspectDrainerAndAdminSelectors(chain, tx) {
 async function preflight(p, full) {
   const tx = norm(p); if (tx.chain === "solana") return solPreflight(tx.transaction, full); const chain = tx.chain;
   const codeP = rpc(chain, "eth_getCode", [tx.to, "latest"]).then(cd => isValidCode(cd) ? cd : null).catch(() => null);
-  const inspectP = codeP.then((cd) => inspectCall(chain, tx, cd === null ? null : cd !== "0x")).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
+  const inspectP = codeP.then((cd) => inspectCall(chain, tx, cd === null ? null : cd !== "0x", true)).catch((e) => ({ decodedCall: { kind: "unknown", summary: "decode failed" }, proxy: { isProxy: null, note: String(e.message || e).slice(0, 80) } }));
   const selP = inspectDrainerAndAdminSelectors(chain, tx).catch(() => ({ findings: [], knownProtocol: lookupKnownProtocol(tx.to) }));
   let simUnsupportedErr = null;
   const simP = simulateTransaction(chain, [call(tx)]).catch((e) => {
@@ -1183,7 +1297,7 @@ async function preflight(p, full) {
     if (!isValidCode(code) && riskySpenders.has(s) && !lookupKnownProtocol(s)) code = await rpc(chain, "eth_getCode", [s, "latest"]).catch(() => null);
     return [s, isValidCode(code) ? code : null];
   }));
-  const [meta, codeEntries] = await Promise.all([tokenMeta(chain, [...new Set(toks)]), codesP]);
+  const [meta, codeEntries] = await Promise.all([tokenMeta(chain, [...new Set(toks)], true), codesP]);
   out.assetChanges = Object.entries(a.deltas).filter(([, v]) => v !== 0n).map(([t, v]) => ({ token: t === NATIVE ? "native" : t, symbol: meta[t]?.symbol, change: fmt(v, meta[t]?.decimals), raw: v.toString() }));
   out.nftChanges = a.nfts;
   // approvals: check spender type
@@ -3206,12 +3320,21 @@ async function completeProxy(chain, res, names) {
   return proxy;
 }
 
-async function inspectCall(chain, tx, hasCode) {
+async function inspectCall(chain, tx, hasCode, groupedReads = false) {
   const decoded = decodeOne(tx.to, tx.data, 0, { n: 40 });
   const names = Object.keys(PROXY_SLOTS);
   if (hasCode || hasCode === null) {
     // If the bytecode is unavailable, proxy slots can still establish that the target is a proxy.
-    const res = await Promise.all(names.map((n) => rpc(chain, "eth_getStorageAt", [tx.to, PROXY_SLOTS[n], "latest"]).catch(() => undefined)));
+    let res;
+    if (chain === "base" && groupedReads) {
+      // dRPC's public endpoint accepts at most three requests in one JSON-RPC batch.
+      const reqs = names.map(n => ({ method: "eth_getStorageAt", params: [tx.to, PROXY_SLOTS[n], "latest"] }));
+      const chunks = [];
+      for (let i = 0; i < reqs.length; i += 2) chunks.push(reqs.slice(i, i + 2));
+      res = (await Promise.all(chunks.map(c => groupedVerdictReads(chain, PROXY_GROUP, c)))).flat();
+    } else {
+      res = await Promise.all(names.map((n) => rpc(chain, "eth_getStorageAt", [tx.to, PROXY_SLOTS[n], "latest"]).catch(() => undefined)));
+    }
     return { decodedCall: decoded, proxy: await completeProxy(chain, res, names) };
   }
   return { decodedCall: decoded, proxy: { isProxy: false } };
