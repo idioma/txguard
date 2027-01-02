@@ -1,7 +1,7 @@
 # TxGuard
 > Pre-sign transaction, token honeypot, and EIP-712 firewall for AI agents across 12 EVM chains and Solana. Simulates the exact unsigned EVM (eth_simulateV1) or Solana (simulateTransaction + SPL Token/Token-2022 & ComputeBudget priority-fee decoding across 28 known programs) transaction on live state and returns ALLOW/WARN/BLOCK with real asset changes, approvals, and a same-block sell-back honeypot / hidden-tax test. Also verifies EIP-712 signatures (Permit/Permit2, Seaport, SafeTx, ERC-7683, Hyperliquid, Polymarket, ERC-7710, EIP-7702, Aave/Morpho/Comet lending takeovers) and x402 payment authorizations.
 
-**Public address (v2.52.11):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
+**Public address (v2.52.12):** The canonical public URL is https://txguard.app (API mirror: https://api.txguard.app). The previous URL https://txguard.aiutino-sfida.workers.dev still works with the same service, prices, and credits. SwapRail is at https://swaprail.txguard.app; https://swaprail.aiutino-sfida.workers.dev also still works.
 
 ## Guarantees
 - Verdicts are FREE: POST https://txguard.app/v1/verdict and POST https://txguard.app/v1/token-check.
@@ -154,7 +154,7 @@ Aave V3 approveDelegation credit-delegation defense (CREDIT_DELEGATION_BURN / CR
 - Install skills: npx skills add idioma/txguard (skills.sh.json, skills/, adapters/)
 - All endpoints accept `chain` (e.g. `base`, `ethereum`, `solana`), numeric `chainId` (e.g. `1`, `8453`, `42161`), or CAIP-2 (`eip155:1`, `eip155:8453`, `solana:mainnet`). Unknown chain/chainId returns HTTP 400.
 
-## v2.52.11 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
+## v2.52.12 (12 EVM Chains + Solana, 13 x402 Paid Endpoints, Quickstart & Strict Policy)
 - Chains (13): base (8453), ethereum (1), arbitrum (42161), optimism (10), polygon (137), bsc (56), avalanche (43114), gnosis (100), linea (59144), unichain (130), scroll (534352), zksync (324), and solana.
 - Machine-readable x402 integration manifest: GET https://txguard.app/v1/x402-quickstart
 - Paid x402 endpoints on Base USDC (eip155:8453):

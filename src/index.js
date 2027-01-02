@@ -10,7 +10,7 @@ import { keccak256, encodeAbiParameters, encodeFunctionData, parseAbi, recoverTy
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-const VERSION = "2.52.11";
+const VERSION = "2.52.12";
 // Descriptions/tags already stored by the Ultravioleta DAO Bazaar for listings registered on 2026-12-18.
 // Its re-registration updates payment terms only, so the origin entry must repeat the stored text to attest.
 const UV_LISTED_DESCR = {
@@ -380,7 +380,7 @@ async function tokenMeta(chain, addrs, groupedReads = false) {
       { method: "eth_call", params: [{ to: a, data: "0x313ce567" }, "latest"] },
       { method: "eth_call", params: [{ to: a, data: "0x95d89b41" }, "latest"] }
     ];
-    const [d, s] = groupedReads && chain === "base"
+    const [d, s] = groupedReads
       ? await groupedVerdictReads(chain, META_GROUP, reqs)
       : await Promise.all(reqs.map(q => rpc(chain, q.method, q.params).catch(() => null)));
     try { if (d && d.length >= 66) m.decimals = Number(BigInt(d.slice(0, 66))); } catch {}
@@ -3326,7 +3326,7 @@ async function inspectCall(chain, tx, hasCode, groupedReads = false) {
   if (hasCode || hasCode === null) {
     // If the bytecode is unavailable, proxy slots can still establish that the target is a proxy.
     let res;
-    if (chain === "base" && groupedReads) {
+    if (groupedReads) {
       // dRPC's public endpoint accepts at most three requests in one JSON-RPC batch.
       const reqs = names.map(n => ({ method: "eth_getStorageAt", params: [tx.to, PROXY_SLOTS[n], "latest"] }));
       const chunks = [];

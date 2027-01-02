@@ -15,7 +15,7 @@ test("custom and legacy domains return payment challenges for the requested host
     const ctx = { waitUntil(p) { pending.push(p); } };
     const h = await worker.fetch(new Request(origin + "/health"), env, ctx);
     assert.equal(h.status, 200, host);
-    assert.equal((await h.json()).version, "2.52.11");
+    assert.equal((await h.json()).version, "2.52.12");
     const r = await worker.fetch(new Request(origin + path, { method: "POST", headers: { "content-type": "application/json" }, body }), env, ctx);
     assert.equal(r.status, 402, host);
     const challenge = JSON.parse(Buffer.from(r.headers.get("payment-required"), "base64").toString());
